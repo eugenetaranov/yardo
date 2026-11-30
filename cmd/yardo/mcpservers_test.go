@@ -31,8 +31,8 @@ func TestParseFound(t *testing.T) {
 		"bad name\t\t0", "../x\t\t0", // not names
 		"",
 	}, "\n")
-	want := []foundServer{{"jira", false, false, false, false}, {"opensearch:prod", true, false, true, false}, {"jira:work", false, false, false, false},
-		{"aws-api", true, false, false, false}, {"aws-api:eu", false, false, false, false}, {"mine", true, true, true, false}, {"jira", true, false, true, false}}
+	want := []foundServer{{entry: "jira", registered: false, own: false, linked: false, readOnly: false}, {entry: "opensearch:prod", registered: true, own: false, linked: true, readOnly: false}, {entry: "jira:work", registered: false, own: false, linked: false, readOnly: false},
+		{entry: "aws-api", registered: true, own: false, linked: false, readOnly: false}, {entry: "aws-api:eu", registered: false, own: false, linked: false, readOnly: false}, {entry: "mine", registered: true, own: true, linked: true, readOnly: false}, {entry: "jira", registered: true, own: false, linked: true, readOnly: false}}
 	if got := parseFound(out, specs); !reflect.DeepEqual(got, want) {
 		t.Errorf("parseFound =\n%v\nwant\n%v", got, want)
 	}
@@ -43,9 +43,9 @@ func TestParseFound(t *testing.T) {
 func TestMCPRows(t *testing.T) {
 	specs := map[string]*mcp.Spec{"github": {Description: "GitHub"}, "jira": {Description: "Jira"}, "opensearch": {}}
 	entries := []string{"github", "jira", "jira:work", "opensearch", "gone", "docker"}
-	found := []foundServer{{"github", true, false, false, false}, {"jira:work", true, false, true, false}, {"jira", false, false, false, false},
-		{"opensearch", false, false, false, false}, {"grafana:test", false, false, false, false}, {"opensearch:old", false, false, false, false},
-		{"mine", true, true, true, false}, {"docker2", true, false, false, false}}
+	found := []foundServer{{entry: "github", registered: true, own: false, linked: false, readOnly: false}, {entry: "jira:work", registered: true, own: false, linked: true, readOnly: false}, {entry: "jira", registered: false, own: false, linked: false, readOnly: false},
+		{entry: "opensearch", registered: false, own: false, linked: false, readOnly: false}, {entry: "grafana:test", registered: false, own: false, linked: false, readOnly: false}, {entry: "opensearch:old", registered: false, own: false, linked: false, readOnly: false},
+		{entry: "mine", registered: true, own: true, linked: true, readOnly: false}, {entry: "docker2", registered: true, own: false, linked: false, readOnly: false}}
 	specs["docker"], specs["docker2"] = &mcp.Spec{}, &mcp.Spec{}
 	inputs := []string{"~/.mcp/jira/env: JIRA_URL", "~/.mcp/jira/env: JIRA_API_TOKEN", "~/.config/yardo/agent.env: OPENAI_API_KEY"}
 	got := mcpRows(entries, found, inputs, specs, true, nil)
@@ -71,15 +71,15 @@ func TestMCPRows(t *testing.T) {
 		t.Errorf("mine = %+v", mine)
 	}
 	specs["aws-api"] = &mcp.Spec{}
-	if r := mcpRows([]string{"aws-api"}, []foundServer{{"aws-api", true, false, false, false}}, nil, specs, true, nil); r[0].State != "retired" || r[0].Instead != "aws" {
+	if r := mcpRows([]string{"aws-api"}, []foundServer{{entry: "aws-api", registered: true, own: false, linked: false, readOnly: false}}, nil, specs, true, nil); r[0].State != "retired" || r[0].Instead != "aws" {
 		t.Errorf("retired: %+v", r[0])
 	}
-	if r := mcpRows([]string{"github"}, []foundServer{{"github", false, false, false, false}}, nil, specs, false, nil); r[0].State != "unchecked" {
+	if r := mcpRows([]string{"github"}, []foundServer{{entry: "github", registered: false, own: false, linked: false, readOnly: false}}, nil, specs, false, nil); r[0].State != "unchecked" {
 		t.Errorf("unchecked: %+v", r[0])
 	}
 	// Turned off: off, whatever it would ask for or say otherwise.
 	st := map[string]syncState{"jira": {"off", "own"}, "github": {"off", "all"}, "*": {state: "off"}}
-	r := mcpRows([]string{"jira", "github"}, []foundServer{{"jira", false, false, false, false}, {"github", true, false, false, false}}, inputs, specs, true, st)
+	r := mcpRows([]string{"jira", "github"}, []foundServer{{entry: "jira", registered: false, own: false, linked: false, readOnly: false}, {entry: "github", registered: true, own: false, linked: false, readOnly: false}}, inputs, specs, true, st)
 	if r[0].State != "off" || r[0].Off != "own" || r[0].Keys != nil || r[1].State != "off" || r[1].Off != "all" {
 		t.Errorf("off: %+v", r)
 	}
@@ -217,7 +217,7 @@ func TestMCPStatus(t *testing.T) {
 	}
 	// What mcp-sync says wins: failed with why, pending, waiting's keys.
 	specs := map[string]*mcp.Spec{"aws": {}, "os": {}, "gh": {}}
-	rows := mcpRows([]string{"aws", "os", "gh"}, []foundServer{{"aws", false, false, false, false}, {"os", true, false, false, false}, {"gh", false, false, false, false}}, nil, specs, true, st)
+	rows := mcpRows([]string{"aws", "os", "gh"}, []foundServer{{entry: "aws", registered: false, own: false, linked: false, readOnly: false}, {entry: "os", registered: true, own: false, linked: false, readOnly: false}, {entry: "gh", registered: false, own: false, linked: false, readOnly: false}}, nil, specs, true, st)
 	if rows[0].State != "failed" || rows[0].Detail != "Error: denied" || rows[1].State != "pending" || rows[2].State != "secret" || strings.Join(rows[2].Keys, " ") != "TOKEN URL" {
 		t.Errorf("rows = %+v", rows)
 	}
@@ -229,7 +229,7 @@ func TestMCPStatus(t *testing.T) {
 	if len(mcpPending(st)) != 0 {
 		t.Error("refused is pending")
 	}
-	rows = mcpRows([]string{"x"}, []foundServer{{"x", true, false, false, false}}, nil, map[string]*mcp.Spec{"x": {}}, true, st)
+	rows = mcpRows([]string{"x"}, []foundServer{{entry: "x", registered: true, own: false, linked: false, readOnly: false}}, nil, map[string]*mcp.Spec{"x": {}}, true, st)
 	if rows[0].State != "refused" || rows[0].Detail != "--privileged" {
 		t.Errorf("refused row = %+v", rows[0])
 	}

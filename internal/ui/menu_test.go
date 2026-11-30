@@ -1499,3 +1499,18 @@ func TestMenuMCPUpdateRecheck(t *testing.T) {
 		m.result = MenuResult{}
 	}
 }
+
+// An AWS server whose SSO login ran out needs you, registered or not: Needs
+// you says how to log in, its row says so, and its screen has its login.
+func TestMenuMCPAWSLogin(t *testing.T) {
+	m := mcpMenu()
+	m.info.MCP = append(m.info.MCP, MCPServer{Entry: "aws:prod", Name: "aws-prod", Spec: "aws", State: "ok", Yardo: true,
+		Login: "Signs in to AWS with profile prod (account 111111111111 · ReadOnlyAccess). SSO login acme ran out 17:00.", LoginOut: "aws-sso login acme"})
+	v := ansi.Strip(m.View())
+	if !strings.Contains(v, "Log in for aws-prod") {
+		t.Errorf("Needs you:\n%s", v)
+	}
+	if w := ansi.Strip(mcpWord(&m.info.MCP[len(m.info.MCP)-1])); w != "▲ its AWS login ran out: aws-sso login acme" {
+		t.Errorf("word %q", w)
+	}
+}

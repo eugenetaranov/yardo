@@ -121,16 +121,7 @@ func mcpDirName(src, dir string) (string, bool) {
 // can't say (never a guess).
 func mcpOrphans(ctx context.Context, user string) []mcpContainer {
 	dir := filepath.Join(homeOf(user), ".mcp")
-	ids, ok := quick(ctx, "docker", "ps", "-q", "--no-trunc")
-	if !ok || strings.TrimSpace(ids) == "" {
-		return nil
-	}
-	out, ok := quick(ctx, "docker", append([]string{"inspect", "--format",
-		`{{.Id}} {{.Created}}{{range .Mounts}}{{if eq .Destination "/mcp"}} {{.Source}}{{end}}{{end}}`}, strings.Fields(ids)...)...)
-	if !ok {
-		return nil
-	}
-	cs := parseMCPContainers(out, dir)
+	cs := mcpContainers(ctx, user)
 	if len(cs) == 0 {
 		return nil
 	}
@@ -140,6 +131,20 @@ func mcpOrphans(ctx context.Context, user string) []mcpContainer {
 		return nil
 	}
 	return orphaned(cs, parseMCPClients(ps, dir, now), now)
+}
+
+// mcpContainers are the running containers of user's MCP servers.
+func mcpContainers(ctx context.Context, user string) []mcpContainer {
+	ids, ok := quick(ctx, "docker", "ps", "-q", "--no-trunc")
+	if !ok || strings.TrimSpace(ids) == "" {
+		return nil
+	}
+	out, ok := quick(ctx, "docker", append([]string{"inspect", "--format",
+		`{{.Id}} {{.Created}}{{range .Mounts}}{{if eq .Destination "/mcp"}} {{.Source}}{{end}}{{end}}`}, strings.Fields(ids)...)...)
+	if !ok {
+		return nil
+	}
+	return parseMCPContainers(out, filepath.Join(homeOf(user), ".mcp"))
 }
 
 // orphanNames are the servers cs are of, a name for each container.

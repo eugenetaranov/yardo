@@ -424,10 +424,40 @@ installed by hand.
    [rds-mysql](https://github.com/eugenetaranov/rds-mysql) (pick an RDS
    MySQL cluster, writer or reader, and connect; the password from an SSM
    parameter it remembers once it logs in, or typed in), and
-   `aws_profile` (`aws-profile` too): a menu of your profiles that
-   switches this shell's AWS profile, through oh-my-zsh's `asp` when
-   it's there (`aws_profile NAME` switches straight to one; oh-my-zsh's
-   `aws_profiles` still lists them), in `~/.config/yardo/aws.sh`.
+   your profiles and SSO logins from the shell (`yardo aws`, as you, no
+   sudo; `~/.config/yardo/aws.sh` puts it in zsh and bash):
+   - `aws-profile`: your profiles, each with its kind (SSO, role, keys),
+     account, region and, for SSO, until when its login lasts. Enter
+     switches this shell to one (through oh-my-zsh's `asp` when it's
+     there), n adds one, e edits, d deletes, l logs in, w says who it
+     is. `aws-profile NAME` switches straight to NAME.
+   - `aws-profile add [sso|keys|role]`: **SSO** picks or makes an SSO
+     login (its start URL and region), logs in, lists the accounts and
+     roles it can see and adds a profile for each you pick, named
+     `<account-name>-<role>` (change any name before it's written);
+     profiles of one login share it, so one login signs them all in.
+     **keys**: an IAM user's access key (the secret isn't shown as you
+     type). **role**: a role assumed from another profile, with an MFA
+     device or an external ID when it needs one. A name that's taken is
+     never overwritten: the next free one is offered.
+   - `aws-profile edit NAME [region|output|name]`, `aws-profile rm NAME`:
+     both first copy `~/.aws/config` and `credentials` beside them
+     (`.bak-<time>`), keep your comments and other sections, and say
+     which kubeconfigs and MCP servers use the profile (they aren't
+     changed). Deleting a login's last profile offers the login too.
+   - `aws-sso login [LOGIN]`: AWS's device-code login, so it works over
+     SSH: open the link it prints in your laptop's browser (the code is
+     in it) and approve. `aws-sso status`: each login, its profiles,
+     and when it runs out.
+   - `aws-whoami [NAME]`: the account and role a profile signs in as,
+     with a warning for an admin role.
+   - A new shell says, in one line, when an SSO login runs out within
+     the hour or has; the prompt (Starship or Powerlevel10k) shows it
+     for the shell's profile. Both read the AWS CLI's cache: no network.
+   - Given too little (`aws-profile rm`), a command asks: a list (up and
+     down, / filters) or a line to type; esc changes nothing. Without a
+     terminal it says what's missing. `aws_profile`, the name before
+     these, still works for now.
 6. **AI → Coding agents:** Claude Code, Codex CLI, Gemini CLI, OpenCode,
    Aider, Goose, omp.
 7. **AI → Add-ons & models:** OpenSpec, ECC for Claude Code (agents, rules
@@ -551,8 +581,18 @@ installed by hand.
    and asks whether the agent may call AWS APIs (yes, the default: what
    the profile's role allows, said when it's an admin one; no is
    read-only, AWS's docs and guides only); the server's screen says
-   which; it reads `~/.aws` read-only, as
-   you, so a later `aws sso login` reaches it without a sync; it replaces
+   which, and its profile, account and SSO login (until when, or that it
+   ran out, with the `aws-sso login` to run, which Needs you says too);
+   one server signs in as one account, whatever the shell's profile:
+   `sudo yardo mcp aws [PROFILE…]` adds an `aws-<profile>` server for
+   each (a list when none is named; read-only roles marked recommended,
+   admin ones warned, never refused); it reads `~/.aws` read-only, as
+   you, but writes `~/.aws/sso/cache`, so an SSO login that refreshes
+   itself goes on working; after you log in again (`aws-sso login` or
+   `aws sso login`) a watch (`yardo-aws-login@<user>.path`) restarts,
+   within seconds, the AWS servers and the Kubernetes ones whose EKS
+   clusters sign in with that login, those that failed or lived through
+   its running out only (a refresh restarts nothing); it replaces
    the retired AWS API server, `aws-api`, which a
    machine set up before shows as retired, to delete), Azure, Kubernetes,
    Docker, Grafana, Jenkins;

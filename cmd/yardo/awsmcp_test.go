@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eugenetaranov/yardo/internal/answers"
+	"github.com/eugenetaranov/yardo/internal/awsconf"
 	"github.com/eugenetaranov/yardo/internal/mcp"
 	"github.com/eugenetaranov/yardo/internal/ui"
 )
@@ -60,7 +61,7 @@ region = us-west-2
 	for _, p := range awsProfiles(home) {
 		got = append(got, p.label())
 	}
-	want := []string{"default  ·  SSO  ·  us-east-1", "shared  ·  SSO  ·  eu-west-1", "non-prod  ·  role  ·  eu-west-1", "iam-ro  ·  keys"}
+	want := []string{"default  ·  SSO  ·  us-east-1  (read-only, recommended)", "shared  ·  SSO  ·  eu-west-1  (read-only, recommended)", "non-prod  ·  role  ·  eu-west-1  (read-only, recommended)", "iam-ro  ·  keys"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("profiles:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -76,7 +77,7 @@ func TestAWSHint(t *testing.T) {
 		"Error when retrieving token from sso: Token has expired and refresh failed",
 		"failed to register server: failed to initialize connection with MCP server: invalid params: Invalid request parameters",
 	} {
-		if h := awsHint("aws", d); !strings.HasPrefix(h, "no AWS login: run aws sso login") || !strings.Contains(h, d) {
+		if h := awsHint("aws", d); !strings.HasPrefix(h, "no AWS login: run aws-sso login") || !strings.Contains(h, d) {
 			t.Errorf("%q: %q", d, h)
 		}
 	}
@@ -93,7 +94,7 @@ func TestAWSHint(t *testing.T) {
 		"arn:aws:sts::1:assumed-role/AWSReservedSSO_ReadOnlyAccess_ab12/admin@x.com": false,
 		"arn:aws:iam::1:user/mcp-readonly":                                           false,
 	} {
-		if adminRole.MatchString(arn) != admin {
+		if awsconf.IsAdmin(arn) != admin {
 			t.Errorf("%s: admin %v", arn, !admin)
 		}
 	}

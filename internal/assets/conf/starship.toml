@@ -6,7 +6,7 @@
 add_newline = false
 command_timeout = 1000
 
-format = "$hostname$directory$git_branch$git_status$kubernetes$aws$python$nodejs$golang$rust$cmd_duration$character"
+format = "$hostname$directory$git_branch$git_status$kubernetes$aws${custom.aws_sso}$python$nodejs$golang$rust$cmd_duration$character"
 
 [hostname]
 ssh_only = true
@@ -27,3 +27,12 @@ min_time = 3_000
 [kubernetes]
 disabled = false
 format = '[⎈ $context](cyan) '
+
+# The shell's AWS profile's SSO login, when it runs out within the hour or
+# has (yardo reads the AWS CLI's cache; no network).
+[custom.aws_sso]
+command = 'yardo aws sso warn --prompt --profile "$AWS_PROFILE"'
+when = 'test -n "$AWS_PROFILE" && command -v yardo >/dev/null'
+shell = ["sh"]
+format = '[$output ]($style)'
+style = "yellow"

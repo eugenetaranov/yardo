@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eugenetaranov/yardo/internal/awsconf"
 	"github.com/eugenetaranov/yardo/internal/mcp"
 	"github.com/eugenetaranov/yardo/internal/steps"
 	"github.com/eugenetaranov/yardo/internal/ui"
@@ -24,7 +24,7 @@ import (
 
 // awsProfile is a profile in ~/.aws: how it gets its credentials (sso,
 // role, keys) and its region.
-type awsProfile struct{ name, kind, region string }
+type awsProfile struct{ name, kind, region, role string }
 
 // awsOwnKeys is the choice of keys of the server's own, in its env.
 const awsOwnKeys = "Keys of its own: open its settings"
@@ -34,76 +34,16 @@ const awsOwnKeys = "Keys of its own: open its settings"
 // credential_process (its program isn't in the container), a web identity
 // token file (nor is that), and ones with no credentials at all.
 func awsProfiles(home string) []awsProfile {
-	type section map[string]string
-	var order []string
-	all := map[string]section{}
-	read := func(file string, config bool) {
-		f, err := os.Open(filepath.Join(home, ".aws", file))
-		if err != nil {
-			return
-		}
-		defer f.Close()
-		var cur section
-		sc := bufio.NewScanner(f)
-		for sc.Scan() {
-			l := strings.TrimSpace(sc.Text())
-			if l == "" || l[0] == '#' || l[0] == ';' {
-				continue
-			}
-			if strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") {
-				name := strings.TrimSpace(l[1 : len(l)-1])
-				cur = nil
-				if config {
-					if rest, ok := strings.CutPrefix(name, "profile "); ok {
-						name = strings.TrimSpace(rest)
-					} else if name != "default" {
-						continue // sso-session, services
-					}
-				}
-				if all[name] == nil {
-					all[name] = section{}
-					order = append(order, name)
-				}
-				cur = all[name]
-				continue
-			}
-			if k, v, ok := strings.Cut(l, "="); ok && cur != nil {
-				cur[strings.ToLower(strings.TrimSpace(k))] = strings.TrimSpace(v)
-			}
-		}
+	c, err := awsconf.Load(home)
+	if err != nil {
+		return nil
 	}
-	read("config", true)
-	read("credentials", false)
 	var out []awsProfile
-	for _, n := range order {
-		s := all[n]
-		p := awsProfile{name: n, region: s["region"]}
-		switch {
-		case s["credential_process"] != "", s["web_identity_token_file"] != "":
-			continue
-		case s["role_arn"] != "":
-			p.kind = "role"
-		case s["sso_start_url"] != "", s["sso_session"] != "":
-			p.kind = "SSO"
-		case s["aws_access_key_id"] != "":
-			p.kind = "keys"
-		default:
-			continue
+	for _, p := range c.Profiles() {
+		if p.Kind != awsconf.KindOther {
+			out = append(out, awsProfile{name: p.Name, kind: p.Kind, region: p.Region, role: p.Role})
 		}
-		if src := all[s["source_profile"]]; p.region == "" && src != nil {
-			p.region = src["region"]
-		}
-		out = append(out, p)
 	}
-	slices.SortStableFunc(out, func(a, b awsProfile) int {
-		switch {
-		case a.name == "default" && b.name != "default":
-			return -1
-		case b.name == "default" && a.name != "default":
-			return 1
-		}
-		return 0
-	})
 	return out
 }
 
@@ -112,12 +52,11 @@ func (p awsProfile) label() string {
 	if p.region != "" {
 		l += "  ·  " + p.region
 	}
+	if t := roleTag(p.role); t != "" {
+		l += "  (" + t + ")"
+	}
 	return l
 }
-
-// adminRole: an ARN of a role (or root) that can do anything; the agent
-// could too, read-only or not (that only hides write tools).
-var adminRole = regexp.MustCompile(`(?i)(:root$|AdministratorAccess|/[^/]*admin[^/]*/)`)
 
 // asUser is a command as user, from their home, mise's shims on PATH
 // (the AWS CLI is often mise's).
@@ -198,7 +137,7 @@ func (k *asker) askAWS(ctx context.Context, name string) (awsChoice, bool, error
 		return awsChoice{}, false, err
 	}
 	role := "A read-only role (ReadOnlyAccess) keeps it to reading."
-	if adminRole.MatchString(who) {
+	if awsconf.IsAdmin(who) {
 		role = "This one is an admin role: it can change or delete anything you can."
 	}
 	apis, err := ui.Confirm("Let the agent call AWS APIs in this account?",
@@ -294,5 +233,5 @@ func awsHint(spec, detail string) string {
 	if spec != "aws" || !awsLoginNeeded.MatchString(detail) {
 		return detail
 	}
-	return fmt.Sprintf("no AWS login: run aws sso login (--profile <its profile>) here, then Try again. (%s)", detail)
+	return fmt.Sprintf("no AWS login: run aws-sso login here (as you), then Try again. (%s)", detail)
 }

@@ -332,6 +332,22 @@ func TestMCPSyncAWSMount(t *testing.T) {
 	if a := args(); !strings.Contains(a, want) || strings.Contains(a, "/etc") {
 		t.Errorf("args %s\nwant %s", a, want)
 	}
+	// Its SSO cache, there, read-write over it; a link there isn't.
+	mkdirAll(t, filepath.Join(root, ".aws", "sso", "cache"), 0o700)
+	cache := fmt.Sprintf("\"-v\",\"%s/.aws:/aws/.aws:ro\",\"-v\",\"%s/.aws/sso/cache:/aws/.aws/sso/cache\",\"-e\",\"HOME=/aws\"", root, root)
+	if a := args(); !strings.Contains(a, cache) {
+		t.Errorf("args %s\nwant %s", a, cache)
+	}
+	if err := os.RemoveAll(filepath.Join(root, ".aws", "sso")); err != nil {
+		t.Fatal(err)
+	}
+	mkdirAll(t, filepath.Join(root, "elsewhere", "cache"), 0o700)
+	if err := os.Symlink(filepath.Join(root, "elsewhere"), filepath.Join(root, ".aws", "sso")); err != nil {
+		t.Fatal(err)
+	}
+	if a := args(); strings.Contains(a, "sso/cache") {
+		t.Errorf("mounted a linked cache: %s", a)
+	}
 }
 
 // k8s.spec's MOUNT_KUBE and MOUNT_AWS: ~/.kube and ~/.aws (EKS's

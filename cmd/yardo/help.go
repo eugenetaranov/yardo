@@ -36,6 +36,8 @@ Commands:
                                is held, checked and shown before you install it
   skills check|delete SKILL    check a skill yardo didn't install; delete one
   skills restore SKILL         put a checked skill's approved files back
+  mcp aws [PROFILE…]           an AWS server for each AWS profile (aws-<profile>),
+                               each signing in with its own (a list when none named)
   mcp add IMAGE|URL|SPEC [--name N] [--yes]
                                add an MCP server from elsewhere, checked the same way
   addons                       what's held for a decision and what was approved
@@ -56,6 +58,8 @@ Commands:
   export [--name N] [--lock] [FILE]
                                write the saved choices as a profile
   connect                      how to reach this machine from a laptop
+  aws profile|sso|whoami …     your AWS profiles and SSO logins, as you (no sudo);
+                               the shell's aws-profile, aws-sso and aws-whoami
   gitkey [PROVIDER] [--host H] set up the SSH key for git sent on stdin
   version [up [--check]]       the version; upgrade to the latest release
   forget                       remove the keys, logins and secrets yardo set up
@@ -116,6 +120,29 @@ stdout. Apply it elsewhere with: sudo yardo --profile FILE --yes
   --name NAME  name the profile: applying a changed one then drops the
                picks it no longer lists (an unnamed profile only adds)
   --lock       add a [lock] table with the installed mise and apt versions
+`,
+	"aws": `Usage: yardo aws COMMAND (no sudo: your own ~/.aws)
+
+In the shell: aws-profile, aws-sso and aws-whoami run these. Given too
+little, a command asks for the rest (a list: up/down, / filters); without
+a terminal it says what's missing.
+
+  profile                    the profiles: enter switches this shell, n new,
+                             e edit, d delete, l log in, w who
+  profile NAME | use NAME    switch this shell to NAME (aws-profile NAME)
+  profile add [sso|keys|role] [NAME]
+                             add a profile: SSO (accounts and roles a login can
+                             see, one profile each, <account>-<role>), an IAM
+                             user's keys, or a role assumed from another profile;
+                             a name that's taken is never overwritten
+  profile edit NAME [region|output|name] [VALUE]
+  profile rm NAME [--yes]    change or delete a profile; ~/.aws's files are first
+                             copied beside them (.bak-<time>)
+  sso login [LOGIN|PROFILE]  log in (a device code: open the link it prints in
+                             your browser, on your laptop)
+  sso status                 each SSO login, its profiles, and when it runs out
+  sso warn                   one line when a login runs out within the hour or has
+  whoami [NAME]              who NAME (else this shell's profile) signs in as
 `,
 	"connect": `Usage: sudo yardo connect [--script]
 

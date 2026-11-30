@@ -28,6 +28,10 @@ type foundServer struct {
 	own        bool // its own spec, not the catalog's
 	linked     bool // a spec of its own or a link: mcp-sync keeps it on
 	readOnly   bool // registered with --read-only
+	// What it signs in to AWS with, from its env: AWS_PROFILE, whether it
+	// has keys of its own, and (Kubernetes) KUBECONFIG and K8S_CONTEXT.
+	awsProfile, kubeconfig, kubeContext string
+	ownKeys                             bool
 }
 
 // mcpOwner is who owns ~/.mcp: the gateway's service user, or the user
@@ -50,7 +54,9 @@ for d in */; do
   t=; if [ -L "$d/spec" ]; then t=$(readlink -- "$d/spec"); elif [ -f "$d/spec" ]; then t=own; fi
   r=0; [ -f "$d/.registered.json" ] && r=1
   ro=0; grep -q '"--read-only"' "$d/.registered.json" 2>/dev/null && ro=1
-  printf '%s\t%s\t%s\t%s\n' "$d" "$t" "$r" "$ro"
+  v() { sed -n "s/^$1=//p" "$d/env" 2>/dev/null | tail -n 1 | tr -d '\t'; }
+  k=0; [ -n "$(v AWS_ACCESS_KEY_ID)" ] && k=1
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$t" "$r" "$ro" "$(v AWS_PROFILE)" "$k" "$(v KUBECONFIG)" "$(v K8S_CONTEXT)"
 done`
 	out, err := exec.CommandContext(ctx, "runuser", "-u", mcpOwner(login), "--", "sh", "-c", script, "_", filepath.Join(homeOf(login), ".mcp")).Output()
 	if err != nil {
@@ -70,7 +76,10 @@ func parseFound(out string, specs map[string]*mcp.Spec) []foundServer {
 		if len(f) == 3 {
 			f = append(f, "0")
 		}
-		if len(f) != 4 || !mcp.ValidName(f[0]) {
+		if len(f) == 4 {
+			f = append(f, "", "0", "", "")
+		}
+		if len(f) != 8 || !mcp.ValidName(f[0]) {
 			continue
 		}
 		name, link, reg := f[0], f[1], f[2] == "1"
@@ -100,7 +109,8 @@ func parseFound(out string, specs map[string]*mcp.Spec) []foundServer {
 			}
 		}
 		if entry != "" {
-			found = append(found, foundServer{entry, reg, link == "own", link != "", f[3] == "1"})
+			found = append(found, foundServer{entry: entry, registered: reg, own: link == "own", linked: link != "", readOnly: f[3] == "1",
+				awsProfile: f[4], ownKeys: f[5] == "1", kubeconfig: f[6], kubeContext: f[7]})
 		}
 	}
 	return found
@@ -419,7 +429,9 @@ func (o *options) mcpSwitcher(ctx context.Context, a *answers.Answers) ui.Switch
 		}
 		specs := o.mcpSpecs(ctx)
 		sync, _ := o.mcpStatus(ctx, a)
-		rows := mcpRows(a.MCPServers, findMCP(ctx, a.User, specs), nil, specs, true, sync)
+		found := findMCP(ctx, a.User, specs)
+		rows := mcpRows(a.MCPServers, found, nil, specs, true, sync)
+		withLogins(rows, mcpLogins(ctx, a.User, found))
 		return rows, sync["*"].state == "off", appliedSays(acts, says), err
 	}
 }
@@ -693,8 +705,16 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 			fmt.Fprintln(stdout, "✗ The MCP gateway isn't answering: sudo yardo, then Fix it.")
 		}
 		src := o.mcpSources(ctx, a, names)
+		out := map[string]string{}
+		for _, l := range mcpLogins(ctx, a.User, findMCP(ctx, a.User, o.mcpSpecs(ctx))) {
+			out[l.name] = l.out
+		}
 		for _, n := range names {
 			v, ok := s[n]
+			if cmd := out[n]; cmd != "" && ok && (v.state == "ok" || v.state == "failed") {
+				fmt.Fprintf(stdout, "▲ %s: %s\n", n, loginOutSays(cmd, ""))
+				continue
+			}
 			fmt.Fprintln(stdout, mcpSays(n, mcpSpecOf(a.MCPServers, n), v, ok))
 			if f, ok := src[n]; ok {
 				fmt.Fprintln(stdout, "    from "+f.says())

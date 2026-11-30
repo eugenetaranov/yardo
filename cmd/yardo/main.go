@@ -78,6 +78,18 @@ func main() {
 		}
 		return
 	}
+	// yardo aws: the user's AWS profiles and SSO logins, as them (no sudo).
+	if len(os.Args) > 1 && os.Args[1] == "aws" && (len(os.Args) < 3 || os.Args[2] != "relogin") {
+		if err := awsCmd(os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			code := 1
+			if e := (*exitErr)(nil); errors.As(err, &e) {
+				code = e.code
+			}
+			fmt.Fprintf(os.Stderr, "yardo: %v\n", err)
+			os.Exit(code)
+		}
+		return
+	}
 	// The bash part, mcp-sync and the MCP catalog are read from disk:
 	// put this version's there (as root; once per version).
 	if os.Getenv("YARDO_LEGACY") == "" && os.Geteuid() == 0 {
@@ -234,9 +246,19 @@ func cli(args []string, stdout, stderr io.Writer) error {
 				if fs.Arg(1) == "add" {
 					return o.mcpAdd(ctx, cat, st, stdout, fs.Args()[2:])
 				}
+				if fs.Arg(1) == "aws" {
+					return o.mcpAWS(ctx, stdout, st, fs.Args()[2:])
+				}
 				return o.mcpCmd(ctx, stdout, st, fs.Args()[1:])
 			}
 			o.startMCP = true // the menu, on its MCP servers
+		case "aws":
+			if fs.Arg(1) != "relogin" {
+				return fmt.Errorf("yardo aws %s runs as you, not with sudo", fs.Arg(1))
+			}
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+			defer stop()
+			return o.awsRelogin(ctx, stdout, st)
 		case "skills":
 			args := fs.Args()[1:]
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

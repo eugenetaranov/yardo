@@ -455,7 +455,9 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 			_ = o.mcpSyncNow(ctx, a, io.Discard)
 			sync, down = o.mcpStatus(ctx, a)
 		}
-		info.MCP = mcpRows(a.MCPServers, findMCP(ctx, a.User, specs), status["mcpjungle"].Inputs, specs, len(status) > 0, sync)
+		found := findMCP(ctx, a.User, specs)
+		info.MCP = mcpRows(a.MCPServers, found, status["mcpjungle"].Inputs, specs, len(status) > 0, sync)
+		withLogins(info.MCP, mcpLogins(ctx, a.User, found))
 		if info.MCP == nil {
 			info.MCP = []ui.MCPServer{}
 		}

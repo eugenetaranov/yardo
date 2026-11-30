@@ -94,6 +94,10 @@ type MCPServer struct {
 	// Detail is why it didn't register (State failed); Note, what it may
 	// do, as registered (an AWS server's read-only or not).
 	Detail, Note string
+	// Login is an AWS or EKS server's login: its profile, account and SSO
+	// state. LoginOut is the command to log in again, when its SSO login
+	// ran out ("" otherwise): it can't work until then, registered or not.
+	Login, LoginOut string
 	// From is where it runs from: its image or URL. Cached is which of
 	// its image is pulled here ("cached: 0.23.1, built 2026-03-02", "not
 	// pulled yet"); "" for a URL.

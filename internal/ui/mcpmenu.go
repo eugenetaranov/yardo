@@ -335,6 +335,9 @@ func (m *Menu) orphansOf() string {
 
 // mcpWord is how a server's state reads, styled.
 func mcpWord(s *MCPServer) string {
+	if s.LoginOut != "" && (s.State == "ok" || s.State == "failed" || s.State == "pending") {
+		return yellow.Render(tui.Cur.Mark.Warn + " its AWS login ran out: " + s.LoginOut)
+	}
 	switch s.State {
 	case "ok":
 		return green.Render("● ready")
@@ -828,6 +831,11 @@ func (m *Menu) mcpView(w, room int) []string {
 		if s.Note != "" {
 			for _, l := range wrap(s.Note, w-4) {
 				add("  " + l)
+			}
+		}
+		if s.Login != "" {
+			for _, l := range wrap(s.Login, w-4) {
+				add("  " + muted.Render(l))
 			}
 		}
 		if s.From != "" {

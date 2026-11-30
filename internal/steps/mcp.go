@@ -823,6 +823,9 @@ func (mcpServersStep) Check(ctx context.Context, e *Env) (bool, error) {
 	if needsDesigns(ctx, e) && !designsThere(e) {
 		return false, nil
 	}
+	if needsAWSCache(ctx, e) && (!awsCacheThere(e) || !awsLoginThere(ctx, e)) {
+		return false, nil
+	}
 	for _, n := range servers(e) {
 		b, err := mcpRead(ctx, e, n+"/env")
 		if err != nil || b == nil {
@@ -975,20 +978,156 @@ func (mcpServersStep) Apply(ctx context.Context, e *Env) error {
 			return err
 		}
 	}
+	if needsAWSCache(ctx, e) {
+		if err := ensureAWSCache(e); err != nil {
+			return err
+		}
+		if !awsLoginThere(ctx, e) {
+			if err := ensureAWSLogin(ctx, e); err != nil {
+				return err
+			}
+		}
+	}
 	if !slices.Equal(linked(ctx, e), want) {
 		return mcpWrite(ctx, e, instancesFile, []byte(strings.Join(want, "\n")+"\n"))
 	}
 	return nil
 }
 
+// The AWS login watch: when the user's SSO cache changes (a login), yardo
+// restarts their AWS and Kubernetes servers that need it (yardo aws
+// relogin). The template is everyone's; each user's instance watches their
+// cache, by a drop-in (their home needn't be /home/<user>).
+const (
+	awsLoginPath    = "/etc/systemd/system/yardo-aws-login@.path"
+	awsLoginService = "/etc/systemd/system/yardo-aws-login@.service"
+)
+
+const awsLoginPathText = `# yardo: restarts %i's AWS and Kubernetes MCP servers after an SSO login.
+[Unit]
+Description=yardo: %i's AWS SSO logins
+
+[Path]
+Unit=yardo-aws-login@%i.service
+
+[Install]
+WantedBy=paths.target
+`
+
+const awsLoginServiceText = `# yardo: restarts %i's AWS and Kubernetes MCP servers whose SSO login is
+# valid again (those that need it only).
+[Unit]
+Description=yardo: restart %i's MCP servers after an AWS login
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/yardo --user %i aws relogin
+`
+
+// awsLoginInstance is the user's watch.
+func awsLoginInstance(e *Env) string { return "yardo-aws-login@" + e.User + ".path" }
+
+// awsLoginFiles are the watch's units and the user's drop-in.
+func awsLoginFiles(e *Env) []wantFile {
+	return []wantFile{{awsLoginPath, []byte(awsLoginPathText), 0o644}, {awsLoginService, []byte(awsLoginServiceText), 0o644},
+		{"/etc/systemd/system/" + awsLoginInstance(e) + ".d/cache.conf",
+			[]byte("[Path]\nPathChanged=" + filepath.Join(e.Home, awsCacheDir[2:]) + "\n"), 0o644}}
+}
+
+// awsLoginThere: the watch's files are as they should be, and it's on.
+func awsLoginThere(ctx context.Context, e *Env) bool {
+	for _, w := range awsLoginFiles(e) {
+		if !same(e.Path(w.to), w) {
+			return false
+		}
+	}
+	ok, _ := systemctlStep{catalog.Step{Unit: awsLoginInstance(e)}}.Check(ctx, e)
+	return ok
+}
+
+// ensureAWSLogin writes the watch and turns it on.
+func ensureAWSLogin(ctx context.Context, e *Env) error {
+	changed := false
+	for _, w := range awsLoginFiles(e) {
+		if p := e.Path(w.to); !same(p, w) {
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				return err
+			}
+			if err := writeFile(p, w.b, w.mode); err != nil {
+				return err
+			}
+			changed = true
+		}
+	}
+	cmds := [][]string{{"enable", "--now", awsLoginInstance(e)}}
+	if changed {
+		cmds = [][]string{{"daemon-reload"}, {"enable", awsLoginInstance(e)}, {"restart", awsLoginInstance(e)}}
+	}
+	for _, args := range cmds {
+		if _, err := e.run(ctx, Cmd{Name: "systemctl", Args: args}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // needsDesigns: a picked server writes to ~/designs (SolidCraft's).
 func needsDesigns(ctx context.Context, e *Env) bool {
+	return pickedSpec(ctx, e, func(s *mcp.Spec) bool { return s.Designs })
+}
+
+// needsAWSCache: a picked server reads ~/.aws (AWS's, Kubernetes's).
+func needsAWSCache(ctx context.Context, e *Env) bool {
+	return pickedSpec(ctx, e, func(s *mcp.Spec) bool { return s.AWS })
+}
+
+// pickedSpec: is says yes to a picked server's spec.
+func pickedSpec(ctx context.Context, e *Env, is func(*mcp.Spec) bool) bool {
 	for _, srv := range pickedServers(e) {
-		if s, err := mcp.Load(ctx, mcp.Dirs(e.Share), srv.spec); err == nil && s.Designs {
+		if s, err := mcp.Load(ctx, mcp.Dirs(e.Share), srv.spec); err == nil && is(s) {
 			return true
 		}
 	}
 	return false
+}
+
+// awsCacheDir is the AWS CLI's SSO cache, which servers that read ~/.aws
+// may write (an SSO login refreshing itself).
+const awsCacheDir = "~/.aws/sso/cache"
+
+// awsCacheThere: there's no ~/.aws (nothing to mount), or something is at
+// its SSO cache's path (a link or a file the user's: left be).
+func awsCacheThere(e *Env) bool {
+	if fi, err := os.Lstat(e.Path("~/.aws")); err != nil || !fi.IsDir() {
+		return true
+	}
+	if fi, err := os.Lstat(e.Path("~/.aws/sso")); err == nil && !fi.IsDir() {
+		return true // never made through a link
+	}
+	_, err := os.Lstat(e.Path(awsCacheDir))
+	return err == nil
+}
+
+// ensureAWSCache makes ~/.aws/sso/cache (0700, the user's) when ~/.aws is
+// there and it isn't; a link or a file there is left as it is (mcp-sync
+// then doesn't mount it).
+func ensureAWSCache(e *Env) error {
+	if awsCacheThere(e) {
+		return nil
+	}
+	for _, d := range []string{"~/.aws/sso", awsCacheDir} {
+		p := e.Path(d)
+		if _, err := os.Lstat(p); err == nil {
+			continue
+		}
+		if err := os.Mkdir(p, 0o700); err != nil {
+			return err
+		}
+		if err := e.chown(p, e.UID, e.GID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // EnvGet returns the value of the last KEY= line in an env file.

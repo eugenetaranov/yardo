@@ -320,6 +320,8 @@ func (m *Menu) todo() []menuRow {
 		for _, x := range m.mcpServers() {
 			switch {
 			case !x.Yardo:
+			case x.LoginOut != "" && x.State != "off":
+				out = append(out, menuRow{id: "mcp:" + x.Name, label: "Log in for " + x.Name, note: x.LoginOut})
 			case x.State == "secret":
 				out = append(out, menuRow{id: "mcpkey:" + x.Name, label: "Fill in " + x.Name, note: strings.Join(x.Keys, ", ")})
 			case x.State == "failed" || x.State == "refused" || x.State == "retired" || x.State == "nospec":
