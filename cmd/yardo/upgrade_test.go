@@ -36,12 +36,23 @@ func fakeRelease(t *testing.T, ver string, bad bool) {
 	if bad {
 		sum[0] ^= 0xff
 	}
+	rel := func(base string) release {
+		return release{Tag: "v" + ver, Assets: []releaseAsset{
+			{Name: name, URL: fmt.Sprintf("%s/dl/%s", base, name)}, {Name: "checksums.txt", URL: base + "/dl/checksums.txt"}}}
+	}
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/" + upgradeRepo + "/releases/latest", fmt.Sprintf("/repos/%s/releases/tags/v%s", upgradeRepo, ver):
-			_ = json.NewEncoder(w).Encode(release{Tag: "v" + ver, Assets: []releaseAsset{
-				{Name: name, URL: fmt.Sprintf("%s/dl/%s", srv.URL, name)}, {Name: "checksums.txt", URL: srv.URL + "/dl/checksums.txt"}}})
+		case "/repos/" + upgradeRepo + "/releases/latest":
+			// GitHub's, which lags: yardo mustn't ask it.
+			_ = json.NewEncoder(w).Encode(release{Tag: "v0.0.1"})
+		case "/repos/" + upgradeRepo + "/releases":
+			// Newest first, though not in version order; a draft and a
+			// pre-release above it, which don't count.
+			_ = json.NewEncoder(w).Encode([]release{{Tag: "v999.0.0", Draft: true}, {Tag: "v998.0.0-rc1"}, {Tag: "v998.0.0", Prerelease: true},
+				{Tag: "v0.0.1"}, rel(srv.URL), {Tag: "v0.0.2"}})
+		case fmt.Sprintf("/repos/%s/releases/tags/v%s", upgradeRepo, ver):
+			_ = json.NewEncoder(w).Encode(rel(srv.URL))
 		case "/dl/" + name:
 			_, _ = w.Write(archive)
 		case "/dl/checksums.txt":

@@ -229,8 +229,10 @@ type releaseAsset struct {
 }
 
 type release struct {
-	Tag    string         `json:"tag_name"`
-	Assets []releaseAsset `json:"assets"`
+	Tag        string         `json:"tag_name"`
+	Draft      bool           `json:"draft"`
+	Prerelease bool           `json:"prerelease"`
+	Assets     []releaseAsset `json:"assets"`
 }
 
 func (r *release) asset(name string) (releaseAsset, bool) {
@@ -268,25 +270,58 @@ func githubGet(ctx context.Context, url, accept string) (*http.Response, error) 
 	return resp, nil
 }
 
-// fetchRelease returns the latest release, or the one tagged tag.
+// fetchRelease returns the latest release, or the one tagged tag. The
+// latest is the highest version of the releases listed, not GitHub's
+// releases/latest, which can name the one before for minutes after a
+// release.
 func fetchRelease(ctx context.Context, tag string) (*release, error) {
-	url := fmt.Sprintf("%s/repos/%s/releases/latest", githubAPIBase, upgradeRepo)
-	if tag != "" {
-		if !strings.HasPrefix(tag, "v") {
-			tag = "v" + tag
-		}
-		url = fmt.Sprintf("%s/repos/%s/releases/tags/%s", githubAPIBase, upgradeRepo, tag)
+	if tag == "" {
+		return latestRelease(ctx)
 	}
-	resp, err := githubGet(ctx, url, "application/vnd.github+json")
-	if err != nil {
+	if !strings.HasPrefix(tag, "v") {
+		tag = "v" + tag
+	}
+	var r release
+	if err := githubJSON(ctx, fmt.Sprintf("%s/repos/%s/releases/tags/%s", githubAPIBase, upgradeRepo, tag), &r); err != nil {
 		return nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
-	var r release
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		return nil, fmt.Errorf("read release: %w", err)
-	}
 	return &r, nil
+}
+
+// latestRelease is the highest version among the newest releases, drafts
+// and pre-releases left out.
+func latestRelease(ctx context.Context) (*release, error) {
+	var rs []release
+	if err := githubJSON(ctx, fmt.Sprintf("%s/repos/%s/releases?per_page=30", githubAPIBase, upgradeRepo), &rs); err != nil {
+		return nil, err
+	}
+	var best *release
+	var bestV semver
+	for i := range rs {
+		v, ok := parseVersion(rs[i].Tag)
+		if !ok || rs[i].Draft || rs[i].Prerelease {
+			continue
+		}
+		if best == nil || bestV.less(v) {
+			best, bestV = &rs[i], v
+		}
+	}
+	if best == nil {
+		return nil, errors.New("no yardo release found on GitHub")
+	}
+	return best, nil
+}
+
+func githubJSON(ctx context.Context, url string, v any) error {
+	resp, err := githubGet(ctx, url, "application/vnd.github+json")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+		return fmt.Errorf("read release: %w", err)
+	}
+	return nil
 }
 
 func fetchAsset(ctx context.Context, url string, limit int64) ([]byte, error) {
