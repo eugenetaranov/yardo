@@ -35,7 +35,7 @@ func TestMCPSpecNamesDistinct(t *testing.T) {
 			t.Errorf("MCP spec %q is in both assets/mcp-catalog (tack-roles) and conf/mcp-catalog (yardo)", n)
 		}
 	}
-	for _, want := range []string{"github", "postgres", "playwright", "linear", "grafana", "opensearch", "figma", "supabase", "slack", "azure", "docker", "mysql", "k8s"} {
+	for _, want := range []string{"github", "postgres", "playwright", "linear", "grafana", "opensearch", "figma", "supabase", "slack", "azure", "docker", "mysql", "k8s", "solidcraft"} {
 		if !own[want] {
 			t.Errorf("conf/mcp-catalog has no %s.spec", want)
 		}
@@ -120,7 +120,7 @@ func TestMCPSpecsMountsRunAsOwner(t *testing.T) {
 	bash := bashPath(t)
 	for n := range specNames(t, "conf/mcp-catalog") {
 		p := path.Join("conf/mcp-catalog", n+".spec")
-		out, err := exec.Command(bash, "-c", `set -eu; . "$1"; printf '%s%s\n%s' "${MOUNT_AWS:-}" "${MOUNT_KUBE:-}" "${DOCKER_ARGS:-}"`, "_", p).Output()
+		out, err := exec.Command(bash, "-c", `set -eu; . "$1"; printf '%s%s%s\n%s' "${MOUNT_AWS:-}" "${MOUNT_KUBE:-}" "${MOUNT_DESIGNS:-}" "${DOCKER_ARGS:-}"`, "_", p).Output()
 		if err != nil {
 			t.Fatalf("%s: %v", n, err)
 		}

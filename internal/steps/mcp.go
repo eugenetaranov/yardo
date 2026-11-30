@@ -820,6 +820,9 @@ func (mcpServersStep) Check(ctx context.Context, e *Env) (bool, error) {
 	if !slices.Equal(linked(ctx, e), instanceNames(e)) {
 		return false, nil
 	}
+	if needsDesigns(ctx, e) && !designsThere(e) {
+		return false, nil
+	}
 	for _, n := range servers(e) {
 		b, err := mcpRead(ctx, e, n+"/env")
 		if err != nil || b == nil {
@@ -967,10 +970,25 @@ func (mcpServersStep) Apply(ctx context.Context, e *Env) error {
 			return err
 		}
 	}
+	if needsDesigns(ctx, e) {
+		if err := ensureDesigns(e); err != nil {
+			return err
+		}
+	}
 	if !slices.Equal(linked(ctx, e), want) {
 		return mcpWrite(ctx, e, instancesFile, []byte(strings.Join(want, "\n")+"\n"))
 	}
 	return nil
+}
+
+// needsDesigns: a picked server writes to ~/designs (SolidCraft's).
+func needsDesigns(ctx context.Context, e *Env) bool {
+	for _, srv := range pickedServers(e) {
+		if s, err := mcp.Load(ctx, mcp.Dirs(e.Share), srv.spec); err == nil && s.Designs {
+			return true
+		}
+	}
+	return false
 }
 
 // EnvGet returns the value of the last KEY= line in an env file.

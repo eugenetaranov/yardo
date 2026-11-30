@@ -73,14 +73,16 @@ tcp   LISTEN 0      4096        10.0.0.5:9000       0.0.0.0:*    users:(("minio"
 // ports to this machine.
 func TestFenced(t *testing.T) {
 	d := ui.Dashboard{
-		Listening:  []ui.Listener{{Port: "8081", Proto: "tcp", Name: "mcpjungle", Scope: "all"}, {Port: "22", Proto: "tcp", Name: "sshd", Scope: "all"}},
+		Listening: []ui.Listener{{Port: "8081", Proto: "tcp", Name: "mcpjungle", Scope: "all"}, {Port: "22", Proto: "tcp", Name: "sshd", Scope: "all"},
+			{Port: "445", Proto: "tcp", Name: "smbd", Scope: "all"}},
 		Containers: []ui.Container{{Image: "postgres:16", Reach: "all"}},
 	}
 	fenced(&d, []string{
 		"table inet yardo_mcp_ada {\n\tchain input {\n\t\ttcp dport 8081 iifname \"lo\" accept\n\t\ttcp dport 8081 iifname { \"tailscale0\", \"wt0\" } accept\n\t\ttcp dport 8081 drop\n\t}\n}\n",
+		"table inet yardo_smb {\n\tchain input {\n\t\tiifname \"lo\" accept\n\t\tiifname { \"tailscale0\", \"wt0\" } accept\n\t\ttcp dport 445 drop\n\t\ttcp dport 139 drop\n\t}\n}\n",
 		"table inet yardo_docker_ports {\n\tchain forward {\n\t\tct state new ct status dnat iifname { \"lo\", \"docker0\" } accept\n\t\tct state new ct status dnat drop\n\t}\n}\n",
 	})
-	if d.Listening[0].Scope != "vpn" || d.Listening[1].Scope != "all" {
+	if d.Listening[0].Scope != "vpn" || d.Listening[1].Scope != "all" || d.Listening[2].Scope != "vpn" {
 		t.Errorf("listening: %+v", d.Listening)
 	}
 	if d.Containers[0].Reach != "local" {

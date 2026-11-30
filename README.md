@@ -506,7 +506,13 @@ installed by hand.
    iperf3, nmap, strace, htop, btop, ncdu, …), NFS/SMB clients.
 10. **System → Connectivity (root):** Tailscale and NetBird (log in from
    their details: enter on the row), and the OpenVPN and WireGuard
-   clients, connecting this machine to a VPN elsewhere. yardo no longer
+   clients, connecting this machine to a VPN elsewhere. `~/designs` (what
+   agents make with SolidCraft) on your laptop, over Samba (Finder,
+   Windows: `smb://<host>/designs`, you only, the password in
+   `~/.config/yardo/smb-password`) or NFS (mount it on a Mac or Linux);
+   never ticked by default, and either is let in only from this machine
+   and the VPNs, whatever the gateway's access. Removing one stops the
+   share; `~/designs` and its files stay. yardo no longer
    sets up VPN servers, the Docker API over TLS or k3s: a machine that
    has one keeps it running, and yardo says once how to stop it.
 
@@ -550,7 +556,10 @@ installed by hand.
    the retired AWS API server, `aws-api`, which a
    machine set up before shows as retired, to delete), Azure, Kubernetes,
    Docker, Grafana, Jenkins;
-   Playwright, context7, …; read-only where the server allows it (Postgres
+   Playwright, context7; SolidCraft, a parametric CAD whose STL, STEP and
+   3MF land in `~/designs` (no image of its own: one is built here from its
+   newest release, checked against the release's checksums; it runs with
+   no network and writes only there, as you); …; read-only where the server allows it (Postgres
    in restricted mode, OpenSearch with writes off, Slack's read tools only,
    Grafana, Azure, MySQL and Kubernetes read-only; each server's settings
    say how to let it write), no usage reports, and

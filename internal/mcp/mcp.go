@@ -29,6 +29,9 @@ type Spec struct {
 	Help map[string]string
 	// Skeleton is the env file a new server starts with.
 	Skeleton string
+	// Designs: it writes to the user's ~/designs (MOUNT_DESIGNS=1), which
+	// yardo makes.
+	Designs bool
 }
 
 // Dirs are where the specs are, first match wins: the installed catalog,
@@ -93,7 +96,7 @@ func Load(ctx context.Context, dirs []string, name string) (*Spec, error) {
 	}
 	const script = `set -eu
 eval "$(cat)"
-printf '%s\0%s\0%s\0%s\0' "${DESCRIPTION:-}" "${IMAGE:-}" "${URL:-}" "${REQUIRED:-}"
+printf '%s\0%s\0%s\0%s\0%s\0' "${DESCRIPTION:-}" "${IMAGE:-}" "${URL:-}" "${REQUIRED:-}" "${MOUNT_DESIGNS:-}"
 skeleton 2>/dev/null || true`
 	cmd, err := readerCmd(ctx, script)
 	if err != nil {
@@ -104,13 +107,13 @@ skeleton 2>/dev/null || true`
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	f := strings.SplitN(string(out), "\x00", 5)
-	if len(f) < 5 {
+	f := strings.SplitN(string(out), "\x00", 6)
+	if len(f) < 6 {
 		return nil, fmt.Errorf("%s: unreadable", path)
 	}
-	s := &Spec{Name: name, Description: f[0], Image: f[1], URL: f[2], Required: strings.Fields(f[3]), Defaults: map[string]string{}, Help: map[string]string{}, Skeleton: f[4]}
+	s := &Spec{Name: name, Description: f[0], Image: f[1], URL: f[2], Required: strings.Fields(f[3]), Designs: f[4] == "1", Defaults: map[string]string{}, Help: map[string]string{}, Skeleton: f[5]}
 	var comment []string // the comment lines since the last other line
-	for _, line := range strings.Split(f[4], "\n") {
+	for _, line := range strings.Split(f[5], "\n") {
 		line = strings.TrimSpace(line)
 		k, v, ok := strings.Cut(line, "=")
 		if opt, isOpt := strings.CutPrefix(k, "#"); ok && isOpt && validKey(opt) {

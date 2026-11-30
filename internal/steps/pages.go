@@ -136,6 +136,9 @@ func (u pagesUnitStep) Check(ctx context.Context, e *Env) (bool, error) {
 	if !same(e.Path(PagesConf), wantFile{b: pagesConfText(e), mode: 0o644}) {
 		return false, nil
 	}
+	if _, err := os.Lstat(e.Path(pagesDesigns)); designsThere(e) && err != nil {
+		return false, nil
+	}
 	return systemctlStep{catalog.Step{Unit: pagesInstance(e)}}.Check(ctx, e)
 }
 
@@ -169,6 +172,9 @@ func (u pagesUnitStep) Apply(ctx context.Context, e *Env) error {
 				return err
 			}
 		}
+	}
+	if err := linkDesigns(e); err != nil {
+		return err
 	}
 	conf := e.Path(PagesConf)
 	if err := mkdirFor(e, conf, catalog.Step{To: PagesConf}); err != nil {

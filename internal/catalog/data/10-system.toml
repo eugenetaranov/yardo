@@ -279,6 +279,43 @@ to = "/etc/systemd/system/wg-quick@.service.d/yardo-keep-way-in.conf"
 type = "systemctl"
 action = "daemon-reload"
 
+# ~/designs (what agents make with a CAD server) on your laptop, as a
+# network folder. Always over the VPNs only: a file share never goes on
+# the internet, whatever the gateway's access.
+[[item]]
+id = "smb-designs"
+tab = "net"
+label = "~/designs on your laptop over Samba (Finder, Windows; over a VPN)"
+remove_say = "stops sharing ~/designs and uninstalls Samba; ~/designs and its files stay"
+source = "apt samba · share designs: ~/designs, you only, files as you, SMB3 · your password in ~/.config/yardo/smb-password · ports 445, 139 only from the VPNs (nftables)"
+
+[[item.step]]
+type = "apt"
+packages = ["samba"]
+
+[[item.step]]
+type = "go:smb_firewall"
+
+[[item.step]]
+type = "go:smb_designs"
+
+[[item]]
+id = "nfs-designs"
+tab = "net"
+label = "~/designs on your laptop over NFS (mount it on a Mac or Linux; over a VPN)"
+remove_say = "stops exporting ~/designs and uninstalls the NFS server; ~/designs and its files stay"
+source = "apt nfs-kernel-server · /etc/exports.d: ~/designs read-write, every client's files as you · ports 2049, 111 only from the VPNs (nftables)"
+
+[[item.step]]
+type = "apt"
+packages = ["nfs-kernel-server"]
+
+[[item.step]]
+type = "go:nfs_firewall"
+
+[[item.step]]
+type = "go:nfs_designs"
+
 [[item]]
 id = "devlimits"
 tab = "sysconf"

@@ -220,7 +220,7 @@ tab = "agents"
 after = ["agentcfg", "mcpjungle-install"]
 label = "Web pages from your agents: ~/pages at a link you open on your laptop"
 remove_say = "stops serving ~/pages; the pages themselves stay"
-source = "apt caddy (its own repository) · caddy file-server as you (yardo-pages@you) on port 9080, a file list at / · pages-url NAME prints the link (the address your SSH session came in at) · skill pages: agents save HTML there and give you the link"
+source = "apt caddy (its own repository) · caddy file-server as you (yardo-pages@you) on port 9080, a file list at / · ~/designs at /designs/ (a link), when there · pages-url NAME prints the link (the address your SSH session came in at) · skill pages: agents save HTML there and give you the link"
 
 [[item.step]]
 type = "go:pages_unit"

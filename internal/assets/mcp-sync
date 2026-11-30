@@ -45,7 +45,9 @@
 # (KEY=value lines, no quotes). Docker servers read that file at start; it is
 # also mounted read-only at /mcp for servers that need extra files, and a
 # spec's MOUNT_AWS=1 mounts your ~/.aws (AWS), MOUNT_KUBE=1 your ~/.kube
-# (Kubernetes). A server is registered once its required keys are filled in, and
+# (Kubernetes), MOUNT_DESIGNS=1 your ~/designs, read-write at /designs (what
+# a CAD server makes). One of yardo's specs with no image to pull has one
+# built here (BUILD_FROM, below). A server is registered once its required keys are filled in, and
 # re-registered when its generated config changes. Servers dropped from the
 # list are deregistered.
 set -eu
@@ -345,10 +347,7 @@ enabled() {
 # host-network (a database on this machine at 127.0.0.1).
 refusal() {
   _name=$1 _allow=
-  _cat=$(cd "$CATALOG" 2>/dev/null && pwd -P) || _cat=$CATALOG
-  case "$2" in
-    "$CATALOG"/*.spec|"$_cat"/*.spec) grep -qx "${2##*/}" "$CATALOG/.team-files" 2>/dev/null || _allow=" ${HOST_ACCESS:-} " ;;
-  esac
+  ! own_spec "$2" || _allow=" ${HOST_ACCESS:-} "
   set -f
   # shellcheck disable=SC2086 # split as render splits them
   set -- ${DOCKER_ARGS:-}
@@ -381,6 +380,16 @@ refusal() {
     esac
   done
   return 0
+}
+
+# own_spec SPEC — SPEC is one of yardo's catalog specs: not a team's, not
+# one in ~/.mcp. Only those name HOST_ACCESS, MOUNT_DESIGNS or BUILD_FROM.
+own_spec() {
+  _cat=$(cd "$CATALOG" 2>/dev/null && pwd -P) || _cat=$CATALOG
+  case "$1" in
+    "$CATALOG"/*.spec|"$_cat"/*.spec) ! grep -qx "${1##*/}" "$CATALOG/.team-files" 2>/dev/null ;;
+    *) return 1 ;;
+  esac
 }
 
 # bad_source NAME PATH — PATH, a mount's source, is the host's: /, a
@@ -503,6 +512,10 @@ resolve() {
   _f="$MCP_DIR/$1/.resolved"
   [ -n "$UPDATE" ] || [ ! -f "$_f" ] || return 0
   _img= _pkg=
+  if [ -n "${BUILD_FROM:-}" ]; then
+    resolve_release "$1"
+    return
+  fi
   case "$IMAGE" in
     *@sha256:*) ;;
     *) if docker pull -q "$IMAGE" >/dev/null 2>&1; then
@@ -526,6 +539,66 @@ resolve() {
   if [ -n "$_was" ] && [ "$_was" != "$(cat "$_f")" ]; then
     echo "$1: now ${_pkg:+$_pkg, }${_img:-$IMAGE}"
   fi
+}
+
+# A server with no image of its own (BUILD_FROM=owner/repo, in one of
+# yardo's specs) has one built here: the newest release of that GitHub
+# repository, its file named by BUILD_ASSET ({version}, {arch}: x86_64 or
+# aarch64), checked against the release's SHA256SUMS.txt and put in an
+# image by the spec's dockerfile() (build args URL, SHA256, VERSION). The
+# image is IMAGE's name with the version as its tag; a release, like a tag,
+# is resolved when updating or never resolved, and kept in .resolved
+# (image <name:version>, build <url> <sha256>).
+
+# resolve_release NAME — NAME's newest release, recorded; one it can't
+# look up keeps what it was.
+resolve_release() {
+  _f="$MCP_DIR/$1/.resolved"
+  _v=$(curl -fsSL --max-time 20 "https://api.github.com/repos/$BUILD_FROM/releases/latest" 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null) || _v=
+  _v=${_v#v}
+  case "$_v" in
+    ''|*[!0-9A-Za-z.+-]*) echo "$1: couldn't look up $BUILD_FROM's newest release" >&2; return 0 ;;
+  esac
+  case "$(uname -m)" in
+    x86_64|amd64) _arch=x86_64 ;;
+    aarch64|arm64) _arch=aarch64 ;;
+    *) echo "$1: no $BUILD_FROM release for $(uname -m)" >&2; return 0 ;;
+  esac
+  _a=$(printf '%s' "$BUILD_ASSET" | sed "s/{version}/$_v/g; s/{arch}/$_arch/g")
+  _base="https://github.com/$BUILD_FROM/releases/download/v$_v"
+  _sum=$(curl -fsSL --max-time 30 "$_base/SHA256SUMS.txt" 2>/dev/null | awk -v a="$_a" '$2 == a || $2 == "*" a { print $1; exit }') || _sum=
+  case "$_sum" in
+    [0-9a-f]*) [ "${#_sum}" = 64 ] || _sum= ;;
+    *) _sum= ;;
+  esac
+  [ -n "$_sum" ] || { echo "$1: $BUILD_FROM v$_v has no checksum for $_a" >&2; return 0; }
+  _was=$(cat "$_f" 2>/dev/null || true)
+  printf 'image %s:%s\nbuild %s/%s %s\n' "${IMAGE%:*}" "$_v" "$_base" "$_a" "$_sum" > "$_f.new"
+  mv "$_f.new" "$_f"
+  if [ -n "$_was" ] && [ "$_was" != "$(cat "$_f")" ]; then
+    echo "$1: now ${IMAGE%:*}:$_v"
+  fi
+}
+
+# build_image NAME — NAME's image built, when it isn't here (the
+# release in .resolved; its dockerfile()).
+build_image() {
+  _img=$(resolved "$1" image) _b=$(resolved "$1" build)
+  [ -n "$_img" ] && [ -n "$_b" ] || { echo "no release of $BUILD_FROM to build from" > "$MCP_DIR/$1/.error"; return 1; }
+  docker image inspect "$_img" >/dev/null 2>&1 && return 0
+  echo "$1: building $_img"
+  # The build keeps its state in docker's config folder: the gateway's
+  # user has no home (/nonexistent), so it's one in ~/.mcp, theirs.
+  if ! dockerfile | DOCKER_CONFIG="$MCP_DIR/.docker" docker build -q -t "$_img" --label "org.opencontainers.image.version=${_img##*:}" \
+      --build-arg "URL=${_b%% *}" --build-arg "SHA256=${_b#* }" --build-arg "VERSION=${_img##*:}" - > "$MCP_DIR/$1/.build.log" 2>&1; then
+    { echo "couldn't build $_img:"; tail -n 3 "$MCP_DIR/$1/.build.log"; } > "$MCP_DIR/$1/.error"
+    return 1
+  fi
+  rm -f "$MCP_DIR/$1/.build.log"
+  # Releases come often, each ~500 MB: the ones built before go (one a
+  # running server still uses stays, until the next).
+  docker image ls --format '{{.Repository}}:{{.Tag}}' "${_img%:*}" 2>/dev/null | grep -vxF "$_img" |
+    while IFS= read -r _old; do docker rmi "$_old" >/dev/null 2>&1 || true; done
 }
 
 # render NAME — print the MCPJungle JSON config for NAME (spec vars in scope).
@@ -559,7 +632,12 @@ render() {
       # make one, root's).
       # MOUNT_KUBE: their ~/.kube the same way, and a KUBECONFIG of the env
       # file's under it (~/.kube/...) made the path it has in there.
-      home=$(dirname "$MCP_DIR") as_home=
+      # MOUNT_DESIGNS: their ~/designs, read-write, as them (what's made
+      # there is theirs). No ~/designs, no mount: the server says so.
+      home=$(dirname "$MCP_DIR") as_home= as_owner=
+      if [ "${MOUNT_DESIGNS:-}" = 1 ] && [ -d "$home/designs" ]; then
+        set -- "$@" -v "$home/designs:/designs"; as_owner=1
+      fi
       if [ "${MOUNT_AWS:-}" = 1 ] && [ -d "$home/.aws" ]; then
         set -- "$@" -v "$home/.aws:/aws/.aws:ro"; as_home=1
       fi
@@ -574,7 +652,11 @@ render() {
       else
         # npx and uvx keep their caches under HOME: the scratch /tmp.
         set -- "$@" -e HOME=/tmp
-        case "$lim" in *" root-user "*) ;; *) set -- "$@" --user 65534:65534 ;; esac
+        if [ -n "$as_owner" ]; then
+          set -- "$@" --user "$(ls -nd "$home" | awk '{print $3 ":" $4}')"
+        else
+          case "$lim" in *" root-user "*) ;; *) set -- "$@" --user 65534:65534 ;; esac
+        fi
       fi
       # shellcheck disable=SC2086 # both are intentionally word-split
       set -- "$@" ${DOCKER_ARGS:-} "$IMAGE" ${IMAGE_ARGS:-}
@@ -631,10 +713,11 @@ if [ -n "$SOURCE" ]; then
       docker)
         # As resolved: the package's version, else the image's label; the
         # digest it was resolved to, else the image's id.
-        ri=$(resolved "$NAME" image) rp=$(resolved "$NAME" package)
+        ri=$(resolved "$NAME" image) rp=$(resolved "$NAME" package) rd=
+        case "$ri" in *@*) rd=${ri##*@} ;; esac # a built image has a tag, no digest
         # jq, not a template: one with no labels at all would fail it.
         here=$(docker image inspect --format '{{json .}}' "${ri:-$IMAGE}" 2>/dev/null |
-          jq -r --arg v "${rp##*@}" --arg d "${ri##*@}" \
+          jq -r --arg v "${rp##*@}" --arg d "$rd" \
             '[if $v != "" then $v else (.Config.Labels // {})["org.opencontainers.image.version"] // "" end, if $d != "" then $d else .Id end, .Created] | @tsv' 2>/dev/null) || here=
         if [ -n "$here" ]; then printf '%s\t%s\t%s\n' "$NAME" "$IMAGE" "$here"; else printf '%s\t%s\n' "$NAME" "$IMAGE"; fi ;;
       http)
@@ -686,10 +769,12 @@ for NAME in $want; do
   fi
   # Each spec's variables, none left from the one before (MOUNT_AWS
   # would give a server after an AWS one your ~/.aws).
-  KIND= IMAGE= DOCKER_ARGS= HOST_ACCESS= IMAGE_ARGS= MOUNT_AWS= MOUNT_KUBE= REQUIRED= URL= URL_VAR= URL_SUFFIX= AUTH= AUTH_USER_VAR= AUTH_TOKEN_VAR= DESCRIPTION= LIMITS= NETWORK=
-  unset -f skeleton image_args 2>/dev/null || true
+  KIND= IMAGE= DOCKER_ARGS= HOST_ACCESS= IMAGE_ARGS= MOUNT_AWS= MOUNT_KUBE= MOUNT_DESIGNS= BUILD_FROM= BUILD_ASSET= REQUIRED= URL= URL_VAR= URL_SUFFIX= AUTH= AUTH_USER_VAR= AUTH_TOKEN_VAR= DESCRIPTION= LIMITS= NETWORK=
+  unset -f skeleton image_args dockerfile 2>/dev/null || true
   # shellcheck disable=SC1090
   . "$spec"
+  # What only yardo's own specs may do.
+  own_spec "$spec" || { MOUNT_DESIGNS= BUILD_FROM=; }
   # Another instance of a catalog server (grafana-prod, a link to
   # grafana.spec): its name leads the description, so agents tell them apart.
   case "${spec##*/}" in
@@ -760,6 +845,18 @@ for NAME in $want; do
   fi
 
   if [ "$KIND" = docker ] && ! elsewhere "$NAME"; then resolve "$NAME"; fi
+  if [ "${MOUNT_DESIGNS:-}" = 1 ] && [ ! -d "$(dirname "$MCP_DIR")/designs" ]; then
+    echo "~/designs isn't there: sudo yardo makes it" > "$dir/.error"
+    echo "$NAME: not registered: ~/designs isn't there (sudo yardo makes it)"
+    failed=1
+    continue
+  fi
+  # A built image gone (pruned) is built again, even when nothing else changed.
+  if [ -n "${BUILD_FROM:-}" ] && ! build_image "$NAME"; then
+    echo "$NAME: not registered:"; sed 's/^/  /' "$dir/.error"
+    failed=1
+    continue
+  fi
   render "$NAME" > "$dir/.config.json.new"
   if [ -f "$dir/.registered.json" ] && cmp -s "$dir/.config.json.new" "$dir/.registered.json" \
      && echo "$live" | grep -qx "$NAME"; then
@@ -769,7 +866,7 @@ for NAME in $want; do
     continue
   fi
   img=$(resolved "$NAME" image); img=${img:-$IMAGE}
-  if [ "$KIND" = docker ] && ! docker image inspect "$img" >/dev/null 2>&1; then
+  if [ "$KIND" = docker ] && [ -z "${BUILD_FROM:-}" ] && ! docker image inspect "$img" >/dev/null 2>&1; then
     echo "$NAME: pulling $img"
     docker pull -q "$img" >/dev/null || {
       echo "$NAME: docker pull failed"; echo "couldn't pull $img" > "$dir/.error"; failed=1; continue; }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -467,5 +468,26 @@ title = "Cloud"
 	c.Items[0].KeepSay, c.Items[0].From = "", LocalDir+"/x.toml"
 	if err := c.validate(); err != nil {
 		t.Errorf("a local item failed: %v", err)
+	}
+}
+
+// Sharing ~/designs over Samba or NFS opens a file share: only ticked
+// by hand, never by default, with another item or in a first-run choice.
+func TestSharesOptIn(t *testing.T) {
+	c := load(t, nil)
+	for _, id := range []string{"smb-designs", "nfs-designs"} {
+		if it := c.Item(id); it == nil || it.Default || it.Always {
+			t.Errorf("%s: %+v", id, it)
+		}
+		for _, it := range c.Items {
+			if slices.Contains(it.Needs, id) {
+				t.Errorf("%s needs %s", it.ID, id)
+			}
+		}
+		for _, ch := range c.Choices {
+			if slices.Contains(ch.Items, id) {
+				t.Errorf("choice %s offers %s", ch.ID, id)
+			}
+		}
 	}
 }

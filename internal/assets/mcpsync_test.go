@@ -1255,3 +1255,98 @@ esac; exit 0`, digest),
 		t.Errorf("source %q", out)
 	}
 }
+
+// One of yardo's specs with no image to pull (BUILD_FROM) has one built
+// from the repository's newest release, checked against its SHA256SUMS.txt,
+// and runs it; MOUNT_DESIGNS gives it ~/designs, as the folder's owner, and
+// without one it isn't registered. A spec from elsewhere does neither.
+func TestMCPSyncBuilds(t *testing.T) {
+	jq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Skip("no jq")
+	}
+	root := t.TempDir()
+	mcp, cat := filepath.Join(root, "mcp"), filepath.Join(root, "catalog")
+	mkdirAll(t, cat, 0o755)
+	approved := filepath.Join(root, "ada.approved")
+	reg, built := filepath.Join(root, "registered"), filepath.Join(root, "built")
+	sum := strings.Repeat("ab", 32)
+	bin := fakeBin(t, map[string]string{
+		"mcpjungle": fmt.Sprintf("[ \"$3\" = register ] && cp \"$6\" %s; exit 0", reg),
+		"curl": fmt.Sprintf(`for a; do u=$a; done
+case "$u" in
+  */repos/o/r/releases/latest) echo '{"tag_name":"v1.2.3"}' ;;
+  */o/r/releases/download/v1.2.3/SHA256SUMS.txt) printf '%%s  r-1.2.3-linux-x86_64.tar.gz\n%%s  r-1.2.3-linux-aarch64.tar.gz\n' %s %s ;;
+  *) exit 22 ;;
+esac`, sum, strings.Repeat("cd", 32)),
+		"uname":  "echo x86_64",
+		"docker": fmt.Sprintf(`case "$1 $2" in
+  "image inspect") [ -f %[1]s ] ;;
+  "image ls") printf 'yardo/r-mcp:1.2.2\nyardo/r-mcp:1.2.3\n' ;;
+  "rmi "*) echo "$2" >> %[1]s.rmi ;;
+  build*) { echo "$* config=$DOCKER_CONFIG"; cat; } > %[1]s ;;
+  *) exit 0 ;;
+esac`, built),
+	})
+	env := []string{fmt.Sprintf("PATH=%s:%s:/usr/bin:/bin", bin, filepath.Dir(jq)), "HOME=" + root, "MCP_DIR=" + mcp,
+		"MCP_CATALOG=" + cat, "MCPJUNGLE_REGISTRY=http://127.0.0.1:1", "MCP_APPROVED=" + approved}
+	spec := "KIND=docker\nIMAGE=yardo/r-mcp:latest\nBUILD_FROM=o/r\nBUILD_ASSET=\"r-{version}-linux-{arch}.tar.gz\"\nMOUNT_DESIGNS=1\nIMAGE_ARGS=\"mcp --allow-path /designs\"\ndockerfile() { echo 'FROM scratch'; }\n"
+	putFile(t, filepath.Join(cat, "r.spec"), []byte(spec), 0o644)
+	mkdirAll(t, filepath.Join(mcp, "r"), 0o700)
+	putFile(t, filepath.Join(mcp, "r", "env"), []byte("\n"), 0o600)
+
+	if out, err := mcpSync(t, env, "r"); err == nil || !strings.Contains(out, "~/designs isn't there") {
+		t.Errorf("no ~/designs: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(reg); err == nil {
+		t.Fatal("registered without ~/designs")
+	}
+	mkdirAll(t, filepath.Join(root, "designs"), 0o755)
+	if out, err := mcpSync(t, env, "r"); err != nil {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	b, err := os.ReadFile(built)
+	if err != nil {
+		t.Fatal("not built")
+	}
+	url := "URL=https://github.com/o/r/releases/download/v1.2.3/r-1.2.3-linux-x86_64.tar.gz"
+	for _, want := range []string{"-t yardo/r-mcp:1.2.3", url, "SHA256=" + sum, "org.opencontainers.image.version=1.2.3", "config=" + mcp + "/.docker", "\nFROM scratch\n"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("build has no %q:\n%s", want, b)
+		}
+	}
+	if got, _ := os.ReadFile(built + ".rmi"); string(got) != "yardo/r-mcp:1.2.2\n" {
+		t.Errorf("removed %q, want the older build only", got)
+	}
+	out, err := exec.Command(jq, "-r", ".args | join(\" \")", reg).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi, _ := os.Stat(root)
+	st := fi.Sys().(*syscall.Stat_t)
+	for _, want := range []string{"-v " + root + "/designs:/designs", fmt.Sprintf("-e HOME=/tmp --user %d:%d", st.Uid, st.Gid), "yardo/r-mcp:1.2.3 mcp --allow-path /designs"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("run has no %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(string(out), "65534") {
+		t.Errorf("runs as nobody:\n%s", out)
+	}
+
+	// From elsewhere: no build, no ~/designs.
+	os.Remove(built)
+	mkdirAll(t, filepath.Join(mcp, "away"), 0o700)
+	putFile(t, filepath.Join(mcp, "away", "env"), []byte("\n"), 0o600)
+	putFile(t, filepath.Join(mcp, "away", "spec"), []byte(spec), 0o600)
+	h := sha256.Sum256([]byte(spec))
+	putFile(t, approved, []byte(fmt.Sprintf("away %s\n", hex.EncodeToString(h[:]))), 0o644)
+	if out, err := mcpSync(t, env, "away"); err != nil {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	if _, err := os.Stat(built); err == nil {
+		t.Error("built one from elsewhere")
+	}
+	if out, _ := exec.Command(jq, "-r", ".args | join(\" \")", reg).Output(); strings.Contains(string(out), "/designs:") {
+		t.Errorf("mounted ~/designs for one from elsewhere:\n%s", out)
+	}
+}

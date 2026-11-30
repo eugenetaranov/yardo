@@ -17,7 +17,7 @@ import (
 
 // The git host key page's options.
 const (
-	keyMake    = "Make a new key"
+	keyMake    = "Make a new key (made during the install; its public key is shown at the end)"
 	keyUse     = "Use a key on this machine"
 	keyPaste   = "Paste a key"
 	keyNone    = "No key here (a forwarded agent, or HTTPS)"
