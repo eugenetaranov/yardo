@@ -1295,7 +1295,7 @@ case "$u" in
   */o/r/releases/download/v1.2.3/SHA256SUMS.txt) printf '%%s  r-1.2.3-linux-x86_64.tar.gz\n%%s  r-1.2.3-linux-aarch64.tar.gz\n' %s %s ;;
   *) exit 22 ;;
 esac`, sum, strings.Repeat("cd", 32)),
-		"uname":  "echo x86_64",
+		"uname": "echo x86_64",
 		"docker": fmt.Sprintf(`case "$1 $2" in
   "image inspect") [ -f %[1]s ] ;;
   "image ls") printf 'yardo/r-mcp:1.2.2\nyardo/r-mcp:1.2.3\n' ;;

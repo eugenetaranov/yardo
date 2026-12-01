@@ -517,7 +517,7 @@ resolve() {
     return
   fi
   case "$IMAGE" in
-    *@sha256:*) ;;
+    *@sha256:*|sha256:*) ;; # pinned; sha256:… a local build's ID
     *) if docker pull -q "$IMAGE" >/dev/null 2>&1; then
          _img=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE" 2>/dev/null |
            grep -F "${IMAGE%:*}@sha256:" | head -n 1)
@@ -873,6 +873,11 @@ for NAME in $want; do
   fi
   img=$(resolved "$NAME" image); img=${img:-$IMAGE}
   if [ "$KIND" = docker ] && [ -z "${BUILD_FROM:-}" ] && ! docker image inspect "$img" >/dev/null 2>&1; then
+    case $img in sha256:*)
+      # A local build, removed since: nowhere to pull it from.
+      echo "$NAME: its image (built here) is gone: build it again, then sudo yardo addons update $NAME"
+      echo "its image, built here, is gone: build it again, then sudo yardo addons update $NAME" > "$dir/.error"; failed=1; continue ;;
+    esac
     echo "$NAME: pulling $img"
     docker pull -q "$img" >/dev/null || {
       echo "$NAME: docker pull failed"; echo "couldn't pull $img" > "$dir/.error"; failed=1; continue; }

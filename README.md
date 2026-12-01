@@ -746,7 +746,15 @@ installed by hand.
    owner/repo[/path][@ref]`, fetches a GitHub repository at a fixed
    commit; MCP servers › Add › From elsewhere, or `sudo yardo mcp add
    <image | https URL | spec file>`, pulls an image by its digest (never
-   creating a container) or takes a URL or a spec. Each is held in
+   creating a container) or takes a URL or a spec. An image you built
+   here (`docker build -t my-mcp:dev .`; yardo doesn't clone or build) is
+   used as it is, by its ID, never pulled: `sudo yardo mcp add` with
+   nothing after it lists the images here, newest first, to pick by
+   typing part of the name; once it's installed its settings file opens
+   in your editor (KEY=value: its addresses, tokens…, the image's own
+   defaults listed, commented), and it starts with them. Rebuild the
+   same tag and it shows as an update, reviewed like any other
+   (`sudo yardo addons update my-mcp`). Each is held in
    `/var/lib/yardo/quarantine`, which only root reads, and checked:
    yardo's own rules (programs, archives, links, hidden Unicode, hooks
    and tool grants in a skill's frontmatter, Docker options beyond a short
@@ -1000,7 +1008,7 @@ yardo refuses to load it.
 **Away from home, and back.** For a VM on your home network (Proxmox,
 say), run a mesh VPN on the VM itself (Tailscale or NetBird, on Tools →
 System → VPN logins) and on the laptop, and always use the VM's VPN
-address or name (`payzoff.<tailnet>.ts.net`, `payzoff.netbird.cloud`), at
+address or name (`devbox.<tailnet>.ts.net`, `devbox.netbird.cloud`), at
 home too. At home Tailscale finds the
 direct path over your LAN, so it's as fast as the LAN; away it goes
 through the tunnel. The name and address don't change when the laptop

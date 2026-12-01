@@ -495,8 +495,8 @@ func specRules(s Subject) []Finding {
 	}
 	switch sp.Fields["KIND"] {
 	case "docker":
-		if img := sp.Fields["IMAGE"]; !strings.Contains(img, "@sha256:") {
-			block("pin", line("IMAGE"), fmt.Sprintf("IMAGE %s isn't pinned to a digest", img), "use the image by its digest (repo@sha256:…)", "")
+		if img := sp.Fields["IMAGE"]; !strings.Contains(img, "@sha256:") && !ImageID.MatchString(img) {
+			block("pin", line("IMAGE"), fmt.Sprintf("IMAGE %s isn't pinned to a digest", img), "use the image by its digest (repo@sha256:…), or a local build by its ID (sha256:…)", "")
 		}
 		if s.Image && (s.ImageUser == "" || s.ImageUser == "root" || s.ImageUser == "0" || strings.HasPrefix(s.ImageUser, "0:")) {
 			out = append(out, Finding{Layer: "basic", Rule: "root-image", Level: "note", File: "spec", Line: line("IMAGE"),

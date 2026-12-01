@@ -291,7 +291,9 @@ func (c *Config) FreeName(name string) string {
 // ErrExists is a name that's taken.
 type ErrExists struct{ Name string }
 
-func (e ErrExists) Error() string { return fmt.Sprintf("there's already a profile or SSO login named %s", e.Name) }
+func (e ErrExists) Error() string {
+	return fmt.Sprintf("there's already a profile or SSO login named %s", e.Name)
+}
 
 // AddKeys adds a profile with keys: the keys in credentials, the region in
 // config.

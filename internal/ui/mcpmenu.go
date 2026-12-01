@@ -872,7 +872,7 @@ func (m *Menu) mcpView(w, room int) []string {
 			}
 		}
 		// Last, one from elsewhere: checked before it's installed.
-		elsewhere := muted.Render("a Docker image, an https URL or a spec file: held and checked first")
+		elsewhere := muted.Render("a Docker image (yours built here too), an https URL or a spec file: held and checked first")
 		if m.sel == len(specs) {
 			lines = append(lines, fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › From elsewhere", 21)), elsewhere))
 		} else {

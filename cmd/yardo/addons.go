@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -155,19 +156,23 @@ func (r *addonRun) menuDo(ctx context.Context, kind string, act ui.MCPAct) (stri
 		}
 		return "Done: the Skills list says what's installed and what's held.", errors.Join(errs...)
 	case "elsewhere":
-		src, err := r.k.typeIn("Where it's from", "a Docker image (ghcr.io/acme/mcp-x:1.2), an https URL, or a spec file's path")
-		if err != nil || strings.TrimSpace(src) == "" {
+		src, err := pickSource(ctx)
+		if err != nil || src == "" {
 			return "Nothing added.", err
 		}
 		r.ensureVeil(ctx)
-		h, files, err := r.holdServer(ctx, strings.TrimSpace(src), "")
+		h, files, err := r.holdServer(ctx, src, "")
 		if err != nil {
 			return "", err
 		}
 		if err := addon.Hold(h, files); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Done: %s is on the list, installed or held.", h.Name), r.decide(ctx, h)
+		had := slices.Contains(r.k.a.MCPServers, h.Name)
+		if err := r.decide(ctx, h); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Done: %s is on the list, installed or held.", h.Name), r.fillNew(ctx, h, had)
 	case "check":
 		r.ensureVeil(ctx)
 		return fmt.Sprintf("Done: %s's row says how it went.", act.Entry), r.checkSkill(ctx, act.Entry)
@@ -642,12 +647,12 @@ func (r *addonRun) update(ctx context.Context, ap addon.Approval) error {
 		}
 		h.Pin, h.Odd = f.Commit, f.Odd[name]
 	case "mcp":
-		fmt.Fprintf(r.out, "Pulling %s (only pulled and read: no container is made)…\n", from)
-		img, err := addon.PullImage(ctx, from)
+		fmt.Fprintf(r.out, "Reading %s (pulled when it wasn't built here; no container is made)…\n", from)
+		img, err := addon.GetImage(ctx, from)
 		if err != nil {
 			return err
 		}
-		if img.Ref == ap.Pin {
+		if img.Pin == ap.Pin {
 			fmt.Fprintf(r.out, "%s is up to date (%s).\n", ap.Name, shortPin(ap.Pin))
 			return nil
 		}
@@ -658,7 +663,7 @@ func (r *addonRun) update(ctx context.Context, ap addon.Approval) error {
 		sp := addon.ParseSpec(string(old["spec"]))
 		sp.Set("IMAGE", img.Ref)
 		files = map[string][]byte{"spec": []byte(sp.Text(fmt.Sprintf("Written by yardo for %s, from %s, updated to %s.", ap.Name, from, img.Ref)))}
-		h.Pin, h.Image, h.ImageUser, h.Pulled = img.Ref, true, img.User, img.New
+		h.Pin, h.Image, h.ImageUser, h.Pulled = img.Pin, true, img.User, img.New
 	}
 	if err := addon.Hold(h, files); err != nil {
 		return err
@@ -718,6 +723,15 @@ func (r *addonRun) putServer(ctx context.Context, name string, spec []byte) erro
 	for _, k := range strings.Fields(sp.Fields["REQUIRED"]) {
 		env.WriteString(k + "=\n")
 	}
+	if img := sp.Fields["IMAGE"]; img != "" {
+		env.WriteString("# KEY=value, a line each: what the server reads from its environment\n# (its addresses, tokens…; see its README).\n")
+		if kvs := addon.ImageEnv(ctx, img); len(kvs) > 0 {
+			env.WriteString("# Its image sets these; uncomment one to change it:\n")
+			for _, kv := range kvs {
+				env.WriteString("# " + kv + "\n")
+			}
+		}
+	}
 	// The spec replaces one there; an env there (its settings) stays.
 	for _, w := range []struct {
 		file, script string
@@ -747,6 +761,16 @@ func (o *options) mcpAdd(ctx context.Context, cat *catalog.Catalog, st *answers.
 	if err != nil {
 		return err
 	}
+	if len(srcs) == 0 && !*yes && term.IsTerminal(int(os.Stdin.Fd())) {
+		src, err := pickSource(ctx)
+		if err != nil {
+			return err
+		}
+		if src == "" {
+			return errors.New("nothing added")
+		}
+		srcs = []string{src}
+	}
 	if len(srcs) != 1 {
 		return errors.New("usage: sudo yardo mcp add <image | https URL | spec file> [--name NAME] [--yes]")
 	}
@@ -762,10 +786,54 @@ func (o *options) mcpAdd(ctx context.Context, cat *catalog.Catalog, st *answers.
 	if err := addon.Hold(h, files); err != nil {
 		return err
 	}
+	had := slices.Contains(a.MCPServers, h.Name)
 	if err := r.decide(ctx, h); err != nil {
 		return err
 	}
+	if err := r.fillNew(ctx, h, had); err != nil {
+		return err
+	}
 	return st.Save(a)
+}
+
+// fillNew opens a Docker server's settings file once it's installed (had:
+// it was there before; its review screen has closed), then starts it again
+// with them.
+func (r *addonRun) fillNew(ctx context.Context, h *addon.Held, had bool) error {
+	if !h.Image || had || !slices.Contains(r.k.a.MCPServers, h.Name) || r.yes || !term.IsTerminal(int(os.Stdin.Fd())) {
+		return nil
+	}
+	fmt.Fprintf(r.out, "\n%s's settings open in the editor: fill in its addresses, tokens and the rest, save and quit. (Later: sudo yardo mcp edit %s)\n", h.Name, h.Name)
+	if err := editMCP(ctx, r.k.a.User, h.Name); err != nil {
+		return err
+	}
+	if err := r.k.mcpSyncAs(ctx, "restart", h.Name); err != nil {
+		return err
+	}
+	fmt.Fprintln(r.out, r.sync(ctx, h.Name))
+	return nil
+}
+
+// pickSource asks where the server is from: one of the images here, by
+// typing part of its name, or typed in (an image from a registry, an https
+// URL or a spec file). "" is none.
+func pickSource(ctx context.Context) (string, error) {
+	const other = "Typed in: an image from a registry, an https URL or a spec file…"
+	imgs := addon.LocalImages(ctx)
+	src := other
+	if len(imgs) > 0 {
+		var err error
+		if src, err = ui.ChooseTyped("Which MCP server?",
+			"The images here, newest first (yours built here among them): type to narrow, up and down, enter.",
+			append(imgs, other)); err != nil {
+			return "", err
+		}
+	}
+	if src != other {
+		return src, nil
+	}
+	ref, err := ui.Input("Where it's from", "a Docker image (ghcr.io/acme/mcp-x:1.2), an https URL, or a spec file's path", "")
+	return strings.TrimSpace(ref), err
 }
 
 // holdServer fetches what src is (a spec file, an https URL, an image)
@@ -792,12 +860,16 @@ func (r *addonRun) holdServer(ctx context.Context, src, name string) (*addon.Hel
 		}
 		f.URL, h.Pin = u, u
 	default:
-		fmt.Fprintf(r.out, "Pulling %s (only pulled and read: no container is made)…\n", src)
-		img, err := addon.PullImage(ctx, src)
+		fmt.Fprintf(r.out, "Reading %s (pulled when it wasn't built here; no container is made)…\n", src)
+		img, err := addon.GetImage(ctx, src)
 		if err != nil {
 			return nil, nil, err
 		}
-		f.Image, h.Pin, h.Image, h.ImageUser, h.Pulled = img.Ref, img.Ref, true, img.User, img.New
+		f.Image, h.Pin, h.Image, h.ImageUser, h.Pulled = img.Ref, img.Pin, true, img.User, img.New
+		if img.Local {
+			fmt.Fprintf(r.out, "%s was built here: it runs as %s. Rebuild it and it shows as an update to review (sudo yardo addons update %s).\n",
+				src, shortPin(img.Pin), cmp.Or(f.Name, "<name>"))
+		}
 	}
 	if err := r.form(&f, src); err != nil {
 		return nil, nil, err
@@ -827,12 +899,15 @@ func (r *addonRun) form(f *addon.Form, src string) error {
 	if f.Description, err = r.k.typeIn("What it's for", "one line, for agents choosing its tools"); err != nil {
 		return err
 	}
-	keys, err := r.k.typeIn("The settings it needs", "names of its keys, by spaces (GITHUB_TOKEN …): they go in its env file; blank for none")
-	if err != nil {
-		return err
-	}
-	for _, k := range strings.Fields(keys) {
-		f.Required = append(f.Required, strings.ToUpper(k))
+	// An image's settings: its file opens once it's installed.
+	if f.Image == "" {
+		keys, err := r.k.typeIn("The settings it needs", "names of its keys, by spaces (GITHUB_TOKEN …): they go in its env file; blank for none")
+		if err != nil {
+			return err
+		}
+		for _, k := range strings.Fields(keys) {
+			f.Required = append(f.Required, strings.ToUpper(k))
+		}
 	}
 	if f.Image != "" {
 		net, err := r.k.chooseOne("Does it need the network?", []string{"No: it works on what it's given", "Yes: it calls a service"}, "")

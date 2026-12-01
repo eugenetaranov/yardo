@@ -268,6 +268,10 @@ func Latest(ctx context.Context, a Approval) (string, error) {
 		src, _ := ParseSource(from)
 		return resolve(ctx, src)
 	}
+	// A local build: its tag's ID now (a rebuild is an update).
+	if img, ok := localImage(ctx, from); ok {
+		return img.Pin, nil
+	}
 	// The tag's digest, from the registry, nothing pulled.
 	out, err := exec.CommandContext(ctx, Docker, "buildx", "imagetools", "inspect", "--format", "{{json .Manifest}}", from).Output()
 	if err != nil {

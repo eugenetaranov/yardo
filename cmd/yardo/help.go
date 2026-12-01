@@ -38,8 +38,10 @@ Commands:
   skills restore SKILL         put a checked skill's approved files back
   mcp aws [PROFILE…]           an AWS server for each AWS profile (aws-<profile>),
                                each signing in with its own (a list when none named)
-  mcp add IMAGE|URL|SPEC [--name N] [--yes]
-                               add an MCP server from elsewhere, checked the same way
+  mcp add [IMAGE|URL|SPEC] [--name N] [--yes]
+                               add an MCP server from elsewhere, checked the same way;
+                               an image built here is used by its ID (none named:
+                               pick one of the images here)
   addons                       what's held for a decision and what was approved
   addons review NAME [--plain] [--notes]
                                its review: on a terminal the Review screen, else

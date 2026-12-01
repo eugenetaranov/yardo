@@ -232,3 +232,13 @@ func TestFixes(t *testing.T) {
 		t.Errorf("spec: %q", files["spec"])
 	}
 }
+
+// A local build's ID pins its image as well as a registry digest does.
+func TestBasicLocalImagePinned(t *testing.T) {
+	s := spec("DESCRIPTION=\"x\"\nKIND=docker\nIMAGE=\"sha256:" + strings.Repeat("a", 64) + "\"\nNETWORK=1\n")
+	for _, f := range Basic(s) {
+		if f.Rule == "pin" {
+			t.Errorf("pin finding: %+v", f)
+		}
+	}
+}

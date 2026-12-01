@@ -81,6 +81,18 @@ func Choose(title string, opts []string, selected string) (string, error) {
 	return v, err
 }
 
+// ChooseTyped asks for one of opts with its filter already open: typing
+// narrows the list, up and down pick, enter takes it.
+func ChooseTyped(title, desc string, opts []string) (string, error) {
+	var v string
+	o := make([]huh.Option[string], len(opts))
+	for i, s := range opts {
+		o[i] = huh.NewOption(s, s)
+	}
+	err := run(huh.NewSelect[string]().Title(title).Description(desc).Options(o...).Filtering(true).Height(min(len(opts)+2, 14)).Value(&v))
+	return v, err
+}
+
 // ChooseMany asks for any of opts, starting with picked.
 func ChooseMany(title string, opts, picked []string) ([]string, error) {
 	v := slices.Clone(picked)
