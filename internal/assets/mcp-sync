@@ -664,6 +664,15 @@ render() {
           case "$lim" in *" root-user "*) ;; *) set -- "$@" --user 65534:65534 ;; esac
         fi
       fi
+      # Names resolved as this machine resolves them (a VPN's split DNS):
+      # resolved on Docker's bridge (yardo's drop-in), for a container
+      # with a network of Docker's default kind.
+      if [ "${NETWORK:-0}" = 1 ] || ! elsewhere "$rname"; then
+        case " ${DOCKER_ARGS:-} " in *" --network"*|*" --net"*) ;; *)
+          _dns=$(sed -n 's/^DNSStubListenerExtra=//p' "${DOCKER_DNS_CONF:-/etc/systemd/resolved.conf.d/yardo-docker-dns.conf}" 2>/dev/null | head -n 1)
+          [ -z "$_dns" ] || set -- "$@" --dns "$_dns" ;;
+        esac
+      fi
       # shellcheck disable=SC2086 # both are intentionally word-split
       set -- "$@" ${DOCKER_ARGS:-} "$IMAGE" ${IMAGE_ARGS:-}
       # A spec's image_args: more of them, made from its env file (one a

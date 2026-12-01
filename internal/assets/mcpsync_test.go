@@ -1122,7 +1122,7 @@ func TestMCPSyncLimits(t *testing.T) {
 	mkdirAll(t, cat, 0o755)
 	approved := filepath.Join(root, "ada.approved")
 	reg := filepath.Join(root, "registered")
-	bin := fakeBin(t, map[string]string{"mcpjungle": fmt.Sprintf("[ \"$3\" = register ] && cp \"$6\" %s; exit 0", reg), "docker": "exit 0"})
+	bin := fakeBin(t, map[string]string{"mcpjungle": fmt.Sprintf("[ \"$3\" = register ] && cp \"$6\" %s.\"$(jq -r .name \"$6\")\"; exit 0", reg), "docker": "exit 0"})
 	env := []string{fmt.Sprintf("PATH=%s:%s:/usr/bin:/bin", bin, filepath.Dir(jq)), "HOME=" + root, "MCP_DIR=" + mcp,
 		"MCP_CATALOG=" + cat, "MCPJUNGLE_REGISTRY=http://127.0.0.1:1", "MCP_APPROVED=" + approved}
 	args := func(name, spec string, own bool) string {
@@ -1139,7 +1139,7 @@ func TestMCPSyncLimits(t *testing.T) {
 		if out, err := mcpSync(t, env, name); err != nil {
 			t.Fatalf("%v:\n%s", err, out)
 		}
-		out, err := exec.Command(jq, "-r", ".args | join(\" \")", reg).Output()
+		out, err := exec.Command(jq, "-r", ".args | join(\" \")", reg+"."+name).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1158,6 +1158,23 @@ func TestMCPSyncLimits(t *testing.T) {
 	}
 	if a := args("net", "KIND=docker\nIMAGE=x@sha256:1\nNETWORK=1\n", true); strings.Contains(a, "--network") || !strings.Contains(a, all) {
 		t.Errorf("NETWORK=1:\n%s", a)
+	}
+	// resolved on Docker's bridge (yardo's drop-in): --dns it, for those
+	// with a network of Docker's default kind only.
+	dns := filepath.Join(root, "dns.conf")
+	putFile(t, dns, []byte("# yardo\n[Resolve]\nDNSStubListenerExtra=10.200.0.1\n"), 0o644)
+	env = append(env, "DOCKER_DNS_CONF="+dns)
+	if a := args("net", "KIND=docker\nIMAGE=x@sha256:1\nNETWORK=1\n", true); !strings.Contains(a, all+" --dns 10.200.0.1 x@sha256:1") {
+		t.Errorf("dns, NETWORK=1:\n%s", a)
+	}
+	if a := args("cat", "KIND=docker\nIMAGE=x:1\n", false); !strings.Contains(a, "--dns 10.200.0.1") {
+		t.Errorf("dns, catalog:\n%s", a)
+	}
+	if a := args("away", "KIND=docker\nIMAGE=x@sha256:1\n", true); strings.Contains(a, "--dns") {
+		t.Errorf("dns, no network:\n%s", a)
+	}
+	if a := args("hostnet", "KIND=docker\nIMAGE=x:1\nDOCKER_ARGS=\"--network host\"\nHOST_ACCESS=host-network\n", false); strings.Contains(a, "--dns") {
+		t.Errorf("dns, host network:\n%s", a)
 	}
 }
 

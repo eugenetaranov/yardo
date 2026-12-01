@@ -312,8 +312,14 @@ systemctl disable --now 'mcpjungle@{{user}}' 2>/dev/null || true
 # The AWS login watch (restarted the servers after a login).
 systemctl disable --now 'yardo-aws-login@{{user}}.path' 2>/dev/null || true
 rm -rf '/etc/systemd/system/yardo-aws-login@{{user}}.path.d'
-# The binary goes once no one else's gateway runs.
-if ! systemctl list-units 'mcpjungle@*' --all --no-legend 2>/dev/null | grep -q active; then rm -f /usr/local/bin/mcpjungle; fi
+# The binary, and resolved on Docker's bridge, go once no one else's
+# gateway runs.
+if ! systemctl list-units 'mcpjungle@*' --all --no-legend 2>/dev/null | grep -q active; then
+  rm -f /usr/local/bin/mcpjungle
+  if [ -e /etc/systemd/resolved.conf.d/yardo-docker-dns.conf ]; then
+    rm -f /etc/systemd/resolved.conf.d/yardo-docker-dns.conf && systemctl restart systemd-resolved 2>/dev/null || true
+  fi
+fi
 """
 remove_say = "stops your MCP gateway and removes it; your servers' settings in ~/.mcp stay"
 tab = "aiext"
@@ -386,6 +392,11 @@ type = "go:mcp_servers"
 
 [[item.step]]
 type = "go:mcp_wire"
+
+# resolved on Docker's bridge too: the servers' containers resolve names
+# as this machine does (a VPN's hosts).
+[[item.step]]
+type = "go:docker_dns"
 
 [[item.step]]
 type = "go:mcp_sync"
