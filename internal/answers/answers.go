@@ -74,6 +74,8 @@ type Answers struct {
 	// GitKeyHosts are other git hosts the sent SSH key (yardo gitkey) is
 	// used for, besides GitHub, GitLab and Bitbucket in the "sent" mode.
 	GitKeyHosts []string `json:"gitkey_hosts,omitempty"`
+	// GitCustom are the user's own git hosts, one account each.
+	GitCustom []GitCustom `json:"git_custom,omitempty"`
 	// Layers are the picks each named profile set, by its name. Applying
 	// a profile with that name again replaces its layer (SetLayer).
 	Layers map[string][]string `json:"layers,omitempty"`
@@ -108,6 +110,37 @@ type GitHost struct {
 	Key  string `json:"key,omitempty"`
 	// Host is a self-managed GitLab ("" = gitlab.com).
 	Host string `json:"host,omitempty"`
+	// Name and Email are the commit name and email for repositories whose
+	// remote is on this host ("": the global ones).
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
+}
+
+// GitCustom is a git host of the user's (Custom on the Git tab): its
+// address, and its key and identity as a provider's. Its id is its host.
+type GitCustom struct {
+	// Host is its name; Port its SSH port (0: 22); User the SSH user
+	// ("": git).
+	Host string `json:"host"`
+	Port int    `json:"port,omitempty"`
+	User string `json:"user,omitempty"`
+	GitHost
+}
+
+// SSHUser is c's SSH user.
+func (c GitCustom) SSHUser() string {
+	if c.User == "" {
+		return "git"
+	}
+	return c.User
+}
+
+// Addr is c's host, with ":port" when it isn't 22.
+func (c GitCustom) Addr() string {
+	if c.Port == 0 || c.Port == 22 {
+		return c.Host
+	}
+	return fmt.Sprintf("%s:%d", c.Host, c.Port)
 }
 
 // NoKey is GitHost.Key for a host reached without a key here.
@@ -129,6 +162,19 @@ func (a *Answers) GitHostOf(id string) *GitHost {
 		return &a.GitLab
 	case "bitbucket":
 		return &a.Bitbucket
+	}
+	if c := a.CustomOf(id); c != nil {
+		return &c.GitHost
+	}
+	return nil
+}
+
+// CustomOf is the custom git host id (its host name), nil when none.
+func (a *Answers) CustomOf(id string) *GitCustom {
+	for i := range a.GitCustom {
+		if a.GitCustom[i].Host == id {
+			return &a.GitCustom[i]
+		}
 	}
 	return nil
 }
@@ -227,6 +273,9 @@ func (a *Answers) SentKeyHosts() []string {
 func (a *Answers) migrateGitKey() (notes []string) {
 	if !slices.Contains(a.Picks, "gitkey") && !slices.Contains(a.Hand, "gitkey") {
 		return nil
+	}
+	if len(a.GitCustom) > 0 && len(a.GitKeyHosts) == 0 {
+		return nil // picked for custom hosts (the Git tab), not the old item
 	}
 	hosts := a.GitKeyHosts
 	a.GitKeyHosts = nil

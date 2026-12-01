@@ -967,6 +967,22 @@ secrets, and are only read as data, never run:
 own MCPJungle gateway (`mcpjungle@<user>`, on port 8080, 8081, …), wired into
 their own agents.
 
+**Git accounts.** The menu's Git tab (or `sudo yardo git`) lists your git
+accounts, GitHub, GitLab, Bitbucket and hosts of your own, one each: the
+SSH key each uses, the commit name and email, and whether the key signs
+in. `n` adds one (a new key, one of yours under `~/.ssh`, a pasted one, or
+none for a forwarded agent), shows its public key with the page to add it
+on, and tests it; `e` edits, `k` gives a new key (the old one moved
+aside), `d` deletes, enter tests. Each account's name and email apply to
+repositories whose remote is on its host (git 2.36+), so work and home
+commits keep their own email.
+
+```sh
+sudo yardo git                 # the accounts
+sudo yardo git add             # asks the provider, key, name and email
+sudo yardo git test github     # exit 1 unless the key signs in
+```
+
 **An SSH key for git you send.** Send a private key (a deploy key, or one
 on your GitHub, GitLab or Bitbucket account) from your machine:
 

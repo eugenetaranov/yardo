@@ -62,6 +62,9 @@ Commands:
   connect                      how to reach this machine from a laptop
   aws profile|sso|whoami …     your AWS profiles and SSO logins, as you (no sudo);
                                the shell's aws-profile, aws-sso and aws-whoami
+  git [list|add|edit|key|rm|test] [ACCOUNT] [--yes]
+                               your git accounts (GitHub, GitLab, Bitbucket, your
+                               own hosts): SSH keys, commit name and email, a test
   gitkey [PROVIDER] [--host H] set up the SSH key for git sent on stdin
   version [up [--check]]       the version; upgrade to the latest release
   forget                       remove the keys, logins and secrets yardo set up
@@ -171,6 +174,30 @@ Bitbucket's goes to ~/.ssh/identities/<provider>; another host's to
                (repeatable)
   --replace    a key in ~/.ssh/identities is never replaced unless asked:
                this moves it aside (<provider>.old-<date>) first
+`,
+	"git": `Usage: sudo yardo git [list|add|edit|key|rm|test] [ACCOUNT] [--yes]
+
+Your git accounts, as the menu's Git tab has them: GitHub, GitLab
+(gitlab.com or yours), Bitbucket, and hosts of your own (Custom: host,
+port, SSH user), one account each. ACCOUNT is github, gitlab, bitbucket
+or a custom host's name; left out, a list asks which.
+
+  list (default)  each account: its host, key (type, fingerprint), the
+                  commit name and email it uses, and its last test
+  add             a new account: its key (made, one of yours, pasted, or
+                  none: a forwarded agent), its commit name and email
+                  (another account's, the global ones, or typed); shows
+                  the public key and where to add it, then tests it
+  edit            its commit name and email; GitLab's host; a custom
+                  host's address
+  key             a new key (one yardo made is moved aside, not deleted)
+  rm              delete it: its SSH settings and commit identity; its
+                  key stays unless you say so (moved aside, not deleted);
+                  --yes asks nothing and keeps the key
+  test            ssh -T to each (or ACCOUNT): exit 1 unless all sign in
+
+Each account's commit name and email apply to repositories whose remote
+is on its host (git 2.36 or newer), over the global ones.
 `,
 	"version": `Usage: yardo version [up [--check] [--yes] [--version vX.Y.Z]]
 

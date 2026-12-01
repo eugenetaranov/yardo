@@ -85,6 +85,10 @@ source = "each host's key (~/.ssh/identities/<host>, or yours) · ~/.ssh/config.
 [[item.step]]
 type = "go:gitkey"
 
+# Each account's commit name and email, for repositories on its host.
+[[item.step]]
+type = "go:git_identity"
+
 # GitHub: gh (with the essentials), act, GitHub's host keys and git over
 # your SSH key. Logging in is yours: gh auth login, when you want it.
 [[item]]

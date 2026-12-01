@@ -69,6 +69,10 @@ type gitHost struct {
 	// key is its key's path: the one chosen ("path" mode) or, in "key"
 	// mode, once resolved (see ownKeys).
 	key string
+	// user is a custom host's SSH user ("": git); custom, that it's one
+	// (its entry written even with no key: its port and user).
+	user   string
+	custom bool
 }
 
 // identity reports whether the host's key is yardo's to make or write:
@@ -145,8 +149,16 @@ func gitHosts(e *Env) []gitHost {
 	add("github", "github.com", a.GitHub, gitHubKeys)
 	add("gitlab", a.GitLabHost(), a.GitLab, fmt.Sprintf("a deploy key (project → Settings → Repository → Deploy keys) or on your account (https://%s/-/user_settings/ssh_keys)", a.GitLabHost()))
 	add("bitbucket", "bitbucket.org", a.Bitbucket, "an access key (repository settings → Access keys) or on your account (https://bitbucket.org/account/settings/ssh-keys/)")
+	for _, c := range a.GitCustom {
+		g := gitHost{host: c.Addr(), id: c.Host, user: c.User, custom: true, mode: "none",
+			keys: fmt.Sprintf("a deploy key or on your account at %s", c.Host)}
+		if c.Key != "" && c.Key != answers.NoKey {
+			g.mode, g.key = "path", c.Key
+		}
+		out = append(out, g)
+	}
 	for _, h := range a.GitKeyHosts {
-		if !slices.ContainsFunc(out, func(g gitHost) bool { return g.host == h }) {
+		if !slices.ContainsFunc(out, func(g gitHost) bool { return g.host == h || g.id == h }) {
 			out = append(out, gitHost{host: h, mode: "sent", keys: "a deploy key or on your account there"})
 		}
 	}
@@ -228,7 +240,7 @@ func entries(hosts []gitHost, own map[string]int) (cfg string, left []string) {
 		case g.mode == "key" && g.key != ownKey, g.mode == "path":
 			key = g.key // ssh looks for id_ed25519 by itself, not this one
 		}
-		if key == "" && host == "github.com" && port == "" {
+		if key == "" && host == "github.com" && port == "" || g.mode == "none" && !g.custom {
 			continue
 		}
 		if i := slices.IndexFunc(g.names(), func(n string) bool { return own[n] > 0 }); i >= 0 {
@@ -241,7 +253,7 @@ func entries(hosts []gitHost, own map[string]int) (cfg string, left []string) {
 			// naming either go there, its host keys pinned.
 			b.WriteString("Host bitbucket.org ssh.bitbucket.org\n  HostName ssh.bitbucket.org\n  User git\n")
 		} else {
-			fmt.Fprintf(&b, "Host %s\n  User git\n", host)
+			fmt.Fprintf(&b, "Host %s\n  User %s\n", host, cmpOr(g.user, "git"))
 		}
 		if key != "" {
 			fmt.Fprintf(&b, "  IdentityFile %s\n  IdentitiesOnly yes\n", key)
@@ -353,6 +365,20 @@ func userHosts(cfg []byte, hosts []gitHost) map[string]int {
 		}
 	}
 	return out
+}
+
+// UserSetsHost is the first of the git account id's host names (host is
+// its host[:port]) that the user's ~/.ssh/config cfg sets itself, and the
+// line: "" when none (yardo's entry is then the one used).
+func UserSetsHost(cfg []byte, id, host string) (string, int) {
+	g := gitHost{id: id, host: host}
+	own := userHosts(cfg, []gitHost{g})
+	for _, n := range g.names() {
+		if l := own[n]; l > 0 {
+			return n, l
+		}
+	}
+	return "", 0
 }
 
 // sshRead and sshWrite reach the user's ~/.ssh as the user when running

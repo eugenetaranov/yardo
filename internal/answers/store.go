@@ -69,6 +69,7 @@ type userFile struct {
 	Session      string              `json:"session,omitempty"`
 	Base         int                 `json:"base,omitempty"`
 	GitKeyHosts  []string            `json:"gitkey_hosts,omitempty"`
+	GitCustom    []GitCustom         `json:"git_custom,omitempty"`
 	Layers       map[string][]string `json:"layers,omitempty"`
 	Hand         []string            `json:"hand,omitempty"`
 }
@@ -225,7 +226,7 @@ func (s *Store) Load(name string) (*Answers, []string, error) {
 				name, strings.Join(refused, " ")))
 		}
 		a.MiseExtra, a.MCPListen, a.MCPDomain, a.MCPServers, a.WireAgents = uf.MiseExtra, uf.MCPListen, uf.MCPDomain, uf.MCPServers, uf.WireAgents
-		a.Git, a.GitHub, a.NPM, a.Registries, a.Dotfiles, a.GitKeyHosts = uf.Git, uf.GitHub, uf.NPM, uf.Registries, uf.Dotfiles, uf.GitKeyHosts
+		a.Git, a.GitHub, a.NPM, a.Registries, a.Dotfiles, a.GitKeyHosts, a.GitCustom = uf.Git, uf.GitHub, uf.NPM, uf.Registries, uf.Dotfiles, uf.GitKeyHosts, uf.GitCustom
 		a.GitLab, a.Bitbucket, a.Prompt, a.Accent, a.Theme, a.Base = uf.GitLab, uf.Bitbucket, uf.Prompt, uf.Accent, uf.Theme, uf.Base
 		a.SSHAcceptNew, a.Session = uf.SSHAcceptNew, uf.Session
 	}
@@ -267,7 +268,7 @@ func (s *Store) Save(a *Answers) error {
 		return Merge(nil, system), Merge(nil, own)
 	}
 	uf := &userFile{Version: Version, MiseExtra: a.MiseExtra, MCPListen: a.MCPListen, MCPDomain: a.MCPDomain, MCPServers: a.MCPServers,
-		WireAgents: a.WireAgents, Git: a.Git, GitHub: a.GitHub, GitLab: a.GitLab, Bitbucket: a.Bitbucket, NPM: a.NPM, Registries: a.Registries, Dotfiles: a.Dotfiles, SSHAcceptNew: a.SSHAcceptNew, GitKeyHosts: a.GitKeyHosts, Prompt: a.Prompt, Session: a.Session, Accent: a.Accent, Theme: a.Theme, Base: a.Base}
+		WireAgents: a.WireAgents, Git: a.Git, GitHub: a.GitHub, GitLab: a.GitLab, Bitbucket: a.Bitbucket, NPM: a.NPM, Registries: a.Registries, Dotfiles: a.Dotfiles, SSHAcceptNew: a.SSHAcceptNew, GitKeyHosts: a.GitKeyHosts, GitCustom: a.GitCustom, Prompt: a.Prompt, Session: a.Session, Accent: a.Accent, Theme: a.Theme, Base: a.Base}
 	sys.Version, sys.TZ, sys.DockerPorts = Version, a.TZ, a.DockerPorts
 	sys.Picks, uf.Picks = split(a.Picks)
 	sys.Hand, uf.Hand = split(a.Hand)

@@ -525,7 +525,7 @@ func (a *App) onTab() bool {
 	case a.onConn:
 		return true
 	}
-	return slices.Contains([]string{"home", "settings", "mcp", "skills", "lastrun"}, a.Menu.screen)
+	return slices.Contains([]string{"home", "settings", "mcp", "skills", "lastrun", "git"}, a.Menu.screen)
 }
 
 // navSel is the tab along the top the view is on: the board is Tools,

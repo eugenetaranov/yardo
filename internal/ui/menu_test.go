@@ -1514,3 +1514,26 @@ func TestMenuMCPAWSLogin(t *testing.T) {
 		t.Errorf("word %q", w)
 	}
 }
+
+// The Git tab: its note (the accounts, or how to add one), its rows, and
+// enter on it ends the menu with MenuGit (the accounts' screen).
+func TestMenuGit(t *testing.T) {
+	m := testMenu(true)
+	i := slices.IndexFunc(m.rows(), func(r menuRow) bool { return r.id == "git" })
+	if i < 0 || !strings.Contains(m.rows()[i].note, "GitHub, GitLab, Bitbucket") {
+		t.Fatalf("rows: %+v", m.rows())
+	}
+	m.info.Git = "doesn't sign in: GitHub · GitHub, git.example.com"
+	if n := m.rows()[i].note; n != m.info.Git {
+		t.Errorf("note %q", n)
+	}
+	m.info.GitRows = []string{"GitHub  github.com  ·  ✗ key refused"}
+	m.openTab("git")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "GitHub  github.com") || m.ended {
+		t.Errorf("tab:\n%s", v)
+	}
+	mk(m, "enter")
+	if !m.ended || m.result.Kind != MenuGit || m.result.ID != "enter" {
+		t.Errorf("enter: ended %v, %+v", m.ended, m.result)
+	}
+}

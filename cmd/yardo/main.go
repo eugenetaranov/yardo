@@ -252,6 +252,10 @@ func cli(args []string, stdout, stderr io.Writer) error {
 				return o.mcpCmd(ctx, stdout, st, fs.Args()[1:])
 			}
 			o.startMCP = true // the menu, on its MCP servers
+		case "git":
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+			defer stop()
+			return o.gitCmd(ctx, cat, st, stdout, fs.Args()[1:])
 		case "aws":
 			if fs.Arg(1) != "relogin" {
 				return fmt.Errorf("yardo aws %s runs as you, not with sudo", fs.Arg(1))
@@ -704,6 +708,27 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 						// Installed, declined or checked again in the app: the
 						// machine read again, the list saying so.
 						d, open, toast = nil, res.ID, res.Toast
+						continue
+					case ui.MenuGit:
+						if r, err := o.gitSession(cat, st, stdout); err != nil {
+							toast = "✗ " + err.Error()
+						} else if res.ID == "n" {
+							// n on the tab: straight to adding one, then the list.
+							if err := r.addAccount(ctx); err != nil && !errors.Is(err, ui.ErrQuit) {
+								fmt.Fprintln(stdout, "✗ "+err.Error())
+							}
+							gitPause(stdout)
+							if err := r.screen(ctx); err != nil {
+								toast = "✗ " + err.Error()
+							}
+						} else if err := r.screen(ctx); err != nil {
+							toast = "✗ " + err.Error()
+						}
+						if b, _, err := st.Load(user); err == nil {
+							*a = *b
+							a.User = user
+						}
+						d, open = nil, "git"
 						continue
 					case ui.MenuSkills:
 						r, err := (&asker{cat: cat, a: a, share: o.share(), out: stdout}).addons(ctx)

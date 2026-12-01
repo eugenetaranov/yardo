@@ -46,6 +46,10 @@ type HomeInfo struct {
 	Keys []AddKey
 	// LastRun is how the last run went (nil: none yet).
 	LastRun *LastRun
+	// Git is the Git tab's note: the accounts, and which need you;
+	// GitRows its accounts, a line each.
+	Git     string
+	GitRows []string
 }
 
 // SkillRow is one agent skill on the menu's Skills screen.

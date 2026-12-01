@@ -420,3 +420,29 @@ func sshG(t *testing.T, e *Env, host, want string) {
 		t.Errorf("ssh -G %s has no %q:\n%s", host, want, out)
 	}
 }
+
+// Custom hosts (the Git tab): each with its own key at
+// ~/.ssh/identities/<host>, port and user; one with no key here still gets
+// its port and user.
+func TestGitKeyCustom(t *testing.T) {
+	e := shellEnv(t)
+	e.Answers = &answers.Answers{Picks: []string{"gitkey"}, GitCustom: []answers.GitCustom{
+		{Host: "git.example.com", Port: 2222, User: "forge", GitHost: answers.GitHost{Key: answers.IdentityKey("git.example.com")}},
+		{Host: "agent.example.com", GitHost: answers.GitHost{Key: answers.NoKey}},
+	}}
+	e.Secrets = creds.New()
+	e.Secrets.GitKeys["git.example.com"] = []byte(testKey)
+	st := step(t, catalog.Step{Type: "go:gitkey"})
+	apply(t, e, st)
+	if got := read(t, e.Path("~/.ssh/identities/git.example.com")); got != testKey {
+		t.Errorf("key = %q", got)
+	}
+	want := "Host git.example.com\n  User forge\n  IdentityFile ~/.ssh/identities/git.example.com\n  IdentitiesOnly yes\n  Port 2222\n  StrictHostKeyChecking accept-new\n" +
+		"Host agent.example.com\n  User git\n  StrictHostKeyChecking accept-new\n"
+	if git := read(t, e.Path(gitConfig)); !strings.HasSuffix(git, want) {
+		t.Errorf("%s:\n%s\nwant:\n%s", gitConfig, git, want)
+	}
+	if !check(t, e, st) {
+		t.Error("Check = false after Apply")
+	}
+}

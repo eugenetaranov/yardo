@@ -62,6 +62,10 @@ func (k *asker) expand(p string) string {
 func (k *asker) askGitKey(c *choices, id string) error {
 	g := k.a.GitHostOf(id)
 	host := map[string]string{"github": "github.com", "gitlab": k.a.GitLabHost(), "bitbucket": "bitbucket.org"}[id]
+	name := gitHostNames[id]
+	if host == "" { // a custom host
+		host, name = id, id
+	}
 	sel := keyMake
 	switch {
 	case g.Key == answers.NoKey:
@@ -70,7 +74,7 @@ func (k *asker) askGitKey(c *choices, id string) error {
 		sel = keyUse
 	}
 	for {
-		ch, err := k.chooseOne(fmt.Sprintf("%s's SSH key, for git to %s", gitHostNames[id], host), []string{keyMake, keyUse, keyPaste, keyNone}, sel)
+		ch, err := k.chooseOne(fmt.Sprintf("%s's SSH key, for git to %s", name, host), []string{keyMake, keyUse, keyPaste, keyNone}, sel)
 		if err != nil {
 			return err
 		}
@@ -88,7 +92,7 @@ func (k *asker) askGitKey(c *choices, id string) error {
 			if !slices.Contains(keys, cur) {
 				cur = keys[0]
 			}
-			if g.Key, err = k.chooseOne(fmt.Sprintf("Which key, for %s?", host), keys, cur); err != nil {
+			if g.Key, err = k.whichKey(fmt.Sprintf("Which key, for %s?", host), keys, cur); err != nil {
 				return err
 			}
 			return nil
@@ -107,6 +111,28 @@ func (k *asker) askGitKey(c *choices, id string) error {
 			return nil
 		}
 	}
+}
+
+// whichKey picks one of keys (~/ paths): each with its type and
+// fingerprint, typing narrows the list.
+func (k *asker) whichKey(title string, keys []string, cur string) (string, error) {
+	if k.choose != nil {
+		return k.chooseOne(title, keys, cur)
+	}
+	labels := make([]string, len(keys))
+	for i, p := range keys {
+		labels[i] = p + "  " + shortKeyInfo(k.expand(p))
+	}
+	if i := slices.Index(keys, cur); i > 0 { // the one in use first
+		labels[0], labels[i] = labels[i], labels[0]
+		keys = slices.Clone(keys)
+		keys[0], keys[i] = keys[i], keys[0]
+	}
+	ch, err := ui.ChooseTyped(title, "type to narrow, up and down, enter", labels)
+	if err != nil {
+		return "", err
+	}
+	return keys[slices.Index(labels, ch)], nil
 }
 
 // pasteKey asks for a private key until one is pasted (nil: none).

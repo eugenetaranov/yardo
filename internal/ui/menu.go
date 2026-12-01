@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -67,6 +68,8 @@ const (
 	// Result.MCP.Entry (Do: what it did); the machine is read again and
 	// Result.ID's screen (skills, mcp, home) shown, saying Result.Toast.
 	MenuReviewed
+	// MenuGit opens the Git accounts screen.
+	MenuGit
 )
 
 // MCPAct is what to do to an MCP server: Do (add, edit, on, rename,
@@ -557,6 +560,7 @@ func (m *Menu) rows() []menuRow {
 		}
 		out = append(out, tab("skills", "Skills", note))
 	}
+	out = append(out, tab("git", "Git", cmp.Or(m.info.Git, "GitHub, GitLab, Bitbucket, your own: keys, name and email, a test")))
 	out = append(out, tab(NetTab, "Network", "what this machine is on: start, stop, add, remove · who can reach what · keys to add"))
 	if len(m.setups) > 0 {
 		out = append(out, tab(LocalTab, "Local settings", "to use this machine from your computer: SSH, Docker, Claude Code, Codex, pages · c copies"))
@@ -962,6 +966,13 @@ func (m *Menu) key(k string) tea.Cmd {
 		return m.mcpKey(k, up, down, left, right)
 	case "skills", "skills:skill":
 		return m.skillsKey(k, up, down)
+	case "git":
+		switch {
+		case back:
+			m.back()
+		case k == "enter" || k == "n":
+			return m.quit(MenuResult{Kind: MenuGit, ID: k})
+		}
 	case "lastrun":
 		switch {
 		case back:
@@ -1066,6 +1077,8 @@ func (m *Menu) Path() string {
 		return "Home › Settings › Shell"
 	case "lastrun":
 		return "Home › Last run"
+	case "git":
+		return "Home › Git"
 	case "skills", "skills:skill":
 		return "Home › " + m.skillsPath()
 	case "review":
@@ -1113,6 +1126,8 @@ func (m *Menu) Keys() []Key {
 		return []Key{{Key: "↑↓", What: "setting"}, {Key: "←→", What: "choose"}, {Key: "a", What: "apply", On: len(m.changed()) > 0}}
 	case "lastrun":
 		return []Key{{Key: "↑↓", What: "scroll"}}
+	case "git":
+		return []Key{{Key: "enter", What: "manage: test, edit, new key, delete"}, {Key: "n", What: "add one"}}
 	case "skills", "skills:skill":
 		return m.skillsKeys()
 	case "review":
@@ -1212,6 +1227,8 @@ func (m *Menu) Body(w, h int) string {
 		}
 		m.hit(at(), 0, 0, m.selects(len(as)))
 		add("  " + apply)
+	case "git":
+		add(m.gitLines(w)...)
 	case "lastrun":
 		ls := m.lastRunLines(w)
 		room := h - len(b)
@@ -1269,4 +1286,16 @@ func wrapStyled(parts []string, w int) []string {
 		line += p
 	}
 	return append(out, line)
+}
+
+// gitLines are the Git tab's: its accounts, and what enter does.
+func (m *Menu) gitLines(w int) []string {
+	out := []string{"", "  " + muted.Render("Your git hosts: the SSH key each uses, the name and email its commits use, and whether the key signs in."), ""}
+	if len(m.info.GitRows) == 0 {
+		out = append(out, "  No git accounts yet: n adds one (GitHub, GitLab, Bitbucket, or a host of yours).")
+	}
+	for _, r := range m.info.GitRows {
+		out = append(out, "  "+ansi.Truncate(r, max(10, w-4), "…"))
+	}
+	return append(out, "", "  "+muted.Render("enter opens the accounts to test, edit, give a new key or delete one · n adds one"))
 }

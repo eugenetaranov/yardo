@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -204,5 +205,25 @@ func TestStoreGitKeys(t *testing.T) {
 		if got.GitHub != (GitHost{Mode: mode}) || got.SSHAcceptNew != "" {
 			t.Errorf("mode %q loaded as %+v", mode, got.GitHub)
 		}
+	}
+}
+
+// Git accounts (the Git tab) come back as saved: the custom hosts, each
+// account's name and email, and gitkey picked for them isn't taken for
+// the old item (GitHub left as it was).
+func TestStoreGitAccounts(t *testing.T) {
+	s, _ := testStore(t)
+	in := &Answers{User: "ada", Picks: []string{"github", "gitkey"},
+		GitHub:    GitHost{Name: "Ada", Email: "ada@home.example"},
+		GitCustom: []GitCustom{{Host: "git.example.com", Port: 2222, User: "forge", GitHost: GitHost{Key: NoKey, Email: "ada@work.example"}}}}
+	if err := s.Save(in); err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := s.Load("ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a.GitCustom, in.GitCustom) || a.GitHub != in.GitHub || !slices.Contains(a.Picks, "gitkey") {
+		t.Errorf("loaded %+v %+v %v", a.GitCustom, a.GitHub, a.Picks)
 	}
 }

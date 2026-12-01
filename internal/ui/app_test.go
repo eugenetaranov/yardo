@@ -174,10 +174,14 @@ func TestAppArrows(t *testing.T) {
 		t.Errorf("tab on Tools: board %v, tab %s", a.onBoard, a.Board.tabID)
 	}
 	ak(a, "l")
-	if !a.onConn || a.Conn.tab != NetTab {
-		t.Fatalf("l from Tools: on %s", a.Conn.tab)
+	if a.onBoard || a.onConn || a.Menu.screen != "git" {
+		t.Fatalf("l from Tools: on %s", a.Menu.screen)
 	}
-	ak(a, "h", "left", "left")
+	ak(a, "l")
+	if !a.onConn || a.Conn.tab != NetTab {
+		t.Fatalf("l from Git: on %s", a.Conn.tab)
+	}
+	ak(a, "h", "h", "left", "left") // Network › Git › Tools › Home › the last
 	if a.onBoard || a.onConn || a.Menu.screen != ids[len(ids)-1] {
 		t.Errorf("← past Home: on %s (want %s)", a.Menu.screen, ids[len(ids)-1])
 	}
