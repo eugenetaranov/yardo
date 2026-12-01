@@ -575,14 +575,14 @@ func TestPrintConnect(t *testing.T) {
 func TestPrintConnectNames(t *testing.T) {
 	host, _ := os.Hostname()
 	short := strings.SplitN(host, ".", 2)[0]
-	addrs := []address{{"100.64.1.7", "tailscale0", "Tailscale", "payzoff.tail1234.ts.net"}, {"192.168.0.185", "eth0", "", ""}}
+	addrs := []address{{"100.64.1.7", "tailscale0", "Tailscale", "devbox.tail1234.ts.net"}, {"192.168.0.185", "eth0", "", ""}}
 	exp := time.Date(2027, 4, 28, 0, 0, 0, 0, time.UTC)
 	ts := &steps.TSStatus{BackendState: "Running"}
 	ts.Self.KeyExpiry = &exp
 	var out bytes.Buffer
 	printConnect(&out, &answers.Answers{User: "ada", MCPListen: "vpn", MCPPort: 8081}, addrs, ts, "", nil, false)
 	got := ui.Unmark(out.String())
-	for _, want := range []string{"Use 100.64.1.7 at home and away", "Its name, payzoff.tail1234.ts.net, works too", fmt.Sprintf("Host %s\n    HostName 100.64.1.7\n    User ada\n    HostKeyAlias %s", short, short),
+	for _, want := range []string{"Use 100.64.1.7 at home and away", "Its name, devbox.tail1234.ts.net, works too", fmt.Sprintf("Host %s\n    HostName 100.64.1.7\n    User ada\n    HostKeyAlias %s", short, short),
 		"ServerAliveInterval 15", `"host=ssh://ada@100.64.1.7"`, fmt.Sprintf("\"host=ssh://%s\"", short), "http://100.64.1.7:8081/mcp", "expires on 2027-04-28"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("tailscale: lacks %q:\n%s", want, got)
@@ -820,21 +820,21 @@ func (x tsExec) Run(_ context.Context, c steps.Cmd) ([]byte, error) {
 // NetBird's address gets its FQDN, alone or beside Tailscale; connect
 // says to use it at home and away.
 func TestWithNamesNetbird(t *testing.T) {
-	nb := `{"management":{"connected":true},"netbirdIp":"100.92.0.7/16","fqdn":"payzoff.netbird.cloud"}`
+	nb := `{"management":{"connected":true},"netbirdIp":"100.92.0.7/16","fqdn":"devbox.netbird.cloud"}`
 	lan := []address{{"100.92.0.7", "wt0", "NetBird", ""}, {"192.168.0.105", "eth0", "", ""}}
 	got, ts := withNames(context.Background(), tsExec{nb: nb}, slices.Clone(lan))
-	if ts != nil || got[0].name != "payzoff.netbird.cloud" || got[0].vpn != "NetBird" {
+	if ts != nil || got[0].name != "devbox.netbird.cloud" || got[0].vpn != "NetBird" {
 		t.Fatalf("netbird: %+v", got)
 	}
 	var b strings.Builder
 	printConnect(&b, &answers.Answers{User: "ada"}, got, ts, "", nil, false)
-	if v := b.String(); !strings.Contains(v, "Use 100.92.0.7 at home and away") || !strings.Contains(v, "Its name, payzoff.netbird.cloud, works too") {
+	if v := b.String(); !strings.Contains(v, "Use 100.92.0.7 at home and away") || !strings.Contains(v, "Its name, devbox.netbird.cloud, works too") {
 		t.Errorf("connect:\n%s", v)
 	}
-	up := `{"BackendState":"Running","Self":{"DNSName":"payzoff.tail1234.ts.net.","TailscaleIPs":["100.64.1.7"]}}`
+	up := `{"BackendState":"Running","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["100.64.1.7"]}}`
 	both := append([]address{{"100.64.1.7", "tailscale0", "Tailscale", ""}}, lan...)
 	got, ts = withNames(context.Background(), tsExec{up, nb}, both)
-	if ts == nil || got[0].name != "payzoff.tail1234.ts.net" || got[1].name != "payzoff.netbird.cloud" {
+	if ts == nil || got[0].name != "devbox.tail1234.ts.net" || got[1].name != "devbox.netbird.cloud" {
 		t.Errorf("both: %+v", got)
 	}
 	// Disconnected: no name; connect says why it has only the address.
@@ -849,10 +849,10 @@ func TestWithNamesNetbird(t *testing.T) {
 // Tailscale's address comes first, with its name, even with no tailscale0
 // (userspace networking, in an LXC container); down, the LAN's stays.
 func TestWithNames(t *testing.T) {
-	up := `{"BackendState":"Running","Self":{"DNSName":"alice.tail1234.ts.net.","TailscaleIPs":["100.64.1.7","fd7a:115c:a1e0::7"]}}`
+	up := `{"BackendState":"Running","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["100.64.1.7","fd7a:115c:a1e0::7"]}}`
 	lan := []address{{"192.168.0.105", "eth0", "", ""}}
 	got, ts := withNames(context.Background(), tsExec{out: up}, slices.Clone(lan))
-	if ts == nil || len(got) != 2 || got[0] != (address{"100.64.1.7", tsUserspace, "Tailscale", "alice.tail1234.ts.net"}) {
+	if ts == nil || len(got) != 2 || got[0] != (address{"100.64.1.7", tsUserspace, "Tailscale", "devbox.tail1234.ts.net"}) {
 		t.Errorf("userspace: %+v", got)
 	}
 	var b strings.Builder
@@ -861,7 +861,7 @@ func TestWithNames(t *testing.T) {
 		t.Errorf("connect:\n%s", b.String())
 	}
 	got, _ = withNames(context.Background(), tsExec{out: up}, []address{{"192.168.0.105", "eth0", "", ""}, {"100.64.1.7", "tailscale0", "Tailscale", ""}})
-	if len(got) != 2 || got[0].iface != "tailscale0" || got[0].name != "alice.tail1234.ts.net" {
+	if len(got) != 2 || got[0].iface != "tailscale0" || got[0].name != "devbox.tail1234.ts.net" {
 		t.Errorf("tailscale0: %+v", got)
 	}
 	got, ts = withNames(context.Background(), tsExec{out: `{"BackendState":"NeedsLogin"}`}, slices.Clone(lan))

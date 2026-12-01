@@ -73,7 +73,7 @@ func TestServerLogins(t *testing.T) {
 // sudo yardo mcp aws: a server per profile, named from it, a name taken
 // skipped; the profiles offered say what their roles are for.
 func TestAWSServers(t *testing.T) {
-	if got := awsServerLabel("Payzoff-Prod_ViewOnlyAccess"); got != "payzoff-prod-viewonlyacc" {
+	if got := awsServerLabel("Example-Prod_ViewOnlyAccess"); got != "example-prod-viewonlyacc" {
 		t.Errorf("label %q", got)
 	}
 	e, s, _, _ := awsTestEnv(t, twoProfiles+"\n[profile admin]\nsso_session = acme\nsso_account_id = 9\nsso_role_name = AdministratorAccess\n", "",

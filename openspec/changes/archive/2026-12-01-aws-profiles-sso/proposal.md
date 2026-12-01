@@ -1,6 +1,6 @@
 ## Why
 
-Adding an AWS account today means editing `~/.aws/config` by hand or running `aws configure sso` once per account and role, and an SSO login that runs out is only noticed when an agent's AWS server starts failing. On alice (legacy SSO profiles, one login for four accounts, about 8 hours) a running AWS MCP server then answers "Unknown tool: aws___run_script", which says nothing about the login, and nothing brings it back after `aws sso login`. Machines are reached over SSH with no desktop, so every login has to work without a browser on the machine.
+Adding an AWS account today means editing `~/.aws/config` by hand or running `aws configure sso` once per account and role, and an SSO login that runs out is only noticed when an agent's AWS server starts failing. On a test VM (legacy SSO profiles, one login for four accounts, about 8 hours) a running AWS MCP server then answers "Unknown tool: aws___run_script", which says nothing about the login, and nothing brings it back after `aws sso login`. Machines are reached over SSH with no desktop, so every login has to work without a browser on the machine.
 
 ## What Changes
 

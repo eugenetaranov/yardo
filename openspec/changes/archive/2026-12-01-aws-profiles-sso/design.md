@@ -3,7 +3,7 @@
 - Shell: `internal/assets/conf/aws.sh` defines `aws_profile` (fzf, oh-my-zsh's `asp` when present), installed by the `aws` item (`50-cloud.toml`). `aws-ec2-list` and `aws-list-rds` live in `helpers.sh`.
 - `cmd/yardo/awsmcp.go` parses `~/.aws` (`awsProfiles`: kind, region), checks a profile with `aws sts get-caller-identity` as the user, and offers `aws sso login --use-device-code`. `kubemcp.go` and `eks.go` reuse it for EKS kubeconfigs (`execAWSProfile`).
 - `mcp-sync` runs Docker servers for `mcp-<user>`; `MOUNT_AWS=1` mounts `~/.aws` at `/aws/.aws:ro`, `HOME=/aws`, as the user's uid. The gateway runs servers `stateful`: one container lives across calls. `mcp-sync restart NAME…` already deregisters, removes the container and registers again. `~/.mcp` belongs to `mcp-<user>`, so nothing the user runs can restart a server.
-- Seen on alice (2026-11-30): legacy SSO profiles (`sso_start_url` in each profile, no `sso_session`, no refresh token) share one cache file valid about 8h. After it ran out, the running `aws-prod` proxy answered `Unknown tool: aws___run_script`; a proxy started afterwards failed `initialize` with `UnauthorizedSSOTokenError`. Whether a running proxy recovers after a new login is not yet known.
+- Seen on a test VM (2026-11-30): legacy SSO profiles (`sso_start_url` in each profile, no `sso_session`, no refresh token) share one cache file valid about 8h. After it ran out, the running `aws-prod` proxy answered `Unknown tool: aws___run_script`; a proxy started afterwards failed `initialize` with `UnauthorizedSSOTokenError`. Whether a running proxy recovers after a new login is not yet known.
 - yardo's prompts (`internal/ui/prompts.go`: `Choose`, `ChooseMany`, `Input`, `Confirm`, on huh) are up/down lists with filtering.
 
 ## Goals / Non-Goals
@@ -61,7 +61,7 @@ A root systemd unit pair per user, `yardo-aws-login@<user>.path` (`PathChanged=/
 
 ## Risks / Trade-offs
 
-- [The CLI's SSO cache format changes] → yardo only reads it, for `expiresAt` and `accessToken`, finding the file by the CLI's naming (sha1 of the session name or start URL) and falling back to scanning the folder for a matching `startUrl`; tests use files the current CLI wrote on alice.
+- [The CLI's SSO cache format changes] → yardo only reads it, for `expiresAt` and `accessToken`, finding the file by the CLI's naming (sha1 of the session name or start URL) and falling back to scanning the folder for a matching `startUrl`; tests use files the current CLI wrote on a test VM.
 - [A running proxy recovers on its own after a login] → Then the restart is merely redundant for those; the rule restarts only servers that lived through an expiry, so the cost is one restart per login.
 - [A running proxy stays broken while the cache still looks valid (e.g. revoked session)] → `mcp status` shows failing servers; "Try again" restarts; `relogin` also restarts failing servers on any later login.
 - [Writable cache inside the container lets a server's process alter the user's SSO tokens] → It could already read them (the mount is the user's own tokens); the write is limited to that folder. Noted on the server's screen text.
@@ -73,10 +73,10 @@ A root systemd unit pair per user, `yardo-aws-login@<user>.path` (`PathChanged=/
 1. Ship with `aws_profile` as a hidden alias; the README says the new names.
 2. Existing AWS servers keep their env; the next sync adds the writable cache mount (config changes, so they re-register once).
 3. The path unit is installed on the next run for users whose servers mount `~/.aws`.
-4. alice: the user recreates SSO profiles with `aws-profile add` and points servers at them; payzoff: `aws-profile add` (SSO) beside the existing profile, then `sudo yardo mcp aws`.
+4. devbox: the user recreates SSO profiles with `aws-profile add` and points servers at them; devbox2: `aws-profile add` (SSO) beside the existing profile, then `sudo yardo mcp aws`.
 Rollback: the previous release's `mcp-sync` drops the writable mount on its next sync; `~/.aws` changes are the user's and stay, with backups.
 
 ## Open Questions
 
-- Whether a running proxy recovers after a new login without a restart (test on alice during phase 3; the design works either way).
+- Whether a running proxy recovers after a new login without a restart (test on a test VM during phase 3; the design works either way).
 - Whether starship's `aws` module can show SSO expiry, or the custom module is needed (checked when wiring the prompt).

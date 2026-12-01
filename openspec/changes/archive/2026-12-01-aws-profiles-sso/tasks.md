@@ -2,9 +2,9 @@
 
 ## 1. `~/.aws` in Go
 
-- [x] 1.1 `internal/awsconf`: read `~/.aws/config` and `credentials` into sections keeping raw lines; profiles with kind (sso, role, keys, other), account, region, SSO login (session name or legacy start URL, following `source_profile`). Verify: table tests over sample files, alice's legacy shape included.
+- [x] 1.1 `internal/awsconf`: read `~/.aws/config` and `credentials` into sections keeping raw lines; profiles with kind (sso, role, keys, other), account, region, SSO login (session name or legacy start URL, following `source_profile`). Verify: table tests over sample files, a legacy shape included.
 - [x] 1.2 `awsconf` writes: add section, set key, remove section, rename (and `source_profile` references), atomic write 0600, `.bak-<time>` copy before edit/delete. Verify: tests that comments and other sections are byte-identical after each operation.
-- [x] 1.3 `awsconf` SSO cache, read only: find a login's cache file (sha1 of session name or start URL, else a scan for its `startUrl`), read `expiresAt` and `accessToken`. Verify: tests with fixtures shaped like the files the CLI wrote on alice.
+- [x] 1.3 `awsconf` SSO cache, read only: find a login's cache file (sha1 of session name or start URL, else a scan for its `startUrl`), read `expiresAt` and `accessToken`. Verify: tests with fixtures shaped like the files the CLI wrote on a test VM.
 - [x] 1.4 Move `awsProfiles`, `execAWSProfile`'s profile lookup and `adminRole` in `cmd/yardo` onto `awsconf`. Verify: existing `awsmcp_test.go`, `kubemcp_test.go`, `eks_test.go` pass unchanged.
 
 ## 2. Profiles from the shell
@@ -19,11 +19,11 @@
 
 ## 3. SSO logins
 
-- [ ] 3.1 `yardo aws sso login [LOGIN|PROFILE]` (list when several): runs `aws sso login --use-device-code` with `--sso-session` or `--profile`, attached to the terminal, then says until when. Verify: test with a fake `aws` that the arguments are right and `--use-device-code` is always there; on alice over SSH the printed link opens in the laptop's browser with the code filled in.
+- [ ] 3.1 `yardo aws sso login [LOGIN|PROFILE]` (list when several): runs `aws sso login --use-device-code` with `--sso-session` or `--profile`, attached to the terminal, then says until when. Verify: test with a fake `aws` that the arguments are right and `--use-device-code` is always there; on a test VM over SSH the printed link opens in the laptop's browser with the code filled in.
 - [x] 3.2 `yardo aws sso status` (logins, their profiles, expiry, legacy start URLs). Verify: tests with cache fixtures (valid, run out, never logged in, legacy).
 - [x] 3.3 Account and role listing: `aws sso list-accounts` / `list-account-roles --access-token` with the cached token, parsed from JSON. Verify: tests with a fake `aws` printing recorded output.
-- [ ] 3.4 `yardo aws profile add` for SSO: pick or make a login (name, start URL, region), log in, list accounts and roles, `ChooseMany`, names `<account-name>-<role>` (sanitised, editable), region asked once, written with `sso_session`. Verify: test with a fake `aws` producing the expected `~/.aws/config`; on payzoff, the new profiles sign in and the existing profile is unchanged.
-- [x] 3.5 Expiry warnings: `yardo aws sso warn` (one line, within an hour or run out), run once per interactive shell from `aws.sh`; the prompt marker (starship `aws` module or `custom.aws_sso` in `starship.toml`). Verify: tests for the message windows; `time yardo aws sso warn` under 20 ms on alice.
+- [ ] 3.4 `yardo aws profile add` for SSO: pick or make a login (name, start URL, region), log in, list accounts and roles, `ChooseMany`, names `<account-name>-<role>` (sanitised, editable), region asked once, written with `sso_session`. Verify: test with a fake `aws` producing the expected `~/.aws/config`; on devbox2, the new profiles sign in and the existing profile is unchanged.
+- [x] 3.5 Expiry warnings: `yardo aws sso warn` (one line, within an hour or run out), run once per interactive shell from `aws.sh`; the prompt marker (starship `aws` module or `custom.aws_sso` in `starship.toml`). Verify: tests for the message windows; `time yardo aws sso warn` under 20 ms on a test VM.
 - [x] 3.6 README: SSO section (adding, logging in over SSH, status, warnings). Verify: section present and matches the commands' `--help`.
 
 ## 4. MCP servers and logins
@@ -38,9 +38,9 @@
 
 ## 5. On the machines
 
-- [ ] 5.1 alice: on a run-out login, check whether a running proxy recovers after `aws-sso login` without a restart, and record it in design.md's open questions. Verify: note written.
-- [ ] 5.2 alice: recreate SSO profiles with `aws-profile add`, point `aws-prod`/`aws-shared`/`aws-nonprod` at them, let the login run out, log in, and see `aws-prod` and `k8s-prod` work within a minute with nothing else run. Verify: `mcpjungle invoke` of `sts GetCallerIdentity` succeeds after login.
-- [ ] 5.3 payzoff: `aws-profile add` (SSO) next to the existing profile, `sudo yardo mcp aws` for the new accounts. Verify: existing profile unchanged, new servers answer.
+- [ ] 5.1 devbox: on a run-out login, check whether a running proxy recovers after `aws-sso login` without a restart, and record it in design.md's open questions. Verify: note written.
+- [ ] 5.2 devbox: recreate SSO profiles with `aws-profile add`, point `aws-prod`/`aws-shared`/`aws-nonprod` at them, let the login run out, log in, and see `aws-prod` and `k8s-prod` work within a minute with nothing else run. Verify: `mcpjungle invoke` of `sts GetCallerIdentity` succeeds after login.
+- [ ] 5.3 devbox2: `aws-profile add` (SSO) next to the existing profile, `sudo yardo mcp aws` for the new accounts. Verify: existing profile unchanged, new servers answer.
 
 ## Workflow follow-up
 

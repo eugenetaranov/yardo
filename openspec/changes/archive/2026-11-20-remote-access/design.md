@@ -20,7 +20,7 @@ The team's three reviews (Tailscale, NetBird, security/ops) agree:
   inside the tunnel, so opening the LAN would only add a second name.
 - **Check is "logged in", not "no key".** The key is asked only when the
   client isn't logged in. A key typed for a joined VM is ignored, with a
-  note: "already on the tailnet as payzoff; `sudo tailscale logout` first
+  note: "already on the tailnet as devbox; `sudo tailscale logout` first
   to rejoin".
 - **`tailscale set` for settings on a joined VM.** `up` refuses partial
   flag changes, and `set` applies only what's given.
@@ -61,9 +61,9 @@ The team's three reviews (Tailscale, NetBird, security/ops) agree:
 - macOS with "Use Tailscale subnets" on and someone else's /24 route:
   out of yardo's reach; the README says to avoid /24 routes.
 
-## Test plan (on payzoff, from the laptop)
+## Test plan (on devbox, from the laptop)
 
-1. At home: `tailscale ping payzoff` shows "via 192.168.0.x" (direct).
+1. At home: `tailscale ping devbox` shows "via 192.168.0.x" (direct).
    Then ssh, the MCP URL by name, a dev port through `ssh -L`, and iperf3
    at close to LAN speed.
 2. Phone hotspot: the same, plus `ping -D -s 1252` (MTU) and a large scp.

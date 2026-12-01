@@ -51,8 +51,8 @@ func (s *script) str(title string) (string, error) {
 }
 
 func (s *script) Choose(t string, _ []string, _ string) (string, error) { return s.str(t) }
-func (s *script) Input(t, _, _ string) (string, error)                 { return s.str(t) }
-func (s *script) Password(t, _ string) (string, error)                 { return s.str(t) }
+func (s *script) Input(t, _, _ string) (string, error)                  { return s.str(t) }
+func (s *script) Password(t, _ string) (string, error)                  { return s.str(t) }
 func (s *script) ChooseMany(t string, _, _ []string) ([]string, error) {
 	switch a := s.next(t).(type) {
 	case error:
@@ -285,16 +285,16 @@ func TestAWSNameTaken(t *testing.T) {
 
 func TestSSOProfileName(t *testing.T) {
 	for in, want := range map[[2]string]string{
-		{"Payzoff Prod", "ViewOnlyAccess"}:   "payzoff-prod-ViewOnlyAccess",
-		{"acme (shared)", "AWS Admin/x"}:      "acme-shared-AWS-Admin-x",
-		{"", "ReadOnlyAccess"}:                "ReadOnlyAccess",
-		{"Ops_Main  Account", "PowerUser"}:    "ops_main-account-PowerUser",
+		{"Example Prod", "ViewOnlyAccess"}: "example-prod-ViewOnlyAccess",
+		{"acme (shared)", "AWS Admin/x"}:   "acme-shared-AWS-Admin-x",
+		{"", "ReadOnlyAccess"}:             "ReadOnlyAccess",
+		{"Ops_Main  Account", "PowerUser"}: "ops_main-account-PowerUser",
 	} {
 		if got := ssoProfileName(in[0], in[1]); got != want {
 			t.Errorf("%v: %q, want %q", in, got, want)
 		}
 	}
-	if got := sessionName("https://payzoff.awsapps.com/start#/"); got != "payzoff" {
+	if got := sessionName("https://example.awsapps.com/start#/"); got != "example" {
 		t.Errorf("session name %q", got)
 	}
 }
@@ -303,14 +303,14 @@ func TestSSOProfileName(t *testing.T) {
 // two accounts' roles picked, names as offered (one changed).
 func TestAWSAddSSO(t *testing.T) {
 	e, s, f, out := awsTestEnv(t, "[default]\nregion = eu-west-1\n", "[default]\naws_access_key_id = AKIA\naws_secret_access_key = s\n",
-		addSSO, "https://payzoff.awsapps.com/start", "us-east-1", "payzoff",
-		[]string{"Payzoff Dev (222222222222) · AdministratorAccess  admin", "Payzoff Prod (111111111111) · ViewOnlyAccess  read-only"},
-		"eu-west-1", "dev-admin", "payzoff-prod-ViewOnlyAccess")
+		addSSO, "https://example.awsapps.com/start", "us-east-1", "example",
+		[]string{"Example Dev (222222222222) · AdministratorAccess  admin", "Example Prod (111111111111) · ViewOnlyAccess  read-only"},
+		"eu-west-1", "dev-admin", "example-prod-ViewOnlyAccess")
 	f.tty = func(args []string) error {
-		cacheToken(t, e.home, "payzoff", "https://payzoff.awsapps.com/start", testNow.Add(8*time.Hour))
+		cacheToken(t, e.home, "example", "https://example.awsapps.com/start", testNow.Add(8*time.Hour))
 		return nil
 	}
-	f.replies["sso list-accounts"] = `{"accountList": [{"accountId": "111111111111", "accountName": "Payzoff Prod"}, {"accountId": "222222222222", "accountName": "Payzoff Dev"}]}`
+	f.replies["sso list-accounts"] = `{"accountList": [{"accountId": "111111111111", "accountName": "Example Prod"}, {"accountId": "222222222222", "accountName": "Example Dev"}]}`
 	f.replies["sso list-account-roles 111111111111"] = `{"roleList": [{"roleName": "ViewOnlyAccess"}, {"roleName": "AdministratorAccess"}]}`
 	f.replies["sso list-account-roles 222222222222"] = `{"roleList": [{"roleName": "AdministratorAccess"}]}`
 	if err := e.run(context.Background(), []string{"profile", "add"}, &bytes.Buffer{}); err != nil {
@@ -319,19 +319,19 @@ func TestAWSAddSSO(t *testing.T) {
 	want := `[default]
 region = eu-west-1
 
-[sso-session payzoff]
-sso_start_url = https://payzoff.awsapps.com/start
+[sso-session example]
+sso_start_url = https://example.awsapps.com/start
 sso_region = us-east-1
 sso_registration_scopes = sso:account:access
 
 [profile dev-admin]
-sso_session = payzoff
+sso_session = example
 sso_account_id = 222222222222
 sso_role_name = AdministratorAccess
 region = eu-west-1
 
-[profile payzoff-prod-ViewOnlyAccess]
-sso_session = payzoff
+[profile example-prod-ViewOnlyAccess]
+sso_session = example
 sso_account_id = 111111111111
 sso_role_name = ViewOnlyAccess
 region = eu-west-1
@@ -343,10 +343,10 @@ region = eu-west-1
 		t.Errorf("credentials changed:\n%s", got)
 	}
 	login := strings.Join(f.ran[0], " ")
-	if login != "sso login --use-device-code --sso-session payzoff" {
+	if login != "sso login --use-device-code --sso-session example" {
 		t.Errorf("login %q", login)
 	}
-	if !strings.Contains(out.String(), "sudo yardo mcp aws dev-admin payzoff-prod-ViewOnlyAccess") {
+	if !strings.Contains(out.String(), "sudo yardo mcp aws dev-admin example-prod-ViewOnlyAccess") {
 		t.Errorf("said %q", out.String())
 	}
 }

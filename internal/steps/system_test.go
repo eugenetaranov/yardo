@@ -151,7 +151,7 @@ func TestTailscaleJoined(t *testing.T) {
 	x := &fakeExec{reply: func(c Cmd) ([]byte, error) {
 		switch {
 		case c.Name == "tailscale" && c.Args[0] == "status":
-			return []byte(`{"BackendState": "Running", "Self": {"DNSName": "payzoff.tail1234.ts.net."}}`), nil
+			return []byte(`{"BackendState": "Running", "Self": {"DNSName": "devbox.tail1234.ts.net."}}`), nil
 		case c.Name == "tailscale" && c.Args[0] == "debug":
 			return []byte(prefs), nil
 		case c.Name == "tailscale" && c.Args[0] == "set":
@@ -174,7 +174,7 @@ func TestTailscaleJoined(t *testing.T) {
 	if strings.Contains(cmds, "tailscale up") || !strings.Contains(cmds, "tailscale set --accept-routes=false --operator=ada") {
 		t.Errorf("ran %s", cmds)
 	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "already on the tailnet as payzoff.tail1234.ts.net,") {
+	if len(notes) != 1 || !strings.Contains(notes[0], "already on the tailnet as devbox.tail1234.ts.net,") {
 		t.Errorf("notes = %q", notes)
 	}
 	e.Secrets.TSAuthKey = ""
@@ -199,7 +199,7 @@ func TestNetbirdUp(t *testing.T) {
 			if string(b) != "NB-KEY-1" {
 				t.Errorf("key file holds %q", b)
 			}
-			status = `{"management": {"connected": true}, "netbirdIp": "100.92.0.7/16", "fqdn": "payzoff.netbird.cloud"}`
+			status = `{"management": {"connected": true}, "netbirdIp": "100.92.0.7/16", "fqdn": "devbox.netbird.cloud"}`
 		}
 		return nil, nil
 	}}
@@ -237,7 +237,7 @@ func TestNetbirdUp(t *testing.T) {
 		t.Error("connected: Check = false")
 	}
 	apply(t, e, st)
-	if cmds := strings.Join(x.commands(), " "); strings.Contains(cmds, "netbird up") || len(notes) != 1 || !strings.Contains(notes[0], "already connected as payzoff.netbird.cloud") {
+	if cmds := strings.Join(x.commands(), " "); strings.Contains(cmds, "netbird up") || len(notes) != 1 || !strings.Contains(notes[0], "already connected as devbox.netbird.cloud") {
 		t.Errorf("connected: ran %s, notes %q", cmds, notes)
 	}
 }

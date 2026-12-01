@@ -10,7 +10,7 @@
 - [x] 2.2 Every printed command and URL by name; a `~/.ssh/config` block (Host, HostName, User, HostKeyAlias, ServerAliveInterval 15, ServerAliveCountMax 8)
 - [x] 2.3 Notes: the same name at home and away; MCP isn't on the LAN; Tailscale node key expiry (untagged) and how to turn it off; MagicDNS off
 - [x] 2.4 Tests: Tailscale, none
-- [x] 2.5 (Closed without the VM run; covered by unit tests only.) payzoff: test plan 1–6 with Tailscale
+- [x] 2.5 (Closed without the VM run; covered by unit tests only.) devbox: test plan 1–6 with Tailscale
 
 ## 3. NetBird
 
@@ -27,7 +27,7 @@ Dropped: the servers are no longer yardo items (retired as "a dev VM's choices a
 
 - [x] 5.1 (One hook for both clients: a routing table for the local address and network, run when the tunnel comes up; yardo-keep-way-in.) WireGuard client: policy rules keep the LAN, 100.64.0.0/10 and 10.8/10.9.0.0/24 off the tunnel
 - [x] 5.2 (Done by the same hook, not by editing the profile.) OpenVPN client: `route … net_gateway` exclusions for the same
-- [x] 5.3 (Tests, and the hook run against real iproute2 in a container; the payzoff run not done.) Tests; payzoff: ssh by LAN and Tailscale with a client up
+- [x] 5.3 (Tests, and the hook run against real iproute2 in a container; the devbox run not done.) Tests; devbox: ssh by LAN and Tailscale with a client up
 
 ## 6. Docs
 

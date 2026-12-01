@@ -1,6 +1,6 @@
 ## Why
 
-Your VMs run on Proxmox in the home LAN (payzoff is 192.168.0.x). Away
+Your VMs run on Proxmox in the home LAN (devbox is 192.168.0.x). Away
 from home you want to reach each VM's ssh, MCP gateway and dev ports.
 Back home it should just work again: the same name, LAN speed, nothing to
 switch.
@@ -17,7 +17,7 @@ key. What's missing is the rest of the path:
   dropped there, and both break when you leave.
 - **The login steps don't know the VM is already joined.** Check only
   asks "was a key typed this run?", so a new key on a joined VM runs
-  `up` again. The VM's name is left to chance (`payzoff-1` after a
+  `up` again. The VM's name is left to chance (`devbox-1` after a
   collision). Tailscale's `--accept-routes` and operator are unset.
 - **Nothing says which topology works with yardo's firewall.** A subnet
   router or NetBird routing peer for 192.168.0.0/24 forwards traffic to
@@ -35,7 +35,7 @@ same everywhere.
 Every VPN yardo offers has to work for this, not only the mesh ones. Today:
 
 - **The WireGuard and OpenVPN servers aren't reachable away from home.**
-  Their profiles point at the VM's own address (192.168.0.x for payzoff).
+  Their profiles point at the VM's own address (192.168.0.x for devbox).
   Away from home they need a public name and a UDP port forwarded on the
   router, and yardo asks for neither.
 - **They're full tunnels.** All the laptop's traffic goes through the home

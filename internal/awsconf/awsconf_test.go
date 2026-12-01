@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// alice's shape: legacy SSO profiles (sso_start_url in each), one a role
+// A common legacy shape: SSO profiles (sso_start_url in each), one a role
 // from another, and a session-based one beside them.
 const sample = `# my accounts
 [default]
@@ -227,7 +227,7 @@ func TestCache(t *testing.T) {
 		s := sha1.Sum([]byte(k)) //nolint:gosec
 		return filepath.Join(dir, hex.EncodeToString(s[:])+".json")
 	}
-	// The CLI's own files, as on alice: a legacy start URL's token, and
+	// The CLI's own files, as the CLI writes them: a legacy start URL's token, and
 	// the client registration beside it.
 	files := map[string]string{
 		name("https://acme.awsapps.com/start"): `{"startUrl": "https://acme.awsapps.com/start", "region": "us-east-1", "accessToken": "a", "expiresAt": "2026-11-30T20:14:51Z"}`,

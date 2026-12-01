@@ -13,7 +13,7 @@ The Tailscale and NetBird login steps SHALL treat a client that is already logge
 - **THEN** yardo doesn't run `tailscale up`, and notes that the VM is already joined and how to rejoin
 
 #### Scenario: First join
-- **WHEN** Tailscale isn't logged in and an auth key was typed on VM payzoff
+- **WHEN** Tailscale isn't logged in and an auth key was typed on VM devbox
 - **THEN** yardo runs `tailscale up` with the key from a file, `--accept-routes=false` and `--operator=<user>`
 
 #### Scenario: Settings drifted on a joined VM
@@ -28,11 +28,11 @@ The Tailscale and NetBird login steps SHALL treat a client that is already logge
 `yardo connect` SHALL put the VM's VPN first: its address, with its DNS name beside it (Tailscale `Self.DNSName`, NetBird's FQDN). The commands and URLs it prints SHALL use the VPN address (a name needs the laptop to resolve it, and another VPN's DNS can take names over); it SHALL say the name works too. It SHALL print a `~/.ssh/config` block with one `Host` for the VM, the VPN address as `HostName`, and `HostKeyAlias`, `ServerAliveInterval` and `ServerAliveCountMax`. It SHALL say to use it at home too, since VPN-only services aren't on the LAN.
 
 #### Scenario: Tailscale VM
-- **WHEN** the VM is on a tailnet as `payzoff.example.ts.net` at 100.64.1.7
-- **THEN** connect says to use 100.64.1.7 at home and away, that `payzoff.example.ts.net` works too, prints `ssh://<user>@100.64.1.7` and the MCP URL at that address, and a `Host payzoff` block with `HostName 100.64.1.7`
+- **WHEN** the VM is on a tailnet as `devbox.example.ts.net` at 100.64.1.7
+- **THEN** connect says to use 100.64.1.7 at home and away, that `devbox.example.ts.net` works too, prints `ssh://<user>@100.64.1.7` and the MCP URL at that address, and a `Host devbox` block with `HostName 100.64.1.7`
 
 #### Scenario: NetBird VM
-- **WHEN** the VM is connected to NetBird as `payzoff.netbird.cloud`
+- **WHEN** the VM is connected to NetBird as `devbox.netbird.cloud`
 - **THEN** connect names it beside the NetBird address, alone or with Tailscale's
 
 #### Scenario: No VPN name

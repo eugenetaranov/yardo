@@ -20,8 +20,8 @@ For SSO, `aws-profile add` SHALL let the user pick an SSO login in `~/.aws/confi
 Each SSO profile's name SHALL default to `<account-name>-<role>`: the account's name in lower case, characters other than letters, digits, `-` and `_` replaced by `-`. The user SHALL be able to change a name before anything is written.
 
 #### Scenario: Default name
-- **WHEN** the user picks account `Payzoff Prod` with role `ViewOnlyAccess`
-- **THEN** the profile offered is `payzoff-prod-ViewOnlyAccess`
+- **WHEN** the user picks account `Example Prod` with role `ViewOnlyAccess`
+- **THEN** the profile offered is `example-prod-ViewOnlyAccess`
 
 ### Requirement: One login for many profiles
 Profiles added for the same start URL SHALL share one SSO login, so one `aws-sso login` signs in all of them.
