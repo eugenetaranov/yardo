@@ -276,19 +276,24 @@ var configureInto = map[string]string{"agents": "group:AI", "logins": "group:Sys
 
 // screenData checks the user's items (not on a first run: nothing's there
 // yet) and gathers what the screens show. Newer versions come from the
-// check for updates (withUpdates).
-func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answers.Answers, first bool) (*screen, error) {
+// check for updates (withUpdates). checked, when set, are the items'
+// health as last checked: what the menu changed since (a setting, an MCP
+// server, a skill, a git account) leaves them as they were, so they
+// aren't checked again; status is filled with them, or the check's.
+func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answers.Answers, first bool, checked map[string]itemStatus) (*screen, map[string]itemStatus, error) {
 	status := map[string]itemStatus{}
 	now := time.Now()
-	if !first {
+	if checked != nil {
+		status = checked
+	} else if !first {
 		fmt.Printf("Checking what's set up for %s…\n", a.User)
 		items, err := plan.Resolve(cat, a.Picks, len(a.MiseExtra) > 0)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		env, err := o.env(a, nil, nil)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		us := userStatusOf(ctx, env, a.User, items, a.MiseExtra, loadApplied(o.state, a.User), false)
 		_ = saveStatus(ctx, env, o.state, us, now)
@@ -526,7 +531,7 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 	info.Git, info.GitRows = o.gitNote(a), o.gitRows(a)
 	info.Keys = keysToAdd(o.state, a, func(id string) bool { return status[id].State == "ok" })
 	return &screen{info: info, sub: sub, first: first,
-		tabs: tabs, items: items, settings: settings, conn: o.connData(ctx, a, addrs, inPlan)}, nil
+		tabs: tabs, items: items, settings: settings, conn: o.connData(ctx, a, addrs, inPlan)}, status, nil
 }
 
 // withUpdates gives the items the newer versions u found, once it's

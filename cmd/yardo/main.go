@@ -491,6 +491,10 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 	// run, not as the screens change). open is the view to show when it
 	// comes back (a menu screen, or the board), toast what it says.
 	var d, shown *screen
+	// checked: the items' health as the screens last checked it, kept
+	// while only the menu changes things (settings, MCP servers, skills,
+	// git accounts); nil after a run or an uninstall: checked again.
+	var checked map[string]itemStatus
 	var app *ui.App
 	var open, toast string
 	// back is the view a run comes back to instead of the home (Network,
@@ -534,6 +538,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 		x.Board.SetPlanner(func(ids, adds []string) map[string]ui.UninstallPlan { return o.plans(ctx, cat, a, ids, adds) })
 	}
 	for {
+		checked = nil // a run (or the start): every item checked again
 		var items []*catalog.Item
 		extra := a.MiseExtra
 		sec := creds.New()
@@ -575,8 +580,11 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 					}
 				}
 				if d == nil {
-					if d, err = o.screenData(ctx, cat, a, first); err != nil {
+					if d, checked, err = o.screenData(ctx, cat, a, first, checked); err != nil {
 						return err
+					}
+					if first {
+						checked = nil // nothing was there to check
 					}
 				}
 				d.withUpdates(upd, o.lock)
@@ -822,7 +830,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 								return err
 							}
 							if len(res.Adds) == 0 && len(res.Forgets) == 0 && len(res.Settings) == 0 && len(res.Updates) == 0 && len(res.Fixes) == 0 {
-								done, d = &r, nil // back to the board, checked again
+								done, d, checked = &r, nil, nil // back to the board, checked again
 								continue
 							}
 							for _, l := range r.Lines {
