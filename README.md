@@ -744,7 +744,7 @@ installed by hand.
    **Skills and MCP servers from elsewhere** are held and checked before
    they're installed. `n` on the Skills tab, or `sudo yardo skills add
    owner/repo[/path][@ref]`, fetches a GitHub repository at a fixed
-   commit; MCP servers › Add › From elsewhere, or `sudo yardo mcp add
+   commit; MCP servers › Add › Custom, or `sudo yardo mcp add
    <image | https URL | spec file>`, pulls an image by its digest (never
    creating a container) or takes a URL or a spec. An image you built
    here (`docker build -t my-mcp:dev .`; yardo doesn't clone or build) is

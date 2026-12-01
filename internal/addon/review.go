@@ -2,6 +2,7 @@ package addon
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -460,10 +461,12 @@ func imageInput(ctx context.Context, h *Held, files map[string][]byte) (map[stri
 	sp := ParseSpec(string(files["spec"]))
 	run := []string{"docker", "run", "-i", "--rm", "--env-file", fmt.Sprintf("~/.mcp/%s/env", h.Name), "-v", fmt.Sprintf("~/.mcp/%s:/mcp:ro", h.Name)}
 	run = append(run, strings.Fields(sp.Fields["DOCKER_ARGS"])...)
-	run = append(run, h.Pin)
+	// The image as it runs: the spec's (a local build's ID), else the pin.
+	img := cmp.Or(sp.Fields["IMAGE"], h.Pin)
+	run = append(run, img)
 	run = append(run, strings.Fields(sp.Fields["IMAGE_ARGS"])...)
 	ex["(docker run)"] = []byte(strings.Join(run, " ") + "\n")
-	out, err := exec.CommandContext(ctx, Docker, "image", "inspect", "--format", "{{json .Config}}", h.Pin).Output()
+	out, err := exec.CommandContext(ctx, Docker, "image", "inspect", "--format", "{{json .Config}}", img).Output()
 	if err != nil {
 		return ex, notes
 	}

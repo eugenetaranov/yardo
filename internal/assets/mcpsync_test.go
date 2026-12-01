@@ -1349,7 +1349,7 @@ esac`, built),
 		t.Errorf("runs as nobody:\n%s", out)
 	}
 
-	// From elsewhere: no build, no ~/designs.
+	// Custom (from elsewhere): no build, no ~/designs.
 	os.Remove(built)
 	mkdirAll(t, filepath.Join(mcp, "away"), 0o700)
 	putFile(t, filepath.Join(mcp, "away", "env"), []byte("\n"), 0o600)

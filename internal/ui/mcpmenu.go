@@ -871,12 +871,12 @@ func (m *Menu) mcpView(w, room int) []string {
 				lines = append(lines, fmt.Sprintf("     %s  %s", padTo(s.Name, 18), about))
 			}
 		}
-		// Last, one from elsewhere: checked before it's installed.
+		// Last, Custom: one from elsewhere, checked before it's installed.
 		elsewhere := muted.Render("a Docker image (yours built here too), an https URL or a spec file: held and checked first")
 		if m.sel == len(specs) {
-			lines = append(lines, fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › From elsewhere", 21)), elsewhere))
+			lines = append(lines, fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › Custom", 21)), elsewhere))
 		} else {
-			lines = append(lines, fmt.Sprintf("     %s  %s", padTo("From elsewhere", 18), elsewhere))
+			lines = append(lines, fmt.Sprintf("     %s  %s", padTo("Custom", 18), elsewhere))
 		}
 		shown, at := window(lines, m.sel, room-3)
 		for c, l := range shown {

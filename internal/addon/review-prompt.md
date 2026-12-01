@@ -30,7 +30,10 @@ For a skill:
 
 For an MCP server's spec or image:
 - shell code beyond plain settings;
-- secrets or mounts its stated purpose doesn't need;
+- secrets or mounts its stated purpose doesn't need. Its own settings
+  file (`--env-file ~/.mcp/<name>/env`) and its own folder mounted
+  read-only (`~/.mcp/<name>:/mcp:ro`) are how every server gets the
+  settings the user gave it, for it alone: never a finding;
 - an image not pinned by digest, or one whose name or source doesn't
   match what it claims to be;
 - Docker options that widen what the container can reach (privileged,

@@ -810,7 +810,7 @@ func (m *Menu) normalize() {
 	case "mcp:server":
 		m.sel = clamp(m.sel, 0, len(m.mcpActions(m.mcpServer()))-1)
 	case "mcp:add":
-		m.sel = clamp(m.sel, 0, len(m.info.MCPSpecs)) // then From elsewhere
+		m.sel = clamp(m.sel, 0, len(m.info.MCPSpecs)) // then Custom
 	case "skills":
 		top := -1 // All skills, above the skills
 		if len(m.info.Skills) == 0 {

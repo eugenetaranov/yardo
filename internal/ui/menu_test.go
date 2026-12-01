@@ -637,10 +637,10 @@ func TestMenuMCPScroll(t *testing.T) {
 	if v := m.View(); !strings.Contains(v, "› spec29") || strings.Contains(v, "aws-api") {
 		t.Errorf("scrolled:\n%s", v)
 	}
-	// Last, From elsewhere.
+	// Last, Custom.
 	mk(m, "down", "down")
-	if v := m.View(); !strings.Contains(v, "› From elsewhere") {
-		t.Errorf("From elsewhere:\n%s", v)
+	if v := m.View(); !strings.Contains(v, "› Custom") {
+		t.Errorf("Custom:\n%s", v)
 	}
 	mk(m, "enter")
 	if r := m.result; r.Kind != MenuMCP || r.MCP.Do != "elsewhere" {
