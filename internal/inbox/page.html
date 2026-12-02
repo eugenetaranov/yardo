@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inbox</title>
+<style>
+:root {
+  --bg: #f6f6f4; --card: #ffffff; --ink: #1c1c1a; --muted: #77756f; --line: #e3e2dd;
+  --accent: #2f6fde; --accent-soft: #e8f0fd; --ok: #1f8a4c; --bad: #c2362f;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151514; --card: #1e1e1c; --ink: #ecebe7; --muted: #8d8b85; --line: #2e2d2a;
+    --accent: #6f9df0; --accent-soft: #1c2638; --ok: #4cc382; --bad: #ef6a62;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+}
+main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+.where { color: var(--muted); font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.zone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  min-height: 210px; padding: 28px; border: 1.5px dashed var(--line); border-radius: 14px;
+  background: var(--card); cursor: pointer; text-align: center; transition: border-color .15s, background .15s;
+}
+.zone:hover, .zone:focus-visible { border-color: var(--accent); outline: none; }
+body.over .zone { border-color: var(--accent); background: var(--accent-soft); }
+.zone .big { font-size: 17px; font-weight: 500; }
+.zone .small { color: var(--muted); font-size: 13px; }
+kbd {
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 6px;
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--bg);
+}
+.icon { width: 34px; height: 34px; color: var(--accent); }
+.batch {
+  display: none; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 14px;
+  border-radius: 10px; background: var(--accent-soft); font-size: 14px;
+}
+.batch.on { display: flex; }
+.batch span { flex: 1; min-width: 0; }
+.batch.err { background: transparent; border: 1px solid var(--bad); color: var(--bad); }
+ul { list-style: none; margin: 22px 0 0; padding: 0; }
+li {
+  display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center;
+  padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); margin-bottom: 8px;
+}
+li.new { border-color: var(--accent); }
+.thumb {
+  width: 52px; height: 52px; border-radius: 7px; background: var(--bg); object-fit: cover;
+  display: flex; align-items: center; justify-content: center; color: var(--muted);
+  font: 600 11px ui-monospace, Menlo, monospace; text-transform: uppercase; overflow: hidden;
+}
+a.thumb { text-decoration: none; }
+.meta { min-width: 0; }
+.name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path {
+  display: block; width: 100%; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--muted);
+  font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.path:focus { outline: none; color: var(--ink); }
+.acts { display: flex; gap: 6px; }
+button {
+  font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+}
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.x { padding: 6px 9px; color: var(--muted); }
+button.x:hover { color: var(--bad); border-color: var(--bad); }
+.empty { color: var(--muted); text-align: center; margin-top: 26px; font-size: 14px; }
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0;
+  padding: 9px 16px; border-radius: 9px; background: var(--ink); color: var(--bg); font-size: 14px;
+  transition: opacity .18s, transform .18s; pointer-events: none;
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 520px) {
+  li { grid-template-columns: 44px 1fr; }
+  .thumb { width: 44px; height: 44px; }
+  .acts { grid-column: 1 / -1; justify-content: flex-end; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Inbox</h1><span class="where" id="where"></span></header>
+  <div class="zone" id="zone" tabindex="0" role="button" aria-label="Choose files to upload">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+    <div class="big">Drop files, or paste a screenshot</div>
+    <div class="small"><kbd id="mod">⌘</kbd> <kbd>V</kbd> anywhere on this page &nbsp;·&nbsp; or click to choose</div>
+    <input type="file" id="pick" multiple hidden>
+  </div>
+  <div class="batch" id="batch"><span id="batchText"></span><button class="primary" id="copyAll">Copy paths</button></div>
+  <ul id="list"></ul>
+  <div class="empty" id="empty" hidden>Nothing here yet. What you add lands in <code>~/inbox</code>, for your agents to read.</div>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const IMG = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
+let fresh = new Set(), last = [];
+
+if (!/Mac|iPhone|iPad/.test(navigator.platform)) $("mod").textContent = "Ctrl";
+
+function size(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1 << 20) return (n / 1024).toFixed(0) + " KB";
+  return (n / (1 << 20)).toFixed(1) + " MB";
+}
+
+function ago(ms) {
+  const s = Math.round((Date.now() - ms) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return new Date(ms).toLocaleDateString();
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 1600);
+}
+
+// copy puts text on the clipboard: the clipboard API where the page is a
+// secure one (HTTPS, localhost), else the old way (plain HTTP over a VPN).
+async function copy(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (_) {}
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) {}
+  ta.remove();
+  return ok;
+}
+
+async function copyOr(text, el, what) {
+  if (await copy(text)) { toast(what + " copied"); return; }
+  if (el) { el.focus(); el.select(); }
+  toast("Press " + $("mod").textContent + "+C to copy");
+}
+
+function row(f) {
+  const li = document.createElement("li");
+  if (fresh.has(f.name)) li.className = "new";
+  const src = "f/" + encodeURIComponent(f.name);
+  let th;
+  if (IMG.test(f.name)) {
+    th = document.createElement("a"); th.href = src; th.target = "_blank"; th.className = "thumb";
+    const img = document.createElement("img"); img.src = src + "?t=" + f.mtime; img.alt = ""; img.className = "thumb"; img.loading = "lazy";
+    th.appendChild(img);
+  } else {
+    th = document.createElement("div"); th.className = "thumb";
+    th.textContent = (f.name.split(".").pop() || "file").slice(0, 4);
+  }
+  const meta = document.createElement("div"); meta.className = "meta";
+  const name = document.createElement("div"); name.className = "name"; name.textContent = f.name;
+  name.title = size(f.size) + " · " + ago(f.mtime);
+  const path = document.createElement("input"); path.className = "path"; path.value = f.path; path.readOnly = true;
+  path.title = "Click to select";
+  path.addEventListener("focus", () => path.select());
+  meta.append(name, path);
+  const acts = document.createElement("div"); acts.className = "acts";
+  const cp = document.createElement("button"); cp.textContent = "Copy path";
+  cp.addEventListener("click", () => copyOr(f.path, path, "Path"));
+  const x = document.createElement("button"); x.className = "x"; x.textContent = "✕"; x.title = "Delete " + f.name;
+  x.addEventListener("click", async () => {
+    if (!confirm("Delete " + f.name + "?")) return;
+    const r = await fetch(src, { method: "DELETE", headers: { "X-Yardo-Inbox": "1" } });
+    if (r.ok) { toast("Deleted"); load(); } else toast("Couldn't delete: " + (await r.text()).trim());
+  });
+  acts.append(cp, x);
+  li.append(th, meta, acts);
+  return li;
+}
+
+async function load() {
+  let files = [];
+  try { files = await (await fetch("list", { cache: "no-store" })).json(); } catch (_) {}
+  const ul = $("list"); ul.replaceChildren(...files.map(row));
+  $("empty").hidden = files.length > 0;
+  if (files.length) $("where").textContent = files[0].path.replace(/\/[^/]*$/, "/");
+}
+
+function showBatch(text, err) {
+  const b = $("batch");
+  $("batchText").textContent = text;
+  $("copyAll").hidden = !!err;
+  b.className = "batch on" + (err ? " err" : "");
+}
+
+async function upload(files) {
+  if (!files.length) return;
+  const fd = new FormData();
+  for (const f of files) fd.append("file", f, f.name || "");
+  showBatch("Uploading " + files.length + (files.length === 1 ? " file…" : " files…"), false);
+  $("copyAll").hidden = true;
+  let r;
+  try { r = await fetch("upload", { method: "POST", body: fd, headers: { "X-Yardo-Inbox": "1" } }); }
+  catch (e) { showBatch("Upload failed: " + e.message, true); return; }
+  if (!r.ok) { showBatch("Upload failed: " + (await r.text()).trim(), true); return; }
+  last = await r.json();
+  fresh = new Set(last.map((f) => f.name));
+  const paths = last.map((f) => f.path).join(" ");
+  const ok = await copy(paths);
+  showBatch((last.length === 1 ? last[0].path : last.length + " files saved") + (ok ? " · copied" : ""), false);
+  if (ok) toast(last.length === 1 ? "Path copied" : "Paths copied");
+  load();
+}
+
+$("copyAll").addEventListener("click", () => copyOr(last.map((f) => f.path).join(" "), null, last.length === 1 ? "Path" : "Paths"));
+$("zone").addEventListener("click", () => $("pick").click());
+$("zone").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("pick").click(); } });
+$("pick").addEventListener("change", (e) => { upload([...e.target.files]); e.target.value = ""; });
+
+let depth = 0;
+addEventListener("dragenter", (e) => { e.preventDefault(); depth++; document.body.classList.add("over"); });
+addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("over"); } });
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => {
+  e.preventDefault(); depth = 0; document.body.classList.remove("over");
+  upload([...(e.dataTransfer?.files || [])]);
+});
+addEventListener("paste", (e) => {
+  const cd = e.clipboardData; if (!cd) return;
+  let files = [...cd.files];
+  if (!files.length) {
+    const text = cd.getData("text/plain");
+    if (!text) return;
+    files = [new File([text], "paste.txt", { type: "text/plain" })];
+  }
+  e.preventDefault();
+  upload(files);
+});
+addEventListener("focus", load);
+load();
+</script>
+</body>
+</html>

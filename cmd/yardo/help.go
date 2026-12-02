@@ -65,6 +65,8 @@ Commands:
   git [list|add|edit|key|rm|test] [ACCOUNT] [--yes]
                                your git accounts (GitHub, GitLab, Bitbucket, your
                                own hosts): SSH keys, commit name and email, a test
+  inbox serve --dir D --listen A
+                               the Inbox's upload server (yardo-inbox@you runs it)
   gitkey [PROVIDER] [--host H] set up the SSH key for git sent on stdin
   version [up [--check]]       the version; upgrade to the latest release
   forget                       remove the keys, logins and secrets yardo set up

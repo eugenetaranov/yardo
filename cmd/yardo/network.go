@@ -281,6 +281,9 @@ func laptopSetups(a *answers.Answers, addrs []address, tokens []string, gateway,
 	}
 	if pages {
 		out = append(out, pagesSetup(a, addr))
+		if slices.Contains(a.Picks, "inbox") {
+			out = append(out, inboxSetup(a, addr))
+		}
 	}
 	return append(out, ui.Setup{ID: "clipboard", What: "iTerm2 clipboard", How: "iTerm2  ·  let copies here (y in Neovim, a drag in tmux) reach your computer", Once: true,
 		Lines: []string{iterm2Clipboard},
@@ -311,6 +314,30 @@ func pagesSetup(a *answers.Answers, addr string) ui.Setup {
 		Lines: []string{tunnel, local},
 		Say: []string{"~/pages is this machine's only: on your computer, the ssh tunnel first (it stays in the foreground), then the link in the browser.",
 			"Network › Network access opens it to your VPNs. " + more}}
+}
+
+// inboxSetup is where your computer drops files for the agents here:
+// /inbox/ on the pages server, reached as it is.
+func inboxSetup(a *answers.Answers, addr string) ui.Setup {
+	p := pagesSetup(a, addr)
+	more := "Drop files on the page or paste a screenshot (⌘V): each lands in ~/inbox here, its path copied to paste into your agent. \"my last screenshot\" works too."
+	s := ui.Setup{ID: "inbox", What: "Inbox"}
+	switch a.MCPListen {
+	case "vpn", "tailscale", "0.0.0.0", "public":
+		url := p.Lines[0] + "inbox/"
+		s.Lines = append([]string{url}, p.Lines[1:]...)
+		s.How = url + "  ·  drop or paste screenshots for your agents"
+		if a.MCPListen == "public" {
+			s.How += " · the pages login"
+		}
+		s.Say = []string{more, p.Say[0]}
+		return s
+	}
+	url := p.Lines[1] + "inbox/"
+	s.Lines = []string{p.Lines[0], url}
+	s.How = fmt.Sprintf("%s  ·  then %s · drop or paste screenshots for your agents", p.Lines[0], url)
+	s.Say = []string{more, p.Say[0]}
+	return s
 }
 
 // setupLines are the lines of the setup with id.
@@ -525,6 +552,12 @@ fi
   echo "claude: added the MCP server $name; it needs the tunnel up: %s"
 fi
 `, add, claude[0])
+	}
+	// The inbox's link, said last: where to drop screenshots.
+	for _, l := range setupLines(ss, "inbox") {
+		if strings.HasPrefix(l, "http") {
+			fmt.Fprintf(w, "echo %s\n", q("inbox: drop or paste screenshots for your agents at "+l))
+		}
 	}
 }
 

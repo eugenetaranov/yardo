@@ -706,8 +706,8 @@ installed by hand.
    `webapp-testing`. Nothing is fetched on the VM; `scripts/update-skills`
    re-vendors them (`internal/assets/skills.lock.toml`).
    **Web pages** (off by default): `~/pages` served over HTTP by Caddy
-   (`caddy file-server` as you, `yardo-pages@you`, port 9080, a file list
-   at `/`; Caddy's own port-80 server stays off), so the HTML agents make
+   (as you, `yardo-pages@you`, port 9080, from `/etc/yardo/pages/Caddyfile`;
+   a file list at `/`; Caddy's own port-80 server stays off), so the HTML agents make
    (diagrams, reports) opens on your laptop. It's reached as the MCP gateway is
    (Settings › MCP gateway and web pages): this machine only (the home
    shows the `ssh -N -L` tunnel), your VPNs (yardo's firewall keeps the
@@ -715,6 +715,16 @@ installed by hand.
    `pages`, password in `~/.config/yardo/pages-password`) or everywhere.
    `pages-url NAME` prints a page's link, at the address your SSH session
    came in at; the `pages` skill has agents save there and end with it.
+   **Inbox** (off by default; needs Web pages): the other way, a page at
+   `/inbox/` on your pages link (same port and login) where you drop
+   files, choose them, or paste a screenshot (⌘V). They land in `~/inbox`
+   and the page copies each one's path, to paste into your agent.
+   `yardo inbox serve` runs it as you (`yardo-inbox@you`, on loopback,
+   port 10080), Caddy passes `/inbox/` to it, and Claude Code's
+   `CLAUDE.md` and Codex's `AGENTS.md` get a Screenshots section, so "my
+   last screenshot" means the newest file there. Its link is on the
+   home's Connection panel, in Local settings and in `yardo connect`.
+   Removing it leaves `~/inbox` as it is.
    **Archify** (off by default; needs Web pages and Node): the
    [archify](https://archify.si) skill (Apache-2.0) turns a plan, system or
    repo into an interactive HTML diagram or explainer. It's 23 MB, too big

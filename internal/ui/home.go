@@ -492,7 +492,7 @@ func (m *Menu) mcpLines() []string {
 
 // everyday are the setups the home's Connection panel says, by id, and
 // what it calls them ("": their own name); Local settings has the rest.
-var everyday = [][2]string{{"ssh", ""}, {"docker", ""}, {"mcp-other", "MCP"}, {"pages", ""}}
+var everyday = [][2]string{{"ssh", ""}, {"docker", ""}, {"mcp-other", "MCP"}, {"pages", ""}, {"inbox", ""}}
 
 // connectLines are the Connection panel's, w wide: of Local settings'
 // setups, the everyday ones, each what to type on your computer, then

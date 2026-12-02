@@ -252,6 +252,10 @@ func printConnect(w io.Writer, a *answers.Answers, addrs []address, ts *steps.TS
 		fmt.Fprintln(w, "\nPages (~/pages, what agents make to look at; pages-url NAME prints a page's link), on the laptop:")
 		paste(w, "  ", l...)
 	}
+	if l := setupLines(ss, "inbox"); l != nil {
+		fmt.Fprintln(w, "\nInbox (drop or paste screenshots for your agents: they land in ~/inbox, the path copied), on the laptop:")
+		paste(w, "  ", l...)
+	}
 }
 
 func mcpPort(a *answers.Answers) int {

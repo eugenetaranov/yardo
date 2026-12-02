@@ -235,6 +235,24 @@ type = "go:pages_public"
 type = "go:skills"
 skills = ["pages"]
 
+# The inbox: ~/pages the other way. Drop, choose or paste (⌘V) files in
+# the browser at /inbox/ on your pages; they land in ~/inbox, and the page
+# copies each one's path to paste into your agent.
+[[item]]
+id = "inbox"
+tab = "agents"
+needs = ["pages"]
+after = ["pages", "claude", "codex"]
+label = "Inbox: drop or paste screenshots in your browser for your agents (~/inbox)"
+remove_say = "stops the inbox page; the files in ~/inbox stay"
+source = "yardo inbox serve as you (yardo-inbox@you, 127.0.0.1:10080) · at /inbox/ on your pages (the same link and login) · ~/inbox · a Screenshots section in CLAUDE.md and AGENTS.md"
+
+[[item.step]]
+type = "go:inbox_unit"
+
+[[item.step]]
+type = "go:inbox_notes"
+
 # Archify: an agent turns a plan, system or repo into an interactive HTML
 # diagram or explainer, saved in ~/pages. Too big to ship inside yardo
 # (23 MB): the skills step downloads its folder at the commit in

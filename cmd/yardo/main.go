@@ -78,6 +78,17 @@ func main() {
 		}
 		return
 	}
+	// yardo inbox serve: the Inbox's upload server, as the user it's for.
+	if len(os.Args) > 1 && os.Args[1] == "inbox" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := inboxCmd(ctx, os.Stderr, os.Args[2:])
+		stop()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "yardo: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 	// yardo aws: the user's AWS profiles and SSO logins, as them (no sudo).
 	if len(os.Args) > 1 && os.Args[1] == "aws" && (len(os.Args) < 3 || os.Args[2] != "relogin") {
 		if err := awsCmd(os.Args[2:], os.Stdout, os.Stderr); err != nil {
@@ -1090,6 +1101,15 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 			}
 			if h := newShellHint(res.Changed); h != "" {
 				hint(h)
+			}
+			// Inbox set up this run: its link, as the Connection panel has it.
+			if slices.Contains(res.Changed, "inbox") {
+				addrs, _ := withNames(ctx, steps.OSExec{}, addresses())
+				addr, _ := os.Hostname()
+				if len(addrs) > 0 {
+					addr = addrs[0].ip
+				}
+				hint("Inbox: drop or paste screenshots for your agents at " + strings.Join(inboxSetup(a, addr).Lines, "  then  "))
 			}
 			last.Lines = failTails(cat, rec.Lines, res)
 			if err := last.save(o.state, a.User); err != nil {

@@ -32,13 +32,16 @@ func TestPagesUnit(t *testing.T) {
 		t.Fatal("Check = true before anything is written")
 	}
 	apply(t, e, st)
-	if got := read(t, e.Path(pagesUnit)); !strings.Contains(got, "ExecStart=/usr/bin/caddy file-server --root ${PAGES_DIR} --listen ${PAGES_HOST}:${PAGES_PORT} --browse") {
+	if got := read(t, e.Path(pagesUnit)); !strings.Contains(got, "ExecStart=/usr/bin/caddy run --adapter caddyfile --config /etc/yardo/pages/Caddyfile") {
 		t.Errorf("unit:\n%s", got)
+	}
+	if got := read(t, e.Path(PagesCaddyfile)); !strings.Contains(got, "bind {$PAGES_HOST}\n\timport {$PAGES_SNIPPETS}/*.caddy\n\troot * {$PAGES_DIR}\n\tfile_server browse") || !strings.Contains(got, "admin off") {
+		t.Errorf("Caddyfile:\n%s", got)
 	}
 	if got := strings.Join(x.commands(), "; "); strings.Contains(got, "disable --now caddy") {
 		t.Errorf("stopped a Caddy it didn't install: %s", got)
 	}
-	if got := read(t, e.Path("/etc/yardo/pages/ada.env")); got != "PAGES_HOST=0.0.0.0\nPAGES_PORT=9081\nPAGES_DIR=/home/ada/pages\n" {
+	if got := read(t, e.Path("/etc/yardo/pages/ada.env")); got != "PAGES_HOST=0.0.0.0\nPAGES_PORT=9081\nPAGES_DIR=/home/ada/pages\nPAGES_SNIPPETS=/etc/yardo/pages/ada.d\n" {
 		t.Errorf("env = %q", got)
 	}
 	if got := read(t, e.Path(PagesConf)); !strings.Contains(got, "\nmode=vpn\nport=9081\n") {

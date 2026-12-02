@@ -224,18 +224,37 @@ func codexSafeConfig(cur []byte) []byte {
 
 // withPushing adds (or refreshes) the Pushing section of an agent's notes.
 func withPushing(read func(string) ([]byte, error), p string, out map[string][]byte) error {
+	return withBlock(read, p, pushBegin, pushEnd, pushing, out)
+}
+
+// withBlock adds (or refreshes) a section of yardo's, between begin and
+// end, in an agent's notes; block "" takes it away. out gets the file
+// when it changes.
+func withBlock(read func(string) ([]byte, error), p, begin, end, block string, out map[string][]byte) error {
 	cur, err := read(p)
 	if err != nil {
 		return err
 	}
 	s := string(cur)
-	if i, j := strings.Index(s, pushBegin), strings.Index(s, pushEnd); i >= 0 && j > i {
-		s = s[:i] + pushing + strings.TrimPrefix(s[j+len(pushEnd):], "\n")
-	} else {
+	i, j := strings.Index(s, begin), strings.Index(s, end)
+	switch {
+	case i >= 0 && j > i && block != "":
+		s = s[:i] + block + strings.TrimPrefix(s[j+len(end):], "\n")
+	case i >= 0 && j > i:
+		head, tail := strings.TrimRight(s[:i], "\n"), strings.TrimLeft(s[j+len(end):], "\n")
+		switch {
+		case head != "" && tail != "":
+			s = head + "\n\n" + tail
+		case head != "":
+			s = head + "\n"
+		default:
+			s = tail
+		}
+	case block != "":
 		if s != "" && !strings.HasSuffix(s, "\n\n") {
 			s = strings.TrimRight(s, "\n") + "\n\n"
 		}
-		s += pushing
+		s += block
 	}
 	if s != string(cur) {
 		out[p] = []byte(s)
@@ -253,6 +272,12 @@ func (a agentSafeStep) Apply(ctx context.Context, e *Env) error {
 	if err != nil {
 		return err
 	}
+	return writeAgentFiles(e, w)
+}
+
+// writeAgentFiles writes the user's agent files in w (~/ paths), as
+// theirs, keeping each one's mode.
+func writeAgentFiles(e *Env, w map[string][]byte) error {
 	for p, b := range w {
 		for _, d := range []string{"~/.claude", "~/.codex"} {
 			if strings.HasPrefix(p, d+"/") {

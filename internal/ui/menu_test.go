@@ -329,11 +329,13 @@ func TestHomeConnect(t *testing.T) {
 		{ID: "ssh", What: "SSH", How: "ssh vm  ·  ada@vm.ts.net · Host vm in ~/.ssh/config"},
 		{ID: "mcp-claude", What: "Claude Code", How: "claude mcp add vm http://vm.ts.net:8081/mcp"},
 		{ID: "mcp-other", What: "Other clients", How: "http://vm.ts.net:8081/mcp  ·  token: sudo cat ~/.mcp/clients/client.token"},
+		{ID: "inbox", What: "Inbox", How: "http://vm.ts.net:9081/inbox/  ·  drop or paste screenshots for your agents"},
 		{ID: "clipboard", What: "iTerm2 clipboard", How: "iTerm2  ·  copies", Once: true},
 	}
 	m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
 	v := ansi.Strip(m.View())
-	for _, want := range []string{"─ Connection ", "Local settings has the rest", "SSH      ssh vm                     ada@vm.ts.net", "MCP      http://vm.ts.net:8081/mcp  token: sudo cat ~/.mcp/clients/client.token"} {
+	for _, want := range []string{"─ Connection ", "Local settings has the rest", "SSH      ssh vm                        ada@vm.ts.net", "MCP      http://vm.ts.net:8081/mcp     token: sudo cat ~/.mcp/clients/client.token",
+		"Inbox    http://vm.ts.net:9081/inbox/  drop or paste screenshots for your agents"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("home lacks %q:\n%s", want, v)
 		}

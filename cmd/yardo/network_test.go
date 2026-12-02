@@ -187,6 +187,28 @@ func TestConnectScript(t *testing.T) {
 	}
 }
 
+func TestInboxSetup(t *testing.T) {
+	a := &answers.Answers{User: "ada", MCPPort: 8081, Picks: []string{"inbox"}}
+	if s := inboxSetup(a, "100.1.2.3"); s.ID != "inbox" || len(s.Lines) != 2 || s.Lines[0] != "ssh -N -L 9081:127.0.0.1:9081 ada@100.1.2.3" || s.Lines[1] != "http://127.0.0.1:9081/inbox/" {
+		t.Errorf("this machine only: %+v", s)
+	}
+	a.MCPListen = "vpn"
+	if s := inboxSetup(a, "100.1.2.3"); len(s.Lines) != 1 || s.Lines[0] != "http://100.1.2.3:9081/inbox/" || !strings.HasPrefix(s.How, "http://100.1.2.3:9081/inbox/  ·  drop or paste") {
+		t.Errorf("vpn: %+v", s)
+	}
+	a.MCPListen, a.MCPDomain = "public", "mcp.example.com"
+	if s := inboxSetup(a, "100.1.2.3"); s.Lines[0] != "https://mcp.example.com/pages/inbox/" || !strings.Contains(s.Lines[1], "password") {
+		t.Errorf("public: %+v", s)
+	}
+	if ss := laptopSetups(a, nil, nil, false, true, "box"); !slices.ContainsFunc(ss, func(s ui.Setup) bool { return s.ID == "inbox" }) {
+		t.Error("no Inbox on Local settings with inbox picked")
+	}
+	a.Picks = []string{"pages"}
+	if ss := laptopSetups(a, nil, nil, false, true, "box"); slices.ContainsFunc(ss, func(s ui.Setup) bool { return s.ID == "inbox" }) {
+		t.Error("Inbox on Local settings without inbox")
+	}
+}
+
 func TestPagesSetup(t *testing.T) {
 	a := &answers.Answers{User: "ada", MCPPort: 8081, Picks: []string{"pages"}}
 	if s := pagesSetup(a, "100.1.2.3"); s.ID != "pages" || len(s.Lines) != 2 || s.Lines[0] != "ssh -N -L 9081:127.0.0.1:9081 ada@100.1.2.3" || s.Lines[1] != "http://127.0.0.1:9081/" {

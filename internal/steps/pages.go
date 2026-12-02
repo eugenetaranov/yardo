@@ -39,7 +39,8 @@ func PagesPort(e *Env) int { return MCPPort(e) + 1000 }
 
 func pagesInstance(e *Env) string { return "yardo-pages@" + e.User }
 
-// pagesTemplate serves each user's ~/pages, as them, read only.
+// pagesTemplate serves each user's ~/pages, as them, read only, from
+// pagesCaddyfile.
 const pagesTemplate = `[Unit]
 Description=yardo: %i's ~/pages over HTTP
 After=network.target
@@ -48,16 +49,43 @@ After=network.target
 Type=simple
 User=%i
 EnvironmentFile=/etc/yardo/pages/%i.env
-# PAGES_HOST is 127.0.0.1 (this machine, or behind the site Caddy serves at
-# the gateway's domain) or 0.0.0.0 (the VPNs only, kept so by yardo's
-# firewall, or everywhere). --browse lists the folder at /.
-ExecStart=/usr/bin/caddy file-server --root ${PAGES_DIR} --listen ${PAGES_HOST}:${PAGES_PORT} --browse
+ExecStart=/usr/bin/caddy run --adapter caddyfile --config /etc/yardo/pages/Caddyfile
 Restart=on-failure
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 `
+
+// PagesCaddyfile is every user's pages server's config, filled in from
+// their env file.
+const PagesCaddyfile = "/etc/yardo/pages/Caddyfile"
+
+// pagesCaddyfileText: PAGES_HOST is 127.0.0.1 (this machine, or behind
+// the site Caddy serves at the gateway's domain) or 0.0.0.0 (the VPNs
+// only, kept so by yardo's firewall, or everywhere). browse lists the
+// folder at /. What else is served next to ~/pages (the inbox) is a
+// snippet in PAGES_SNIPPETS. No admin API: each user's Caddy would want
+// its port; a change restarts the unit.
+const pagesCaddyfileText = `# yardo: each user's ~/pages server (yardo-pages@<user>), from
+# /etc/yardo/pages/<user>.env. yardo rewrites this file.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+http://:{$PAGES_PORT} {
+	bind {$PAGES_HOST}
+	import {$PAGES_SNIPPETS}/*.caddy
+	root * {$PAGES_DIR}
+	file_server browse
+}
+`
+
+// pagesSnippets is the folder of the user's snippets for their pages
+// server.
+func pagesSnippets(e *Env) string { return filepath.Join(pagesEnvDir, e.User+".d") }
 
 // pagesURLText is pages-url: the link to a page in ~/pages, as the laptop
 // reaches it.
@@ -101,7 +129,7 @@ type pagesUnitStep struct{}
 
 func (pagesUnitStep) envFile(e *Env) wantFile {
 	return wantFile{filepath.Join(pagesEnvDir, e.User+".env"),
-		[]byte(fmt.Sprintf("PAGES_HOST=%s\nPAGES_PORT=%d\nPAGES_DIR=%s\n", bindHost(e), PagesPort(e), filepath.Join(e.Home, "pages"))), 0o644}
+		[]byte(fmt.Sprintf("PAGES_HOST=%s\nPAGES_PORT=%d\nPAGES_DIR=%s\nPAGES_SNIPPETS=%s\n", bindHost(e), PagesPort(e), filepath.Join(e.Home, "pages"), pagesSnippets(e))), 0o644}
 }
 
 func pagesConfText(e *Env) []byte {
@@ -113,7 +141,7 @@ func pagesConfText(e *Env) []byte {
 }
 
 func (u pagesUnitStep) files(e *Env) []wantFile {
-	return []wantFile{{pagesUnit, []byte(pagesTemplate), 0o644}, u.envFile(e), {pagesURLBin, []byte(pagesURLText), 0o755}}
+	return []wantFile{{pagesUnit, []byte(pagesTemplate), 0o644}, {PagesCaddyfile, []byte(pagesCaddyfileText), 0o644}, u.envFile(e), {pagesURLBin, []byte(pagesURLText), 0o755}}
 }
 
 func (u pagesUnitStep) Plan(e *Env) []Action {
