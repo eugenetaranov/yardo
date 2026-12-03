@@ -48,6 +48,22 @@ var (
 	confirmUpgradeFn = func(q string) (bool, error) { return ui.Confirm(q, "", true) }
 	interactiveFn    = func() bool { return isTerminal(os.Stdin) && isTerminal(os.Stdout) }
 	upgradeHTTP      = &http.Client{Timeout: 30 * time.Second}
+	// restartServedFn restarts the running services that are yardo itself
+	// (yardo inbox serve), so they run the new binary, not the one they
+	// started with; units not running stay as they are.
+	restartServedFn = func(ctx context.Context) error {
+		if runtime.GOOS != "linux" {
+			return nil
+		}
+		if _, err := exec.LookPath("systemctl"); err != nil {
+			return nil
+		}
+		out, err := exec.CommandContext(ctx, "systemctl", "try-restart", "yardo-inbox@*.service").CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, bytes.TrimSpace(out))
+		}
+		return nil
+	}
 )
 
 // versionCmd runs `yardo version [up|update|upgrade] [--check] [--yes] [--version vX.Y.Z]`.
@@ -190,6 +206,9 @@ func upgrade(ctx context.Context, stdout, stderr io.Writer, check, yes bool, wan
 		return err
 	}
 	fmt.Fprintf(stdout, "✓ yardo upgraded %s → %s (%s)\n", from, target, exe)
+	if err := restartServedFn(ctx); err != nil {
+		fmt.Fprintf(stderr, "warning: restarting the inbox servers: %v (sudo systemctl restart 'yardo-inbox@*')\n", err)
+	}
 	return nil
 }
 

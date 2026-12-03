@@ -74,15 +74,19 @@ func withVersion(t *testing.T, v string) {
 	t.Cleanup(func() { version = old })
 }
 
+// restarted counts restartServedFn's calls since installed.
+var restarted int
+
 func installed(t *testing.T) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "yardo")
 	if err := os.WriteFile(p, []byte("#!/bin/sh\necho old\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	old := executablePathFn
+	old, oldRestart := executablePathFn, restartServedFn
 	executablePathFn = func() (string, error) { return p, nil }
-	t.Cleanup(func() { executablePathFn = old })
+	restartServedFn = func(context.Context) error { restarted++; return nil }
+	t.Cleanup(func() { executablePathFn, restartServedFn = old, oldRestart })
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		p = r
 	}
@@ -96,9 +100,13 @@ func TestUpgradeReplacesBinary(t *testing.T) {
 	fakeRelease(t, "9.9.9", false)
 	withVersion(t, "0.1.0")
 	p := installed(t)
+	restarted = 0
 	var out bytes.Buffer
 	if err := upgrade(context.Background(), &out, &out, false, true, ""); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if restarted != 1 {
+		t.Errorf("the inbox servers restarted %d times, want 1", restarted)
 	}
 	if b, _ := os.ReadFile(p); !strings.Contains(string(b), "echo 9.9.9") || !strings.Contains(out.String(), "✓ yardo upgraded 0.1.0 → 9.9.9") {
 		t.Errorf("binary %q, output %q", b, out.String())
