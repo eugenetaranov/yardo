@@ -68,7 +68,7 @@ func saved(t *testing.T, w *httptest.ResponseRecorder) []File {
 
 func TestUpload(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "inbox")
-	h := Handler(dir, func() time.Time { return at })
+	h := Handler(dir, Keep, func() time.Time { return at })
 	got := saved(t, post(t, h, true, part{"image.png", "image/png", "png!"}, part{"../../.ssh/authorized_keys", "text/plain", "k"}, part{"my shot (2).PNG", "image/png", "x"}))
 	want := []string{"paste-2026-12-02_14-30-05.png", "authorized_keys", "my-shot-2-.PNG"}
 	if len(got) != len(want) {
@@ -94,7 +94,7 @@ func TestUpload(t *testing.T) {
 
 func TestUploadGuards(t *testing.T) {
 	dir := t.TempDir()
-	h := Handler(dir, func() time.Time { return at })
+	h := Handler(dir, Keep, func() time.Time { return at })
 	if w := post(t, h, false, part{"a.txt", "text/plain", "x"}); w.Code != http.StatusForbidden {
 		t.Errorf("without the page's header: %d", w.Code)
 	}
@@ -109,7 +109,7 @@ func TestUploadGuards(t *testing.T) {
 
 func TestListFileDelete(t *testing.T) {
 	dir := t.TempDir()
-	h := Handler(dir, nil)
+	h := Handler(dir, Keep, nil)
 	for i, n := range []string{"old.png", "new.png", ".hidden"} {
 		p := filepath.Join(dir, n)
 		ok(t, os.WriteFile(p, []byte(n), 0o644))
@@ -155,8 +155,10 @@ func TestListFileDelete(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "old.png")); err == nil {
 		t.Error("old.png still there")
 	}
-	if c := get("GET", "/", false); c != 200 {
-		t.Errorf("page: %d", c)
+	pw := httptest.NewRecorder()
+	h.ServeHTTP(pw, httptest.NewRequest("GET", "/", nil))
+	if pw.Code != 200 || !strings.Contains(pw.Body.String(), `data-keep="7"`) {
+		t.Errorf("page: %d, no data-keep=\"7\"", pw.Code)
 	}
 }
 
@@ -172,5 +174,33 @@ func TestName(t *testing.T) {
 		if got := Name(c.in, c.ctype, at); got != c.want {
 			t.Errorf("Name(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+func TestPrune(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []struct {
+		name string
+		age  time.Duration
+	}{{"old.png", 8 * 24 * time.Hour}, {"new.png", 6 * 24 * time.Hour}, {".old", 30 * 24 * time.Hour}} {
+		p := filepath.Join(dir, f.name)
+		ok(t, os.WriteFile(p, nil, 0o644))
+		ok(t, os.Chtimes(p, at.Add(-f.age), at.Add(-f.age)))
+	}
+	ok(t, os.Mkdir(filepath.Join(dir, "sub"), 0o755))
+	ok(t, os.Chtimes(filepath.Join(dir, "sub"), at.Add(-30*24*time.Hour), at.Add(-30*24*time.Hour)))
+
+	gone, err := Prune(dir, Keep, at)
+	ok(t, err)
+	if len(gone) != 1 || gone[0] != "old.png" {
+		t.Errorf("pruned %v, want [old.png]", gone)
+	}
+	for _, n := range []string{"new.png", ".old", "sub"} {
+		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+			t.Errorf("%s: %v", n, err)
+		}
+	}
+	if gone, err := Prune(filepath.Join(dir, "none"), Keep, at); err != nil || gone != nil {
+		t.Errorf("no folder: %v %v", gone, err)
 	}
 }

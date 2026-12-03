@@ -6,6 +6,7 @@
 package inbox
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -31,6 +32,9 @@ const MaxUpload = 50 << 20
 // listed is how many of the newest files the page lists.
 const listed = 30
 
+// Keep is how long an upload stays before Prune takes it away.
+const Keep = 7 * 24 * time.Hour
+
 // File is an upload, as the page shows it.
 type File struct {
 	Name  string `json:"name"`
@@ -39,18 +43,20 @@ type File struct {
 	MTime int64  `json:"mtime"` // Unix milliseconds
 }
 
-// Handler serves dir's page, uploads, list and files. now names pasted
-// files (nil: time.Now).
-func Handler(dir string, now func() time.Time) http.Handler {
+// Handler serves dir's page, uploads, list and files. keep is how long
+// files stay, as the page says it (0: for good); now names pasted files
+// (nil: time.Now).
+func Handler(dir string, keep time.Duration, now func() time.Time) http.Handler {
 	if now == nil {
 		now = time.Now
 	}
 	s := server{dir: dir, now: now}
+	pg := bytes.Replace(page, []byte(`data-keep=""`), fmt.Appendf(nil, `data-keep="%d"`, int(keep.Hours()/24)), 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(page)
+		_, _ = w.Write(pg)
 	})
 	mux.HandleFunc("POST /upload", same(s.upload))
 	mux.HandleFunc("GET /list", s.list)
@@ -275,4 +281,34 @@ func (s server) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// Prune removes the folder's files last changed before now-keep: its
+// regular files at the top, not hidden ones, as the page lists them. It
+// returns what it removed.
+func Prune(dir string, keep time.Duration, now time.Time) ([]string, error) {
+	ents, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var gone []string
+	var errs []error
+	for _, d := range ents {
+		if !d.Type().IsRegular() || strings.HasPrefix(d.Name(), ".") {
+			continue
+		}
+		fi, err := d.Info()
+		if err != nil || !fi.ModTime().Before(now.Add(-keep)) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, d.Name())); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		gone = append(gone, d.Name())
+	}
+	return gone, errors.Join(errs...)
 }

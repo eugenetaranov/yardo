@@ -718,7 +718,9 @@ installed by hand.
    **Inbox** (off by default; needs Web pages): the other way, a page at
    `/inbox/` on your pages link (same port and login) where you drop
    files, choose them, or paste a screenshot (⌘V). They land in `~/inbox`
-   and the page copies each one's path, to paste into your agent.
+   and the page copies each one's path, to paste into your agent; click
+   one to preview it (←/→ for the others, Esc to close). Files older than
+   7 days are removed, checked once a day (`--keep DAYS`, 0 for never).
    `yardo inbox serve` runs it as you (`yardo-inbox@you`, on loopback,
    port 10080), Caddy passes `/inbox/` to it, and Claude Code's
    `CLAUDE.md` and Codex's `AGENTS.md` get a Screenshots section, so "my

@@ -174,6 +174,7 @@ const (
   (yardo's Inbox page). "My screenshot", "the last image", "what I just
   sent" and the like mean the newest file there: ls -t ~/inbox | head.
 - Read an image with your file-reading tool, by its path.
+- Files older than 7 days are removed: copy anything worth keeping.
 ` + inboxEnd + "\n"
 )
 

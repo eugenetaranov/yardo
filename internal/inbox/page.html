@@ -73,8 +73,17 @@ button {
 }
 button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.acts { align-items: center; }
 button.x { padding: 6px 9px; color: var(--muted); }
+button.x span { display: inline-block; transition: transform .2s ease; }
 button.x:hover { color: var(--bad); border-color: var(--bad); }
+button.x.arm { color: #fff; background: var(--bad); border-color: var(--bad); }
+button.x.arm span { transform: rotate(90deg); }
+.sure {
+  color: var(--bad); font-size: 13px; font-weight: 500; white-space: nowrap;
+  max-width: 0; opacity: 0; overflow: hidden; transition: max-width .2s ease, opacity .2s ease;
+}
+.sure.on { max-width: 80px; opacity: 1; }
 .empty { color: var(--muted); text-align: center; margin-top: 26px; font-size: 14px; }
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0;
@@ -82,6 +91,45 @@ button.x:hover { color: var(--bad); border-color: var(--bad); }
   transition: opacity .18s, transform .18s; pointer-events: none;
 }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+.keep { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 18px; }
+.name.open { cursor: pointer; }
+.name.open:hover { color: var(--accent); }
+.view {
+  position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column;
+  background: rgba(10, 10, 9, .82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.view.on { display: flex; }
+.view .bar {
+  display: flex; align-items: center; gap: 10px; padding: 12px 16px; color: #ecebe7;
+}
+.view .bar .vname { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view .bar .vmeta { color: #a3a19b; font-size: 13px; white-space: nowrap; }
+.view .bar button, .view .bar a {
+  font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; text-decoration: none;
+  border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #ecebe7;
+}
+.view .bar button:hover, .view .bar a:hover { border-color: #6f9df0; }
+.view .stage {
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 56px 24px; position: relative;
+}
+.view .stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 40px rgba(0,0,0,.5); background: #fff; }
+.view .stage pre {
+  margin: 0; max-width: 100%; max-height: 100%; overflow: auto; padding: 16px 18px; border-radius: 8px;
+  background: var(--card); color: var(--ink); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word;
+}
+.view .stage .none { color: #a3a19b; font-size: 14px; }
+.view .nav {
+  position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 56px; border: 0; border-radius: 8px;
+  background: rgba(255,255,255,.08); color: #ecebe7; font-size: 22px; cursor: pointer;
+}
+.view .nav:hover { background: rgba(255,255,255,.18); }
+.view .nav.prev { left: 8px; } .view .nav.next { right: 8px; }
+.view .nav[hidden] { display: none; }
+@media (max-width: 520px) {
+  .view .stage { padding: 0 8px 16px; }
+  .view .nav { display: none; }
+  .view .bar .vmeta { display: none; }
+}
 @media (max-width: 520px) {
   li { grid-template-columns: 44px 1fr; }
   .thumb { width: 44px; height: 44px; }
@@ -89,7 +137,7 @@ button.x:hover { color: var(--bad); border-color: var(--bad); }
 }
 </style>
 </head>
-<body>
+<body data-keep="">
 <main>
   <header><h1>Inbox</h1><span class="where" id="where"></span></header>
   <div class="zone" id="zone" tabindex="0" role="button" aria-label="Choose files to upload">
@@ -101,12 +149,32 @@ button.x:hover { color: var(--bad); border-color: var(--bad); }
   <div class="batch" id="batch"><span id="batchText"></span><button class="primary" id="copyAll">Copy paths</button></div>
   <ul id="list"></ul>
   <div class="empty" id="empty" hidden>Nothing here yet. What you add lands in <code>~/inbox</code>, for your agents to read.</div>
+  <div class="keep" id="keep" hidden></div>
 </main>
+<div class="view" id="view" role="dialog" aria-modal="true" aria-labelledby="vname">
+  <div class="bar">
+    <span class="vname" id="vname"></span><span class="vmeta" id="vmeta"></span>
+    <button id="vcopy">Copy path</button><a id="vopen" target="_blank" rel="noopener">Open</a>
+    <button id="vclose" aria-label="Close">✕</button>
+  </div>
+  <div class="stage" id="stage">
+    <button class="nav prev" id="vprev" aria-label="Previous">‹</button>
+    <div id="vbody"></div>
+    <button class="nav next" id="vnext" aria-label="Next">›</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <script>
 const $ = (id) => document.getElementById(id);
 const IMG = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
-let fresh = new Set(), last = [];
+const TEXT = /\.(txt|md|log|json|ya?ml|toml|csv|tsv|xml|html?|css|js|ts|go|py|sh|sql|diff|patch|ini|conf|env)$/i;
+let fresh = new Set(), last = [], files = [], shown = -1;
+
+const keepDays = +document.body.dataset.keep;
+if (keepDays > 0) {
+  $("keep").textContent = "Files older than " + keepDays + (keepDays === 1 ? " day" : " days") + " are removed, checked once a day.";
+  $("keep").hidden = false;
+}
 
 if (!/Mac|iPhone|iPad/.test(navigator.platform)) $("mod").textContent = "Ctrl";
 
@@ -158,15 +226,19 @@ function row(f) {
   let th;
   if (IMG.test(f.name)) {
     th = document.createElement("a"); th.href = src; th.target = "_blank"; th.className = "thumb";
+    th.addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); preview(f.name); });
     const img = document.createElement("img"); img.src = src + "?t=" + f.mtime; img.alt = ""; img.className = "thumb"; img.loading = "lazy";
     th.appendChild(img);
   } else {
-    th = document.createElement("div"); th.className = "thumb";
+    th = document.createElement("div"); th.className = "thumb"; th.style.cursor = "pointer";
     th.textContent = (f.name.split(".").pop() || "file").slice(0, 4);
+    th.addEventListener("click", () => preview(f.name));
   }
   const meta = document.createElement("div"); meta.className = "meta";
   const name = document.createElement("div"); name.className = "name"; name.textContent = f.name;
-  name.title = size(f.size) + " · " + ago(f.mtime);
+  name.title = size(f.size) + " · " + ago(f.mtime) + " · click to preview";
+  name.classList.add("open");
+  name.addEventListener("click", () => preview(f.name));
   const path = document.createElement("input"); path.className = "path"; path.value = f.path; path.readOnly = true;
   path.title = "Click to select";
   path.addEventListener("focus", () => path.select());
@@ -174,19 +246,84 @@ function row(f) {
   const acts = document.createElement("div"); acts.className = "acts";
   const cp = document.createElement("button"); cp.textContent = "Copy path";
   cp.addEventListener("click", () => copyOr(f.path, path, "Path"));
-  const x = document.createElement("button"); x.className = "x"; x.textContent = "✕"; x.title = "Delete " + f.name;
+  // ✕ asks first, in place: one click arms it (red, turned, "Delete?"),
+  // a second deletes; it disarms after 3 s or when focus leaves it.
+  const sure = document.createElement("span"); sure.className = "sure"; sure.textContent = "Delete?";
+  const x = document.createElement("button"); x.className = "x"; x.title = "Delete " + f.name;
+  x.innerHTML = "<span>✕</span>";
+  let armed;
+  const disarm = () => { clearTimeout(armed); armed = 0; x.classList.remove("arm"); sure.classList.remove("on"); x.title = "Delete " + f.name; };
+  x.addEventListener("blur", disarm);
   x.addEventListener("click", async () => {
-    if (!confirm("Delete " + f.name + "?")) return;
+    if (!armed) {
+      x.classList.add("arm"); sure.classList.add("on"); x.title = "Click again to delete";
+      armed = setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
     const r = await fetch(src, { method: "DELETE", headers: { "X-Yardo-Inbox": "1" } });
     if (r.ok) { toast("Deleted"); load(); } else toast("Couldn't delete: " + (await r.text()).trim());
   });
-  acts.append(cp, x);
+  acts.append(cp, sure, x);
   li.append(th, meta, acts);
   return li;
 }
 
+// preview shows a file in the popup: an image, a text file's start, or
+// a link to open it.
+async function preview(nm) {
+  shown = files.findIndex((f) => f.name === nm);
+  if (shown < 0) return closeView();
+  const f = files[shown], src = "f/" + encodeURIComponent(f.name);
+  $("vname").textContent = f.name;
+  $("vmeta").textContent = size(f.size) + " · " + ago(f.mtime);
+  $("vopen").href = src;
+  $("vprev").hidden = shown === 0;
+  $("vnext").hidden = shown === files.length - 1;
+  const body = $("vbody");
+  if (IMG.test(f.name)) {
+    const img = document.createElement("img"); img.src = src + "?t=" + f.mtime; img.alt = f.name;
+    body.replaceChildren(img);
+  } else if (TEXT.test(f.name) || f.size === 0) {
+    const pre = document.createElement("pre"); pre.textContent = "…";
+    body.replaceChildren(pre);
+    try {
+      const r = await fetch(src, { headers: { Range: "bytes=0-262143" }, cache: "no-store" });
+      let t = await r.text();
+      if (f.size > 262144) t += "\n\n… (" + size(f.size) + "; Open for all of it)";
+      if (files[shown] === f) pre.textContent = t;
+    } catch (e) { pre.textContent = "Couldn't read it: " + e.message; }
+  } else {
+    const d = document.createElement("div"); d.className = "none"; d.textContent = "No preview for this kind of file. Open it, or copy its path.";
+    body.replaceChildren(d);
+  }
+  $("view").classList.add("on");
+  document.body.style.overflow = "hidden";
+}
+
+function closeView() {
+  shown = -1;
+  $("view").classList.remove("on");
+  $("vbody").replaceChildren();
+  document.body.style.overflow = "";
+}
+
+$("vclose").addEventListener("click", closeView);
+$("vcopy").addEventListener("click", () => { if (files[shown]) copyOr(files[shown].path, null, "Path"); });
+$("vprev").addEventListener("click", () => { if (shown > 0) preview(files[shown - 1].name); });
+$("vnext").addEventListener("click", () => { if (shown < files.length - 1) preview(files[shown + 1].name); });
+$("stage").addEventListener("click", (e) => { if (e.target === e.currentTarget || e.target === $("vbody")) closeView(); });
+addEventListener("keydown", (e) => {
+  if (shown < 0) return;
+  if (e.key === "Escape") closeView();
+  else if (e.key === "ArrowLeft" && shown > 0) preview(files[shown - 1].name);
+  else if (e.key === "ArrowRight" && shown < files.length - 1) preview(files[shown + 1].name);
+  else return;
+  e.preventDefault();
+});
+
 async function load() {
-  let files = [];
+  files = [];
   try { files = await (await fetch("list", { cache: "no-store" })).json(); } catch (_) {}
   const ul = $("list"); ul.replaceChildren(...files.map(row));
   $("empty").hidden = files.length > 0;
