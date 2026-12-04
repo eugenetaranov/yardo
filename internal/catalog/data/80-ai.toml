@@ -216,7 +216,7 @@ skills = ["systematic-debugging", "verification-before-completion", "tdd", "gril
 # the gateway's domain (/pages/, with a password) or everywhere.
 [[item]]
 id = "pages"
-tab = "agents"
+tab = "web"
 after = ["agentcfg", "mcpjungle-install"]
 label = "Web pages from your agents: ~/pages at a link you open on your laptop"
 remove_say = "stops serving ~/pages; the pages themselves stay"
@@ -240,7 +240,7 @@ skills = ["pages"]
 # copies each one's path to paste into your agent.
 [[item]]
 id = "inbox"
-tab = "agents"
+tab = "web"
 needs = ["pages"]
 after = ["pages", "claude", "codex"]
 label = "Inbox: drop or paste screenshots in your browser for your agents (~/inbox)"

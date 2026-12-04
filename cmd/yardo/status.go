@@ -272,7 +272,7 @@ type screen struct {
 
 // configureInto is the board tab each configure tab is listed under (a
 // group's tab), when not a tab of its own.
-var configureInto = map[string]string{"agents": "group:AI", "logins": "group:System"}
+var configureInto = map[string]string{"agents": "group:AI", "web": "group:System", "logins": "group:System"}
 
 // screenData checks the user's items (not on a first run: nothing's there
 // yet) and gathers what the screens show. Newer versions come from the
@@ -302,8 +302,8 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 		}
 	}
 	// The install tabs, with the configure tabs joined to them: Agent
-	// setup under AI, Git & SSH a tab of its own (VPN logins are in their
-	// tools' rows).
+	// setup under AI, Pages & inbox and VPN logins under System, Git & SSH
+	// a tab of its own (VPN logins are in their tools' rows).
 	// Who can reach what (sysconf's visible items) is the menu's.
 	tabs := uiTabs(cat.PhaseTabs(catalog.PhaseInstall))
 	for _, t := range cat.PhaseTabs(catalog.PhaseConfigure) {

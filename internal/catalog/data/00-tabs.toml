@@ -74,6 +74,14 @@ id = "agents"
 title = "Agent setup"
 phase = "configure"
 
+# ~/pages and the inbox: files between this machine and your laptop's
+# browser. Configure items (pages' skill goes where Agent setup put the
+# agents' skills); the board lists them under System, by Connectivity.
+[[tab]]
+id = "web"
+title = "Pages & inbox"
+phase = "configure"
+
 [[tab]]
 id = "logins"
 title = "VPN logins"

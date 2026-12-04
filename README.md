@@ -705,28 +705,6 @@ installed by hand.
    Sentry's `find-bugs`, `humanizer`, and Anthropic's `skill-creator` and
    `webapp-testing`. Nothing is fetched on the VM; `scripts/update-skills`
    re-vendors them (`internal/assets/skills.lock.toml`).
-   **Web pages** (off by default): `~/pages` served over HTTP by Caddy
-   (as you, `yardo-pages@you`, port 9080, from `/etc/yardo/pages/Caddyfile`;
-   a file list at `/`; Caddy's own port-80 server stays off), so the HTML agents make
-   (diagrams, reports) opens on your laptop. It's reached as the MCP gateway is
-   (Settings › MCP gateway and web pages): this machine only (the home
-   shows the `ssh -N -L` tunnel), your VPNs (yardo's firewall keeps the
-   rest out), the internet under the gateway's domain (`/pages/`, user
-   `pages`, password in `~/.config/yardo/pages-password`) or everywhere.
-   `pages-url NAME` prints a page's link, at the address your SSH session
-   came in at; the `pages` skill has agents save there and end with it.
-   **Inbox** (off by default; needs Web pages): the other way, a page at
-   `/inbox/` on your pages link (same port and login) where you drop
-   files, choose them, or paste a screenshot (⌘V). They land in `~/inbox`
-   and the page copies each one's path, to paste into your agent; click
-   one to preview it (←/→ for the others, Esc to close). Files older than
-   7 days are removed, checked once a day (`--keep DAYS`, 0 for never).
-   `yardo inbox serve` runs it as you (`yardo-inbox@you`, on loopback,
-   port 10080), Caddy passes `/inbox/` to it, and Claude Code's
-   `CLAUDE.md` and Codex's `AGENTS.md` get a Screenshots section, so "my
-   last screenshot" means the newest file there. Its link is on the
-   home's Connection panel, in Local settings and in `yardo connect`.
-   Removing it leaves `~/inbox` as it is.
    **Archify** (off by default; needs Web pages and Node): the
    [archify](https://archify.si) skill (Apache-2.0) turns a plan, system or
    repo into an interactive HTML diagram or explainer. It's 23 MB, too big
@@ -845,7 +823,31 @@ installed by hand.
    Not checked: an image's own files, and anything a skill or server
    fetches when it runs; the checks stop simple attacks, not a careful
    one.
-4. **VPN logins** (in Tailscale's and NetBird's rows): the Tailscale login (an auth key, or `sudo tailscale
+4. **System → Pages & inbox**, next to Connectivity's NFS and SMB shares;
+   tick or untick either any time and run to set it up or take it away.
+   **Web pages** (off by default): `~/pages` served over HTTP by Caddy
+   (as you, `yardo-pages@you`, port 9080, from `/etc/yardo/pages/Caddyfile`;
+   a file list at `/`; Caddy's own port-80 server stays off), so the HTML agents make
+   (diagrams, reports) opens on your laptop. It's reached as the MCP gateway is
+   (Settings › MCP gateway and web pages): this machine only (the home
+   shows the `ssh -N -L` tunnel), your VPNs (yardo's firewall keeps the
+   rest out), the internet under the gateway's domain (`/pages/`, user
+   `pages`, password in `~/.config/yardo/pages-password`) or everywhere.
+   `pages-url NAME` prints a page's link, at the address your SSH session
+   came in at; the `pages` skill has agents save there and end with it.
+   **Inbox** (off by default; needs Web pages): the other way, a page at
+   `/inbox/` on your pages link (same port and login) where you drop
+   files, choose them, or paste a screenshot (⌘V). They land in `~/inbox`
+   and the page copies each one's path, to paste into your agent; click
+   one to preview it (←/→ for the others, Esc to close). Files older than
+   7 days are removed, checked once a day (`--keep DAYS`, 0 for never).
+   `yardo inbox serve` runs it as you (`yardo-inbox@you`, on loopback,
+   port 10080), Caddy passes `/inbox/` to it, and Claude Code's
+   `CLAUDE.md` and Codex's `AGENTS.md` get a Screenshots section, so "my
+   last screenshot" means the newest file there. Its link is on the
+   home's Connection panel, in Local settings and in `yardo connect`.
+   Removing it leaves `~/inbox` as it is.
+5. **VPN logins** (in Tailscale's and NetBird's rows): the Tailscale login (an auth key, or `sudo tailscale
    up` later), the NetBird login (a setup key, on NetBird's cloud or your
    own management URL, or `sudo netbird up` later).
 
