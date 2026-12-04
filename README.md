@@ -575,7 +575,9 @@ installed by hand.
    OpenAI, Gemini), and MCP servers on the MCPJungle gateway (GitHub,
    Jira, Confluence, Bitbucket, Linear, Slack, Figma; Postgres, MySQL,
    Supabase, OpenSearch; Cloudflare (the whole API, with an API token);
-   AWS (AWS's managed AWS MCP Server, through its SigV4 proxy, signing with a profile of the AWS CLI's: adding or editing
+   UniFi (your home network's controller, read-only unless you allow);
+   AWS (AWS's managed AWS MCP Server, through its SigV4 proxy, signing
+   with a profile of the AWS CLI's: adding or editing
    it lists your `~/.aws` profiles, checks the one you pick (an SSO login
    run out is renewed there and then, `aws sso login --use-device-code`)
    and asks whether the agent may call AWS APIs (yes, the default: what
