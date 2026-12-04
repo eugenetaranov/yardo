@@ -6,7 +6,8 @@ KIND=docker
 IMAGE=flux159/mcp-server-kubernetes:latest
 # Your ~/.kube and ~/.aws, read-only: the kubeconfig, and for EKS what its
 # aws eks get-token reads (profiles, SSO logins: aws sso login here renews
-# them for the server too).
+# them for the server too); ~/.aws/sso/cache and ~/.aws/cli/cache, where
+# it writes the credentials it gets, read-write.
 MOUNT_KUBE=1
 MOUNT_AWS=1
 # No --user: mcp-sync runs it as you, whose ~/.kube and ~/.aws it reads
@@ -17,9 +18,9 @@ skeleton() {
 # Kubernetes — a kubeconfig of yours under ~/.kube (~/.kube/config, say),
 # ideally a read-only service account's or role's
 # (https://kubernetes.io/docs/reference/access-authn-authz/rbac/).
-# ~/.kube and ~/.aws are mounted read-only, so EKS's aws eks get-token
-# works with your AWS CLI profiles and SSO logins (when one runs out: aws
-# sso login --profile <it>, here). The image has kubectl, helm, and the
+# ~/.kube and ~/.aws are mounted read-only (but for AWS's caches), so
+# EKS's aws eks get-token works with your AWS CLI profiles and SSO logins
+# (when one runs out: aws sso login --profile <it>, here). The image has kubectl, helm, and the
 # gcloud and aws auth plugins.
 KUBECONFIG=
 

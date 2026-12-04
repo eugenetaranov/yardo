@@ -589,8 +589,9 @@ installed by hand.
    `sudo yardo mcp aws [PROFILE…]` adds an `aws-<profile>` server for
    each (a list when none is named; read-only roles marked recommended,
    admin ones warned, never refused); it reads `~/.aws` read-only, as
-   you, but writes `~/.aws/sso/cache`, so an SSO login that refreshes
-   itself goes on working; after you log in again (`aws-sso login` or
+   you, but writes `~/.aws/sso/cache` and `~/.aws/cli/cache`, so an SSO
+   login that refreshes itself goes on working and EKS's `aws eks
+   get-token` can cache the role credentials it gets; after you log in again (`aws-sso login` or
    `aws sso login`) a watch (`yardo-aws-login@<user>.path`) restarts,
    within seconds, the AWS servers and the Kubernetes ones whose EKS
    clusters sign in with that login, those that failed or lived through

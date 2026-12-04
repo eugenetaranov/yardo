@@ -71,8 +71,10 @@ func TestMCPServersAWSCache(t *testing.T) {
 		t.Fatal("Check = true with no SSO cache")
 	}
 	apply(t, e, st)
-	if fi, err := os.Stat(e.Path(awsCacheDir)); err != nil || fi.Mode().Perm() != 0o700 {
-		t.Errorf("cache: %v %v", fi, err)
+	for _, d := range []string{awsCacheDir, awsCLICacheDir} {
+		if fi, err := os.Stat(e.Path(d)); err != nil || fi.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v %v", d, fi, err)
+		}
 	}
 	if !check(t, e, st) {
 		t.Error("Check = false once applied")

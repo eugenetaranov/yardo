@@ -338,6 +338,12 @@ func TestMCPSyncAWSMount(t *testing.T) {
 	if a := args(); !strings.Contains(a, cache) {
 		t.Errorf("args %s\nwant %s", a, cache)
 	}
+	// The CLI's cache too (aws eks get-token's role credentials).
+	mkdirAll(t, filepath.Join(root, ".aws", "cli", "cache"), 0o700)
+	both := fmt.Sprintf("\"-v\",\"%s/.aws/sso/cache:/aws/.aws/sso/cache\",\"-v\",\"%s/.aws/cli/cache:/aws/.aws/cli/cache\",\"-e\",\"HOME=/aws\"", root, root)
+	if a := args(); !strings.Contains(a, both) {
+		t.Errorf("args %s\nwant %s", a, both)
+	}
 	if err := os.RemoveAll(filepath.Join(root, ".aws", "sso")); err != nil {
 		t.Fatal(err)
 	}

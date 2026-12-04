@@ -1095,36 +1095,54 @@ func pickedSpec(ctx context.Context, e *Env, is func(*mcp.Spec) bool) bool {
 // may write (an SSO login refreshing itself).
 const awsCacheDir = "~/.aws/sso/cache"
 
+// awsCLICacheDir is where the AWS CLI caches the role credentials it gets
+// (an SSO profile's, an assumed role's): aws eks get-token writes there
+// once the cached ones run out.
+const awsCLICacheDir = "~/.aws/cli/cache"
+
+// awsCaches are the caches made for servers that read ~/.aws, each under
+// its parent.
+var awsCaches = [][2]string{{"~/.aws/sso", awsCacheDir}, {"~/.aws/cli", awsCLICacheDir}}
+
 // awsCacheThere: there's no ~/.aws (nothing to mount), or something is at
-// its SSO cache's path (a link or a file the user's: left be).
+// each cache's path (a link or a file the user's: left be).
 func awsCacheThere(e *Env) bool {
 	if fi, err := os.Lstat(e.Path("~/.aws")); err != nil || !fi.IsDir() {
 		return true
 	}
-	if fi, err := os.Lstat(e.Path("~/.aws/sso")); err == nil && !fi.IsDir() {
-		return true // never made through a link
+	for _, c := range awsCaches {
+		if fi, err := os.Lstat(e.Path(c[0])); err == nil && !fi.IsDir() {
+			continue // never made through a link
+		}
+		if _, err := os.Lstat(e.Path(c[1])); err != nil {
+			return false
+		}
 	}
-	_, err := os.Lstat(e.Path(awsCacheDir))
-	return err == nil
+	return true
 }
 
-// ensureAWSCache makes ~/.aws/sso/cache (0700, the user's) when ~/.aws is
-// there and it isn't; a link or a file there is left as it is (mcp-sync
-// then doesn't mount it).
+// ensureAWSCache makes ~/.aws/sso/cache and ~/.aws/cli/cache (0700, the
+// user's) when ~/.aws is there and they aren't; a link or a file there is
+// left as it is (mcp-sync then doesn't mount it).
 func ensureAWSCache(e *Env) error {
 	if awsCacheThere(e) {
 		return nil
 	}
-	for _, d := range []string{"~/.aws/sso", awsCacheDir} {
-		p := e.Path(d)
-		if _, err := os.Lstat(p); err == nil {
+	for _, c := range awsCaches {
+		if fi, err := os.Lstat(e.Path(c[0])); err == nil && !fi.IsDir() {
 			continue
 		}
-		if err := os.Mkdir(p, 0o700); err != nil {
-			return err
-		}
-		if err := e.chown(p, e.UID, e.GID); err != nil {
-			return err
+		for _, d := range c {
+			p := e.Path(d)
+			if _, err := os.Lstat(p); err == nil {
+				continue
+			}
+			if err := os.Mkdir(p, 0o700); err != nil {
+				return err
+			}
+			if err := e.chown(p, e.UID, e.GID); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

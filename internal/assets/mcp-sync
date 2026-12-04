@@ -44,7 +44,7 @@
 # Each server gets ~/.mcp/<name>/ (mode 700) holding its credentials in `env`
 # (KEY=value lines, no quotes). Docker servers read that file at start; it is
 # also mounted read-only at /mcp for servers that need extra files, and a
-# spec's MOUNT_AWS=1 mounts your ~/.aws (AWS; read-only but its SSO cache), MOUNT_KUBE=1 your ~/.kube
+# spec's MOUNT_AWS=1 mounts your ~/.aws (AWS; read-only but its SSO and CLI caches), MOUNT_KUBE=1 your ~/.kube
 # (Kubernetes), MOUNT_DESIGNS=1 your ~/designs, read-write at /designs (what
 # a CAD server makes). One of yardo's specs with no image to pull has one
 # built here (BUILD_FROM, below). A server is registered once its required keys are filled in, and
@@ -640,12 +640,16 @@ render() {
       fi
       if [ "${MOUNT_AWS:-}" = 1 ] && [ -d "$home/.aws" ]; then
         set -- "$@" -v "$home/.aws:/aws/.aws:ro"; as_home=1
-        # Its SSO cache read-write over it, so a login that refreshes
-        # itself (an sso-session's) does in here too. A real folder only
-        # (yardo makes it): not a link to somewhere else.
-        if [ -d "$home/.aws/sso/cache" ] && [ ! -L "$home/.aws/sso" ] && [ ! -L "$home/.aws/sso/cache" ]; then
-          set -- "$@" -v "$home/.aws/sso/cache:/aws/.aws/sso/cache"
-        fi
+        # Its caches read-write over it: the SSO one, so a login that
+        # refreshes itself (an sso-session's) does in here too, and the
+        # CLI's, where aws eks get-token keeps the role credentials it gets
+        # (it fails, read-only file system, once the cached ones run out).
+        # Real folders only (yardo makes them): not links to elsewhere.
+        for c in sso cli; do
+          if [ -d "$home/.aws/$c/cache" ] && [ ! -L "$home/.aws/$c" ] && [ ! -L "$home/.aws/$c/cache" ]; then
+            set -- "$@" -v "$home/.aws/$c/cache:/aws/.aws/$c/cache"
+          fi
+        done
       fi
       if [ "${MOUNT_KUBE:-}" = 1 ] && [ -d "$home/.kube" ]; then
         set -- "$@" -v "$home/.kube:/aws/.kube:ro"; as_home=1
