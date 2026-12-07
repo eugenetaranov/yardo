@@ -17,8 +17,12 @@ RUNDECK_URL=
 # first), so make it for a user whose ACL allows only what they need.
 RUNDECK_TOKEN=
 
+# The API version it calls, set by the Rundeck version picked (sudo yardo
+# mcp edit <server> picks again): 59 for 6.1 or newer, 58 for 6.0, 46
+# for 5.x, 41 for 4.x. An older Rundeck answers a newer one with 400.
+RUNDECK_API_VERSION=59
+
 # Optional
-#RUNDECK_API_VERSION=59
 #RUNDECK_API_TIMEOUT_MS=30000
 SKEL
 }

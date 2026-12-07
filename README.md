@@ -576,7 +576,8 @@ installed by hand.
    Jira, Confluence, Bitbucket, Linear, Slack, Figma; Postgres, MySQL,
    Supabase, OpenSearch; Cloudflare (the whole API, with an API token);
    UniFi (your home network's controller, read-only unless you allow);
-   Rundeck (jobs, executions and nodes; it runs jobs, as its token allows);
+   Rundeck (4.x and newer, its version picked; jobs, executions and nodes;
+   it runs jobs, as its token allows);
    AWS (AWS's managed AWS MCP Server, through its SigV4 proxy, signing
    with a profile of the AWS CLI's: adding or editing
    it lists your `~/.aws` profiles, checks the one you pick (an SSO login

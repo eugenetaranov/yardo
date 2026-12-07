@@ -180,7 +180,8 @@ func (k *asker) awsSignIn(ctx context.Context, p awsProfile) (string, error) {
 
 // askPick picks a server's settings when its spec has a picker (AWS: a
 // profile; Kubernetes: a context): its env's lines, and a line saying
-// them; ok false: its settings open instead.
+// them; ok false: its settings open instead (Rundeck: after its version
+// is picked and set).
 func (k *asker) askPick(ctx context.Context, spec, name string) (env [][2]string, says string, ok bool, err error) {
 	switch spec {
 	case "aws":
@@ -189,6 +190,9 @@ func (k *asker) askPick(ctx context.Context, spec, name string) (env [][2]string
 	case "k8s":
 		c, ok, err := k.askKube(ctx, name)
 		return c.env(), c.says(name), ok, err
+	case "rundeck":
+		// Its version, set; its settings open after, for the rest.
+		return nil, "", false, k.askRundeck(ctx, name)
 	}
 	return nil, "", false, nil
 }
