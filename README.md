@@ -660,7 +660,10 @@ installed by hand.
    kept, its npx/uvx package's newest version on npm or PyPI, both in
    `~/.mcp/<name>/.resolved`. Between runs a server runs exactly that, and
    its row says which (`2.2.0 · sha256:abc1234`); a registry that can't be
-   reached leaves it as it was. A server added from elsewhere runs the
+   reached leaves it as it was. A newer image that doesn't work with what
+   the server talks to isn't taken either: Rundeck's lists your projects
+   first, at the API version your Rundeck's version picked, and keeps the
+   image it has unless that answers 200. A server added from elsewhere runs the
    digest you approved until you update it (`sudo yardo addons update`). **Restart** (`r` on
    the list, or Restart it on a server's screen; on All servers, every
    one) starts a server afresh: it's taken off the gateway, its Docker

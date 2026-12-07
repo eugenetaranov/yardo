@@ -6,6 +6,11 @@ DESCRIPTION="Rundeck: your Rundeck's jobs, executions, nodes and projects (runs 
 KIND=docker
 IMAGE=rundeck/mcp:latest
 REQUIRED="RUNDECK_URL RUNDECK_TOKEN"
+# An update to a newer image that doesn't work with your Rundeck (at the
+# API version picked) isn't taken: it lists your projects first, and keeps
+# the image it has unless that answers 200.
+UPDATE_CHECK='{"name":"api_call","arguments":{"endpoint":"projects"}}'
+UPDATE_WANT='"status": 200'
 skeleton() {
   cat <<'SKEL'
 # Rundeck — its address as this machine reaches it, with https://

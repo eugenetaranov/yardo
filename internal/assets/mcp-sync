@@ -505,6 +505,35 @@ latest_pkg() {
   esac
 }
 
+# update_ok NAME IMAGE — whether IMAGE, newer than the one NAME runs,
+# works with what NAME's env points it at, when its spec says how to tell:
+# UPDATE_CHECK, a tool call ({"name": …, "arguments": {…}}) made once by
+# IMAGE run as the server runs (render's args), and UPDATE_WANT, text its
+# answer has. No UPDATE_CHECK: it does. Why not, on stdout.
+update_ok() {
+  [ -n "${UPDATE_CHECK:-}" ] || return 0
+  _cur=$(resolved "$1" image) _t=$(mktemp)
+  _ifs=$IFS; IFS='
+'; set -f
+  # shellcheck disable=SC2046 # split on lines only
+  set -- $(render "$1" | jq -r --arg o "${_cur:-$IMAGE}" --arg n "$2" '.args[] | if . == $o then $n else . end')
+  set +f; IFS=$_ifs
+  command -v timeout >/dev/null 2>&1 && set -- timeout 150 docker "$@" || set -- docker "$@"
+  # Its answer, or 90s: then its stdin closes, and it stops.
+  {
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"mcp-sync","version":"1"}}}' \
+      '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    printf '%s\n' "$UPDATE_CHECK" | jq -c '{jsonrpc: "2.0", id: 2, method: "tools/call", params: .}'
+    _i=0
+    while [ "$_i" -lt 90 ] && ! jq -e 'select(.id == 2)' "$_t" >/dev/null 2>&1; do sleep 1; _i=$((_i + 1)); done
+  } | "$@" > "$_t" 2>/dev/null || true
+  _ans=$(jq -r 'select(.id == 2) | (.error.message // empty), (.result.content[]?.text // empty)' "$_t" 2>/dev/null || true)
+  rm -f "$_t"
+  case "$_ans" in *"$UPDATE_WANT"*) return 0 ;; esac
+  printf '%s\n' "${_ans:-no answer}" | tr '\n' ' ' | cut -c1-160
+  return 1
+}
+
 # resolve NAME — NAME's image tag and package resolved to what's newest
 # (spec vars in scope), when updating or never resolved. One it can't
 # look up keeps what it was; never resolved, it runs by tag and name.
@@ -530,6 +559,13 @@ resolve() {
   if [ -n "$_p" ]; then
     _v=$(latest_pkg "${_p%% *}" "${_p#* }")
     [ -z "$_v" ] || _pkg="${_p#* }@$_v"
+  fi
+  # A newer image that doesn't work with what the server talks to (its
+  # spec's UPDATE_CHECK failed) isn't taken: it runs what it ran.
+  _prev=$(resolved "$1" image)
+  if [ -n "$_img" ] && [ -n "$_prev" ] && [ "$_img" != "$_prev" ] && ! _why=$(update_ok "$1" "$_img"); then
+    echo "$1: kept $(printf %s "${_prev##*@}" | cut -c1-19): the newest, $(printf %s "${_img##*@}" | cut -c1-19), failed with yours: $_why"
+    _img=$_prev
   fi
   [ -n "$_img" ] || _img=$(resolved "$1" image)
   [ -n "$_pkg" ] || _pkg=$(resolved "$1" package)
@@ -788,7 +824,7 @@ for NAME in $want; do
   fi
   # Each spec's variables, none left from the one before (MOUNT_AWS
   # would give a server after an AWS one your ~/.aws).
-  KIND= IMAGE= DOCKER_ARGS= HOST_ACCESS= IMAGE_ARGS= MOUNT_AWS= MOUNT_KUBE= MOUNT_DESIGNS= BUILD_FROM= BUILD_ASSET= REQUIRED= URL= URL_VAR= URL_SUFFIX= AUTH= AUTH_USER_VAR= AUTH_TOKEN_VAR= DESCRIPTION= LIMITS= NETWORK=
+  KIND= IMAGE= DOCKER_ARGS= HOST_ACCESS= IMAGE_ARGS= MOUNT_AWS= MOUNT_KUBE= MOUNT_DESIGNS= BUILD_FROM= BUILD_ASSET= REQUIRED= URL= URL_VAR= URL_SUFFIX= AUTH= AUTH_USER_VAR= AUTH_TOKEN_VAR= DESCRIPTION= LIMITS= NETWORK= UPDATE_CHECK= UPDATE_WANT=
   unset -f skeleton image_args dockerfile 2>/dev/null || true
   # shellcheck disable=SC1090
   . "$spec"

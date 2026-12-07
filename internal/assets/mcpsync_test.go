@@ -1389,3 +1389,74 @@ esac`, built),
 		t.Errorf("mounted ~/designs for one from elsewhere:\n%s", out)
 	}
 }
+
+// An update to a newer image is taken only when the spec's UPDATE_CHECK,
+// a tool call the new image makes as the server would, answers with
+// UPDATE_WANT: else the server keeps the image it ran.
+func TestMCPSyncUpdateCheck(t *testing.T) {
+	jq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Skip("no jq")
+	}
+	root := t.TempDir()
+	mcp, cat := filepath.Join(root, "mcp"), filepath.Join(root, "catalog")
+	mkdirAll(t, filepath.Join(mcp, "rd"), 0o700)
+	mkdirAll(t, cat, 0o755)
+	putFile(t, filepath.Join(cat, "rd.spec"), []byte(`KIND=docker
+IMAGE=rundeck/mcp:latest
+UPDATE_CHECK='{"name":"api_call","arguments":{"endpoint":"projects"}}'
+UPDATE_WANT='"status": 200'
+`), 0o644)
+	putFile(t, filepath.Join(mcp, "rd", "env"), []byte("RUNDECK_API_VERSION=41\n"), 0o600)
+	reg, digest, status, ran := filepath.Join(root, "registered"), filepath.Join(root, "digest"), filepath.Join(root, "status"), filepath.Join(root, "ran")
+	putFile(t, digest, []byte("aaa"), 0o644)
+	bin := fakeBin(t, map[string]string{
+		"mcpjungle": fmt.Sprintf(`case "$3" in register) cp "$6" %s ;; list) echo "1. rd" ;; esac; exit 0`, reg),
+		"docker": fmt.Sprintf(`case "$1 $2" in
+  "image inspect") case "$4" in
+    *RepoDigests*) echo "rundeck/mcp@sha256:$(cat %[1]s)" ;;
+    *) echo '{"Id":"sha256:id","Created":"2026-11-01T00:00:00Z","Config":{}}' ;;
+  esac ;;
+esac
+if [ "$1" = run ]; then
+  echo "$*" > %[2]s
+  read -r a; read -r b; read -r c
+  case "$c" in *'"name":"api_call"'*'"endpoint":"projects"'*) ;; *) exit 1 ;; esac
+  printf '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\\n  \\"status\\": %%s\\n}"}]}}\n' "$(cat %[3]s)"
+  cat >/dev/null
+fi
+exit 0`, digest, ran, status),
+	})
+	env := []string{fmt.Sprintf("PATH=%s:%s:/usr/bin:/bin", bin, filepath.Dir(jq)), "HOME=" + root, "MCP_DIR=" + mcp, "MCP_CATALOG=" + cat, "MCPJUNGLE_REGISTRY=http://127.0.0.1:1"}
+	runs := func() string {
+		t.Helper()
+		b, _ := os.ReadFile(reg)
+		var c struct{ Args []string }
+		_ = json.Unmarshal(b, &c)
+		return strings.Join(c.Args, " ")
+	}
+	if out, err := mcpSync(t, env, "rd"); err != nil || !strings.Contains(runs(), " rundeck/mcp@sha256:aaa") {
+		t.Fatalf("first: %v %s, runs %q", err, out, runs())
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Errorf("checked on the first sync")
+	}
+	// Newer, failing with this Rundeck: kept.
+	putFile(t, digest, []byte("bbb"), 0o644)
+	putFile(t, status, []byte("400"), 0o644)
+	out, err := mcpSync(t, env, "update")
+	if err != nil || !strings.Contains(out, "rd: kept sha256:aaa: the newest, sha256:bbb, failed with yours:") || !strings.Contains(out, `"status": 400`) {
+		t.Errorf("failing: %v %s", err, out)
+	}
+	if b, _ := os.ReadFile(ran); !strings.Contains(string(b), "--env-file "+filepath.Join(mcp, "rd", "env")) || !strings.Contains(string(b), " rundeck/mcp@sha256:bbb") {
+		t.Errorf("checked with %q", b)
+	}
+	if !strings.Contains(runs(), " rundeck/mcp@sha256:aaa") {
+		t.Errorf("failing: runs %q", runs())
+	}
+	// Newer, working: taken.
+	putFile(t, status, []byte("200"), 0o644)
+	if out, err := mcpSync(t, env, "update"); err != nil || !strings.Contains(out, "rd: now rundeck/mcp@sha256:bbb") || !strings.Contains(runs(), " rundeck/mcp@sha256:bbb") {
+		t.Errorf("working: %v %s, runs %q", err, out, runs())
+	}
+}
