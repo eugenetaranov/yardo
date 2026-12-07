@@ -17,7 +17,7 @@ import (
 // mise tools, files, rc lines and units something still set up uses
 // (another item, the baseline), each with who uses it ("" for the base
 // packages). See KeptBy.
-type Kept struct{ Packages, Repos, Tools, Files, Lines, Units map[string]string }
+type Kept struct{ Packages, Brew, Repos, Tools, Files, Lines, Units map[string]string }
 
 // basePackages are never removed with an item: the machine's own, which
 // some items list only to be sure they're there.
@@ -29,7 +29,7 @@ func lineKey(to, line string) string { return fmt.Sprintf("%s\x00%s", to, line) 
 
 // KeptBy is what items (the ones staying) use, and the base packages.
 func KeptBy(e *Env, items []*catalog.Item) Kept {
-	k := Kept{Packages: map[string]string{}, Repos: map[string]string{}, Tools: map[string]string{},
+	k := Kept{Packages: map[string]string{}, Brew: map[string]string{}, Repos: map[string]string{}, Tools: map[string]string{},
 		Files: map[string]string{}, Lines: map[string]string{}, Units: map[string]string{}}
 	for _, p := range basePackages {
 		k.Packages[p] = ""
@@ -41,6 +41,10 @@ func KeptBy(e *Env, items []*catalog.Item) Kept {
 			case "apt":
 				for _, p := range (aptStep{s}).Packages(e) {
 					k.Packages[p] = who
+				}
+			case "brew":
+				for _, f := range append(append([]string{}, s.Formulae...), s.Casks...) {
+					k.Brew[brewName(f)] = who
 				}
 			case "apt_repo":
 				k.Repos[s.Name] = who
@@ -117,7 +121,7 @@ func PlanRemove(ctx context.Context, e *Env, it *catalog.Item, keep Kept) (*Remo
 	}
 	p := &RemovePlan{Item: it, Say: it.RemoveSay}
 	if it.Remove != "" {
-		script := strings.NewReplacer("{{user}}", e.User, "{{group}}", e.Group, "{{home}}", e.Home, "{{arch}}", e.Arch).Replace(it.Remove)
+		script := fill(e, it.Remove)
 		p.acts = append(p.acts, removeAct{"its removal script", func(ctx context.Context) error {
 			_, err := e.run(ctx, Cmd{Name: "bash", Args: []string{"-c", script}, Env: AptEnv})
 			return err
@@ -139,6 +143,7 @@ func PlanRemove(ctx context.Context, e *Env, it *catalog.Item, keep Kept) (*Remo
 		}})
 	}
 	planPackages(ctx, e, p, it, keep)
+	planBrew(ctx, e, p, it, keep)
 	for _, s := range it.Steps {
 		if s.Type != "apt_repo" {
 			continue
@@ -190,6 +195,46 @@ func planPackages(ctx context.Context, e *Env, p *RemovePlan, it *catalog.Item, 
 		_, err := e.run(ctx, Cmd{Name: "apt-get", Args: append([]string{"purge", "-y", "-q"}, pkgs...), Env: AptEnv})
 		return err
 	}})
+}
+
+// planBrew: its formulae and casks that are installed and nothing else
+// uses, uninstalled in one go each.
+func planBrew(ctx context.Context, e *Env, p *RemovePlan, it *catalog.Item, keep Kept) {
+	var formulae, casks []string
+	for _, s := range it.Steps {
+		if s.Type != "brew" {
+			continue
+		}
+		f, c := MissingBrew(ctx, e, s.Formulae, s.Casks)
+		pick := func(all, missing []string, out *[]string) {
+			for _, x := range all {
+				n := brewName(x)
+				if who, kept := keep.Brew[n]; kept {
+					p.keep(n, who)
+					continue
+				}
+				if !slices.Contains(missing, x) && !slices.Contains(*out, n) {
+					*out = append(*out, n)
+				}
+			}
+		}
+		pick(s.Formulae, f, &formulae)
+		pick(s.Casks, c, &casks)
+	}
+	for _, x := range []struct {
+		names []string
+		args  []string
+	}{{formulae, []string{"uninstall", "--formula"}}, {casks, []string{"uninstall", "--cask"}}} {
+		if len(x.names) == 0 {
+			continue
+		}
+		args := append(append([]string{}, x.args...), x.names...)
+		p.Off = append(p.Off, x.names...)
+		p.acts = append(p.acts, removeAct{"brew " + strings.Join(args, " "), func(ctx context.Context) error {
+			_, err := e.run(ctx, Cmd{Name: "brew", Args: args, AsUser: true, Env: BrewEnv})
+			return err
+		}})
+	}
 }
 
 // planMise: its mise tools nothing else uses, and that mise has (all of

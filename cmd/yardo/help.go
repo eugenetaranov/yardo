@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
+	"strings"
 )
 
 // usage is yardo --help: every command, and the flags that matter.
@@ -235,12 +237,28 @@ func wantsHelp(args []string) bool {
 func printHelp(w io.Writer, args []string) {
 	for _, a := range args {
 		if u, ok := subUsage[a]; ok {
-			fmt.Fprint(w, u)
+			fmt.Fprint(w, forSystem(u))
 			return
 		}
 		if !slices.Contains([]string{"-h", "--help", "-help", "help"}, a) && a != "" && a[0] != '-' {
 			break // an argument we don't know: yardo's own help
 		}
 	}
-	fmt.Fprint(w, usage)
+	fmt.Fprint(w, forSystem(usage))
 }
+
+// forSystem is help text as it is on this system: on a Mac, yardo runs as
+// the user (no sudo) and keeps its state and log in the home.
+func forSystem(s string) string {
+	if goos != "darwin" {
+		return s
+	}
+	// A usage line's command loses "sudo ": its gap to the column keeps
+	// the width.
+	s = sudoColumn.ReplaceAllString(s, "${1}yardo$2$3     ")
+	return strings.NewReplacer("this Linux machine (Ubuntu or Debian)", "this Mac",
+		"sudo yardo", "yardo", "(default /var/lib/yardo)", "(default "+defaultState+")",
+		"(default /var/log/yardo.log)", "(default "+defaultLog+")").Replace(s)
+}
+
+var sudoColumn = regexp.MustCompile(`(?m)^( +)sudo yardo([^\n]*?\S)?( {2,})`)

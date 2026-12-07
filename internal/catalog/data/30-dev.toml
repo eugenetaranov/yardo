@@ -3,6 +3,7 @@
 
 [[item]]
 id = "devcli"
+os = ["linux", "darwin"]
 tab = "dev"
 label = "Dev CLIs and linters (just, Task, watchexec, xh, hurl, shellcheck, shfmt, actionlint, gitleaks, pre-commit, …)"
 default = true
@@ -33,6 +34,7 @@ tools = ["uv@latest", "pipx:pgcli", "usql@latest"]
 
 [[item]]
 id = "jiractl"
+os = ["linux", "darwin"]
 tab = "dev"
 label = "jiractl (Jira from the terminal: issues, saved JQL queries)"
 
@@ -42,6 +44,7 @@ tools = ["github:eugenetaranov/jiractl@latest"]
 
 [[item]]
 id = "backup"
+os = ["linux", "darwin"]
 tab = "dev"
 label = "restic + rclone (backups, cloud storage)"
 

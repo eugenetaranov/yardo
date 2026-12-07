@@ -50,6 +50,9 @@ type HomeInfo struct {
 	// GitRows its accounts, a line each.
 	Git     string
 	GitRows []string
+	// Mac: this is the user's own Mac, not a machine they reach: no
+	// Network tab (its networks and who reaches what are a server's).
+	Mac bool
 }
 
 // SkillRow is one agent skill on the menu's Skills screen.

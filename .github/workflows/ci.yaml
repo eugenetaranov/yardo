@@ -39,6 +39,26 @@ jobs:
           bash -n internal/assets/yardo.sh
           (cd internal/assets && python3 picker_test.py)
 
+  # The Mac: its build, the tests, and the MCP specs with macOS's bash 3.2.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Build (darwin amd64, arm64)
+        run: |
+          for a in amd64 arm64; do CGO_ENABLED=0 GOOS=darwin GOARCH=$a go build -o bin/yardo-darwin-$a ./cmd/yardo; done
+          ./bin/yardo-darwin-arm64 --version
+          ./bin/yardo-darwin-arm64 --list | head
+      - name: Run tests
+        run: go test -race ./...
+      - name: MCP specs and mcp-sync parse with bash 3.2
+        run: |
+          for f in internal/assets/conf/mcp-catalog/*.spec internal/assets/mcp-catalog/*.spec; do /bin/bash -n "$f"; done
+          /bin/sh -n internal/assets/mcp-sync
+
   lint:
     runs-on: ubuntu-latest
     steps:

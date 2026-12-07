@@ -165,7 +165,7 @@ func parseSSHTest(out string, code int) gitTest {
 var sshTestRun = func(ctx context.Context, user string, args ...string) (string, int) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	c := exec.CommandContext(ctx, "runuser", append([]string{"-u", user, "--", "ssh"}, args...)...)
+	c := steps.UserCommand(ctx, user, append([]string{"ssh"}, args...)...)
 	out, err := c.CombinedOutput()
 	code := 0
 	if e := (*exec.ExitError)(nil); errors.As(err, &e) {
@@ -692,7 +692,7 @@ func (r *gitRun) deleteAccount(ctx context.Context, g gitAcct, yes bool) error {
 	}
 	if dropKey {
 		to := g.key + ".old-" + time.Now().Format("20060102-150405")
-		c := exec.CommandContext(ctx, "runuser", "-u", r.a.User, "--", "sh", "-c", `mv -n -- "$1" "$2" && { [ ! -e "$1.pub" ] || mv -n -- "$1.pub" "$2.pub"; }`, "_", r.k.expand(g.key), r.k.expand(to))
+		c := steps.UserCommand(ctx, r.a.User, "sh", "-c", `mv -n -- "$1" "$2" && { [ ! -e "$1.pub" ] || mv -n -- "$1.pub" "$2.pub"; }`, "_", r.k.expand(g.key), r.k.expand(to))
 		if out, err := c.CombinedOutput(); err != nil {
 			return fmt.Errorf("moving %s aside: %s", g.key, strings.TrimSpace(string(out)))
 		}

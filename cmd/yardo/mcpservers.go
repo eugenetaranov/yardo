@@ -58,7 +58,7 @@ for d in */; do
   k=0; [ -n "$(v AWS_ACCESS_KEY_ID)" ] && k=1
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$t" "$r" "$ro" "$(v AWS_PROFILE)" "$k" "$(v KUBECONFIG)" "$(v K8S_CONTEXT)"
 done`
-	out, err := exec.CommandContext(ctx, "runuser", "-u", mcpOwner(login), "--", "sh", "-c", script, "_", filepath.Join(homeOf(login), ".mcp")).Output()
+	out, err := steps.UserCommand(ctx, mcpOwner(login), "sh", "-c", script, "_", filepath.Join(homeOf(login), ".mcp")).Output()
 	if err != nil {
 		return nil
 	}
@@ -491,7 +491,7 @@ func (k *asker) editNow(ctx context.Context, name string) (bool, error) {
 		return k.edit(name)
 	}
 	env := filepath.Join(homeOf(k.a.User), ".mcp", name, "env")
-	if exec.CommandContext(ctx, "runuser", "-u", mcpOwner(k.a.User), "--", "test", "-f", env).Run() != nil {
+	if steps.UserCommand(ctx, mcpOwner(k.a.User), "test", "-f", env).Run() != nil {
 		return false, nil
 	}
 	return true, editMCP(ctx, k.a.User, name)
@@ -516,7 +516,7 @@ func mcpSyncCmd(ctx context.Context, share string, a *answers.Answers, args ...s
 	if port == 0 {
 		port = answers.FirstMCPPort
 	}
-	return exec.CommandContext(ctx, "runuser", append([]string{"-u", mcpOwner(a.User), "--", "env",
+	return steps.UserCommand(ctx, mcpOwner(a.User), append([]string{"env",
 		"MCP_DIR=" + filepath.Join(homeOf(a.User), ".mcp"), fmt.Sprintf("MCPJUNGLE_REGISTRY=http://127.0.0.1:%d", port),
 		"MCP_SYNC_QUIET=1", sync}, args...)...)
 }

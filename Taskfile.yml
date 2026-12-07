@@ -27,6 +27,12 @@ tasks:
       - mkdir -p {{.BUILD_DIR}}
       - for a in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.BUILD_DIR}}/{{.BINARY}}-linux-$a ./cmd/yardo; done
 
+  build:darwin:
+    desc: Build the macOS amd64 and arm64 binaries (bin/yardo-darwin-<arch>)
+    cmds:
+      - mkdir -p {{.BUILD_DIR}}
+      - for a in amd64 arm64; do CGO_ENABLED=0 GOOS=darwin GOARCH=$a go build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.BUILD_DIR}}/{{.BINARY}}-darwin-$a ./cmd/yardo; done
+
   push:
     desc: Build yardo and install it on a pmox VM over the release (VM=name)
     requires:

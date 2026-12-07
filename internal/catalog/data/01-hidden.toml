@@ -3,16 +3,19 @@
 
 [[item]]
 id = "mise"
+os = ["linux", "darwin"]
 tab = "-"
 label = "mise"
 source = "apt mise (mise.jdx.dev repo)"
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["curl", "ca-certificates", "git"]
 
 [[item.step]]
 type = "apt_repo"
+os = ["linux"]
 name = "mise"
 key_url = "https://mise.jdx.dev/gpg-key.pub"
 key_fingerprint = "24853EC9F655CE80B48E6C3A8B81C9D17413A06D"
@@ -27,7 +30,13 @@ Signed-By: {{keyring}}
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["mise"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["mise"]
 
 # mise's shims on every shell's PATH, non-interactive ones too: for bash,
 # before Ubuntu's "not interactive: return" guard.
@@ -47,10 +56,12 @@ top = true
 # may need libraries too; yardo says so when one fails.
 [[item]]
 id = "misebuild"
+os = ["linux", "darwin"]
 tab = "-"
 label = "Build tools for mise tools built from source"
 source = "apt build-essential autoconf automake libtool pkg-config"
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["build-essential", "autoconf", "automake", "libtool", "pkg-config"]

@@ -8,6 +8,7 @@
 # cluster with a password from SSM, through the mysql client.
 [[item]]
 id = "aws"
+os = ["linux", "darwin"]
 remove = "dpkg -r session-manager-plugin 2>/dev/null || true"
 remove_say = "removes the aws CLI, Session Manager, ssmsearch, rds-mysql, aws-profile, aws-sso and aws-whoami; your ~/.aws (profiles, keys, SSO logins) stays"
 tab = "cloud"
@@ -25,10 +26,12 @@ tools = ["uv@latest", "pipx:git+https://github.com/eugenetaranov/rds-mysql.git"]
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["curl", "mariadb-client"]
 
 [[item.step]]
 type = "run"
+os = ["linux"]
 cmd = """
 case {{arch}} in
   amd64) d=ubuntu_64bit s=53f51fcc67314a4bf85888a38a3967cd41f8d0f28a60a9469a63acf935ba713e ;;
@@ -43,12 +46,23 @@ rc=$?; rm -f "$t"; exit $rc
 """
 creates = "/usr/local/sessionmanagerplugin/bin/session-manager-plugin"
 
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+casks = ["session-manager-plugin"]
+
 # aws-profile, aws-sso, aws-whoami: yardo aws in the shell (profiles,
 # SSO logins), switching through oh-my-zsh's asp when it's there. The aws
 # plugin's aws_profiles is left alone. fzf stays for the other helpers.
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["fzf"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["fzf"]
 
 [[item.step]]
 type = "file"
@@ -66,6 +80,7 @@ line = '[ -r ~/.config/yardo/aws.sh ] && . ~/.config/yardo/aws.sh'
 
 [[item]]
 id = "gcloud"
+os = ["linux", "darwin"]
 tab = "cloud"
 label = "Google Cloud CLI (large)"
 
@@ -75,6 +90,7 @@ tools = ["gcloud@latest"]
 
 [[item]]
 id = "azure"
+os = ["linux", "darwin"]
 tab = "cloud"
 label = "Azure CLI (large)"
 
@@ -84,6 +100,7 @@ tools = ["uv@latest", "pipx:azure-cli"]
 
 [[item]]
 id = "doctl"
+os = ["linux", "darwin"]
 tab = "cloud"
 label = "DigitalOcean doctl"
 
@@ -93,6 +110,7 @@ tools = ["doctl@latest"]
 
 [[item]]
 id = "hcloud"
+os = ["linux", "darwin"]
 tab = "cloud"
 label = "Hetzner Cloud CLI"
 
@@ -102,6 +120,7 @@ tools = ["hcloud@latest"]
 
 [[item]]
 id = "cloudflared"
+os = ["linux", "darwin"]
 tab = "cloud"
 label = "cloudflared (Cloudflare tunnels)"
 

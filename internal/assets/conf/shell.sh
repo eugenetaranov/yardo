@@ -14,14 +14,15 @@ command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init "$_yardo_sh")"
 command -v direnv >/dev/null 2>&1 && eval "$(direnv hook "$_yardo_sh")"
 
 # fzf: Ctrl-R history, Ctrl-T files, Alt-C cd. Ubuntu's fzf (0.44) has no
-# `fzf --zsh`, so load the scripts it ships. With oh-my-zsh's
-# zsh-fzf-history-search, Ctrl-R stays with that plugin.
+# `fzf --zsh`, so load the scripts it ships (Homebrew's are in its opt).
+# With oh-my-zsh's zsh-fzf-history-search, Ctrl-R stays with that plugin.
 if command -v fzf >/dev/null 2>&1; then
-  for _f in /usr/share/doc/fzf/examples/key-bindings."$_yardo_sh" \
-            /usr/share/doc/fzf/examples/completion."$_yardo_sh"; do
+  _d=/usr/share/doc/fzf/examples
+  [ -d "$_d" ] || _d=${HOMEBREW_PREFIX:-/opt/homebrew}/opt/fzf/shell
+  for _f in "$_d"/key-bindings."$_yardo_sh" "$_d"/completion."$_yardo_sh"; do
     [ -r "$_f" ] && . "$_f"
   done
-  unset _f
+  unset _f _d
   # Give Ctrl-R back to zsh-fzf-history-search when oh-my-zsh loaded it.
   if [ "$_yardo_sh" = zsh ] && (( ${+widgets[fzf_history_search]} )); then
     bindkey '^R' fzf_history_search

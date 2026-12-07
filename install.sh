@@ -1,8 +1,9 @@
 #!/bin/sh
 # Install yardo from its GitHub release: the build for this machine's
-# architecture, checked against the release's checksums.txt.
+# system and architecture, checked against the release's checksums.txt.
 #
 #   curl -fsSL https://github.com/eugenetaranov/yardo/releases/latest/download/install.sh | sudo sh
+#   ... | sh                                  on a Mac (no sudo: yardo runs as you)
 #   ... | sudo sh -s -- --version v0.1.0      a given release
 #   ... | sudo sh -s -- --prefix /opt/bin     another directory
 #
@@ -11,7 +12,7 @@ set -eu
 
 repo=eugenetaranov/yardo
 version=${YARDO_VERSION:-}
-prefix=/usr/local/bin
+prefix=
 
 while [ $# -gt 0 ]; do
   case $1 in
@@ -19,7 +20,7 @@ while [ $# -gt 0 ]; do
     --prefix) prefix=${2:?--prefix needs a directory}; shift ;;
     -h|--help)
       echo "Install yardo from its GitHub release, checked against its checksums.txt."
-      echo "  ... | sudo sh                          the latest release"
+      echo "  ... | sudo sh                          the latest release (on a Mac: ... | sh)"
       echo "  ... | sudo sh -s -- --version v0.1.0   a given release (or YARDO_VERSION)"
       echo "  ... | sudo sh -s -- --prefix /opt/bin  another directory"
       exit 0 ;;
@@ -30,19 +31,40 @@ done
 
 die() { echo "install.sh: $*" >&2; exit 1; }
 
-[ "$(uname -s)" = Linux ] || die "yardo sets up Linux machines; this is $(uname -s)"
 case $(uname -m) in
   x86_64|amd64) arch=amd64 ;;
   aarch64|arm64) arch=arm64 ;;
   *) die "no yardo build for $(uname -m)" ;;
 esac
-# yardo sets up Ubuntu and Debian (and their derivatives) only.
-os=$( (. /etc/os-release && echo " ${ID:-} ${ID_LIKE:-} ") 2>/dev/null || true)
-case $os in
-  *" ubuntu "*|*" debian "*) ;;
-  *) die "yardo sets up Ubuntu (22.04 or later) and Debian (12 or later); this is $( (. /etc/os-release && echo "${PRETTY_NAME:-$ID}") 2>/dev/null || echo "a system without /etc/os-release")" ;;
+case $(uname -s) in
+  Linux)
+    sys=linux run="sudo yardo"
+    # yardo sets up Ubuntu and Debian (and their derivatives) only.
+    os=$( (. /etc/os-release && echo " ${ID:-} ${ID_LIKE:-} ") 2>/dev/null || true)
+    case $os in
+      *" ubuntu "*|*" debian "*) ;;
+      *) die "yardo sets up Ubuntu (22.04 or later) and Debian (12 or later); this is $( (. /etc/os-release && echo "${PRETTY_NAME:-$ID}") 2>/dev/null || echo "a system without /etc/os-release")" ;;
+    esac
+    prefix=${prefix:-/usr/local/bin}
+    [ -w "$prefix" ] || die "can't write to $prefix: run it with sudo (curl ... | sudo sh)" ;;
+  Darwin)
+    sys=darwin run=yardo
+    v=$(sw_vers -productVersion)
+    [ "${v%%.*}" -ge 13 ] || die "yardo sets up macOS 13 or later; this is macOS $v"
+    # Homebrew's bin, else /usr/local/bin, else ~/.local/bin: wherever you
+    # can write without sudo (yardo runs as you on a Mac).
+    if [ -z "$prefix" ]; then
+      for d in /opt/homebrew/bin /usr/local/bin; do
+        if [ -w "$d" ]; then prefix=$d; break; fi
+      done
+      if [ -z "$prefix" ]; then
+        prefix=$HOME/.local/bin
+        mkdir -p "$prefix"
+      fi
+    fi
+    [ -w "$prefix" ] || die "can't write to $prefix" ;;
+  *) die "yardo sets up Linux machines and Macs; this is $(uname -s)" ;;
 esac
-[ -w "$prefix" ] || die "can't write to $prefix: run it with sudo (curl ... | sudo sh)"
 
 if command -v curl >/dev/null 2>&1; then
   get() { curl -fsSL --retry 3 -o "$2" "$1"; }
@@ -62,7 +84,7 @@ case $version in v*) ;; *) version=v$version ;; esac
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-tarball="yardo_${version#v}_linux_${arch}.tar.gz"
+tarball="yardo_${version#v}_${sys}_${arch}.tar.gz"
 base="https://github.com/$repo/releases/download/$version"
 get "$base/$tarball" "$tmp/$tarball" || die "download $base/$tarball failed"
 get "$base/checksums.txt" "$tmp/checksums.txt" || die "download checksums.txt failed"
@@ -79,4 +101,5 @@ fi
 tar -xzf "$tmp/$tarball" -C "$tmp" yardo
 install -m 0755 "$tmp/yardo" "$prefix/yardo.new"
 mv -f "$prefix/yardo.new" "$prefix/yardo"
-echo "yardo $version installed to $prefix/yardo; run: sudo yardo"
+echo "yardo $version installed to $prefix/yardo; run: $run"
+case :$PATH: in *:"$prefix":*) ;; *) echo "($prefix isn't on your PATH: add it, or run $prefix/yardo)" ;; esac

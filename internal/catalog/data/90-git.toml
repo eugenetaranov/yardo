@@ -4,6 +4,7 @@
 
 [[item]]
 id = "gitid"
+os = ["linux", "darwin"]
 remove_say = "unsets the git settings yardo made, where they're still its own, and removes lazygit"
 tab = "git"
 label = "Git: name, email, your SSH key and defaults (rebase pulls, auto upstream, delta diffs, aliases), lazygit"
@@ -77,6 +78,7 @@ to = "~/.config/git/ignore"
 # end; GitHub's and Bitbucket's host keys pinned.
 [[item]]
 id = "gitkey"
+os = ["linux", "darwin"]
 tab = "-"
 phase = "configure"
 label = "SSH for git"
@@ -93,6 +95,7 @@ type = "go:git_identity"
 # your SSH key. Logging in is yours: gh auth login, when you want it.
 [[item]]
 id = "github"
+os = ["linux", "darwin"]
 tab = "git"
 label = "GitHub: act (run Actions locally), git over the SSH key you pick; gh auth login is yours"
 needs = ["essentials", "gitkey"]
@@ -100,8 +103,15 @@ source = "gh (essentials) · its SSH key: made, yours, pasted or none · GitHub'
 
 [[item.step]]
 type = "note"
+os = ["linux"]
 text = "GitHub: log gh in when you want it: gh auth login (git over SSH uses the key picked for GitHub; add its .pub at https://github.com/settings/keys)."
 when = "! runuser -u {{user}} -- gh auth status -h github.com >/dev/null 2>&1"
+
+[[item.step]]
+type = "note"
+os = ["darwin"]
+text = "GitHub: log gh in when you want it: gh auth login (git over SSH uses the key picked for GitHub; add its .pub at https://github.com/settings/keys)."
+when = "! gh auth status -h github.com >/dev/null 2>&1"
 
 [[item.step]]
 type = "mise"
@@ -109,6 +119,7 @@ tools = ["act@latest"]
 
 [[item]]
 id = "gitlab"
+os = ["linux", "darwin"]
 tab = "git"
 label = "GitLab: SSH key for git, glab (GitLab CLI)"
 needs = ["gitkey"]
@@ -120,6 +131,7 @@ tools = ["glab@latest"]
 
 [[item]]
 id = "bitbucket"
+os = ["linux", "darwin"]
 tab = "git"
 label = "Bitbucket: SSH key for git"
 needs = ["gitkey"]
@@ -140,6 +152,7 @@ type = "legacy"
 # run, then the repo's install script, or stow.
 [[item]]
 id = "dotfiles"
+os = ["linux", "darwin"]
 keep_say = "it's your own repo, linked into your home; yardo doesn't unlink it"
 tab = "git"
 label = "Your dotfiles repo (~/.dotfiles: its install script, or stow)"
@@ -148,7 +161,13 @@ source = "git clone/pull · install.sh, bootstrap.sh or setup.sh, else stow each
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["git", "stow"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["stow"]
 
 [[item.step]]
 type = "go:dotfiles"

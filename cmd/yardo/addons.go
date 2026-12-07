@@ -10,7 +10,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,6 +23,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/answers"
 	"github.com/eugenetaranov/yardo/internal/catalog"
 	"github.com/eugenetaranov/yardo/internal/mcp"
+	"github.com/eugenetaranov/yardo/internal/paths"
 	"github.com/eugenetaranov/yardo/internal/steps"
 	"github.com/eugenetaranov/yardo/internal/ui"
 )
@@ -212,7 +212,7 @@ func (r *addonRun) menuDo(ctx context.Context, kind string, act ui.MCPAct) (stri
 // ghToken is the user's GitHub token from gh, when they're logged in
 // (more requests an hour), else "".
 func ghToken(ctx context.Context, user string) string {
-	out, err := exec.CommandContext(ctx, "runuser", "-u", user, "--", "sh", "-c", steps.UserShell, "_", "gh", "auth", "token").Output()
+	out, err := steps.UserCommand(ctx, user, "sh", "-c", steps.UserShell, "_", "gh", "auth", "token").Output()
 	if err != nil {
 		return ""
 	}
@@ -345,7 +345,7 @@ func (r *addonRun) taken(h *addon.Held) []string {
 		return out
 	}
 	out := mcpNames(r.k.a.MCPServers)
-	for _, d := range []string{"/usr/local/share/mcp-catalog"} {
+	for _, d := range []string{paths.Here.MCPCatalog} {
 		ents, _ := os.ReadDir(d)
 		for _, e := range ents {
 			if n, ok := strings.CutSuffix(e.Name(), ".spec"); ok {
@@ -740,7 +740,7 @@ func (r *addonRun) putServer(ctx context.Context, name string, spec []byte) erro
 		{"spec", `umask 077; mkdir -p "$1" && cat > "$1/spec.new" && mv "$1/spec.new" "$1/spec"`, spec},
 		{"env", `umask 077; [ -e "$1/env" ] || cat > "$1/env"`, []byte(env.String())},
 	} {
-		c := exec.CommandContext(ctx, "runuser", "-u", mcpOwner(r.env.User), "--", "sh", "-c", w.script, "_", dir)
+		c := steps.UserCommand(ctx, mcpOwner(r.env.User), "sh", "-c", w.script, "_", dir)
 		c.Stdin = strings.NewReader(string(w.b))
 		if out, err := c.CombinedOutput(); err != nil {
 			return fmt.Errorf("writing ~/.mcp/%s/%s: %w: %s", name, w.file, err, out)

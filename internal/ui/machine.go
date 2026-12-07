@@ -14,7 +14,7 @@ import (
 )
 
 // Machine is how the machine is doing, for the home's Machine panel: read
-// from /proc every few seconds while yardo is open.
+// from /proc (a Mac's from sysctl) every few seconds while yardo is open.
 type Machine struct {
 	// CPU is the busy share (0 to 1) of each reading since yardo opened,
 	// oldest first, at most machineKeep of them.
@@ -23,7 +23,7 @@ type Machine struct {
 	Cores                                  int
 	MemUsed, MemTotal, DiskUsed, DiskTotal uint64
 	Up                                     time.Duration
-	// Read: there's a /proc to read (not on a Mac, say).
+	// Read: there was something to read it from.
 	Read bool
 }
 
@@ -32,6 +32,10 @@ type Machine struct {
 type machineMsg struct {
 	m           Machine
 	busy, total uint64
+	// cpu is the CPU's busy share now, where hasCPU says there are no
+	// times to take it from (a Mac).
+	cpu    float64
+	hasCPU bool
 }
 
 const (
@@ -92,6 +96,7 @@ func readMachine() tea.Msg {
 			}
 		}
 	}
+	readMachineOS(&r)
 	var st unix.Statfs_t
 	if unix.Statfs("/", &st) == nil {
 		bs := uint64(st.Bsize)
@@ -105,11 +110,14 @@ func readMachine() tea.Msg {
 // history.
 func (r machineMsg) took() {
 	cpu := machine.m.CPU
-	if machine.total > 0 && r.total > machine.total {
+	switch {
+	case r.hasCPU:
+		cpu = append(cpu, r.cpu)
+	case machine.total > 0 && r.total > machine.total:
 		cpu = append(cpu, float64(r.busy-machine.busy)/float64(r.total-machine.total))
-		if len(cpu) > machineKeep {
-			cpu = cpu[len(cpu)-machineKeep:]
-		}
+	}
+	if len(cpu) > machineKeep {
+		cpu = cpu[len(cpu)-machineKeep:]
 	}
 	machine.m, machine.busy, machine.total = r.m, r.busy, r.total
 	machine.m.CPU = cpu

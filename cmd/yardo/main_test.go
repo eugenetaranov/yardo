@@ -24,6 +24,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// The Linux catalog and behaviour, on any system the tests run on;
+	// tests of the Mac's set goos themselves.
+	goos, steps.System = "linux", "linux"
 	// Homes (and the users' answers files) under a temp dir, not the real one.
 	dir, err := os.MkdirTemp("", "yardo-homes")
 	if err != nil {

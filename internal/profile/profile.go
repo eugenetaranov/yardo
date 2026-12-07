@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -72,6 +73,14 @@ type MCP struct {
 	Servers    []string `toml:"servers"`
 	Listen     string   `toml:"listen"`
 	WireAgents *bool    `toml:"wire_agents"`
+}
+
+// systemName is goos as people say it.
+func systemName(goos string) string {
+	if goos == "darwin" {
+		return "macOS"
+	}
+	return "Linux"
 }
 
 // Parse reads a profile. An unknown key is an error naming it, so a typo
@@ -166,6 +175,10 @@ func (p *Profile) Apply(a *answers.Answers, c *catalog.Catalog) (dropped, warnin
 	for _, id := range picks {
 		if id == "gitkey" { // other hosts than the host items'
 			keep = append(keep, id)
+			continue
+		}
+		if it := c.Elsewhere(id); it != nil && !it.Hidden() {
+			warnings = append(warnings, fmt.Sprintf("profile: %s is not available on %s; skipped", id, systemName(runtime.GOOS)))
 			continue
 		}
 		if it := c.Item(id); it == nil || it.Hidden() {

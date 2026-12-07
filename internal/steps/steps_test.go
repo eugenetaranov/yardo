@@ -525,3 +525,30 @@ func TestMiseHasMissingVersion(t *testing.T) {
 		t.Error("node@26 not installed: should be missing")
 	}
 }
+
+func TestFill(t *testing.T) {
+	e := &Env{User: "ada", Group: "staff", Home: "/Users/ada", Arch: "arm64", OS: "darwin"}
+	got := fill(e, "{{user}}:{{group}} {{home}} krew-{{os}}_{{arch}}")
+	if want := "ada:staff /Users/ada krew-darwin_arm64"; got != want {
+		t.Errorf("fill = %q, want %q", got, want)
+	}
+}
+
+func TestUserShellMac(t *testing.T) {
+	x := &fakeExec{reply: func(c Cmd) ([]byte, error) {
+		if c.Name == "dscl" {
+			return []byte("UserShell: /bin/bash\n"), nil
+		}
+		return nil, nil
+	}}
+	e := testEnv(t, x)
+	e.OS = "darwin"
+	st := step(t, catalog.Step{Type: "user_shell", Shell: "/bin/zsh"})
+	if done, _ := st.Check(context.Background(), e); done {
+		t.Error("bash taken for zsh")
+	}
+	apply(t, e, st)
+	if got := x.commands(); got[len(got)-1] != "chsh -s /bin/zsh ada" {
+		t.Errorf("ran %q", got)
+	}
+}

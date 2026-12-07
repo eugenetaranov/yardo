@@ -9,7 +9,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -152,6 +154,7 @@ func (r *Runner) Run(ctx context.Context, items []*catalog.Item, extraMise []str
 	// and the caller's.
 	r.n, r.total = 1, len(b)+len(extraMise)+1+r.More
 	pkgDone := r.batchApt(ctx, b, failed, fail)
+	maps.Copy(pkgDone, r.batchBrew(ctx, b, failed, fail))
 
 	apply := func(x built) {
 		r.n++
@@ -291,7 +294,7 @@ func (r *Runner) applyItem(ctx context.Context, x built, pkgDone map[string]bool
 
 func batched(st steps.Step) bool {
 	switch st.(type) {
-	case interface{ Packages(*steps.Env) []string }, interface{ Repo() bool }, steps.BeforeApt:
+	case interface{ Packages(*steps.Env) []string }, interface{ Repo() bool }, steps.BeforeApt, brewer:
 		return true
 	}
 	return false
@@ -406,6 +409,79 @@ func (r *Runner) batchApt(ctx context.Context, b []built, failed map[string]bool
 		}
 		var o bytes.Buffer
 		if err := r.withLog(&o, func() error { return steps.AptInstall(ctx, r.Env, pkgs) }); err != nil {
+			fail(x.item.ID, err, o.Bytes())
+		}
+	}
+	return settled
+}
+
+// brewer is a brew step: its taps, formulae and casks.
+type brewer interface {
+	Brew() (taps, formulae, casks []string)
+}
+
+// batchBrew adds every tap in the plan, then installs every missing
+// formula in one brew install and every missing cask in another. When
+// that fails, each item's are retried alone so the failure lands on its
+// item. It returns "id\x00changed" for each item something was added for.
+func (r *Runner) batchBrew(ctx context.Context, b []built, failed map[string]bool, fail func(string, error, []byte)) map[string]bool {
+	settled := map[string]bool{}
+	type want struct{ formulae, casks []string }
+	need := map[string]want{}
+	var formulae, casks []string
+	var out bytes.Buffer
+	for _, x := range b {
+		if failed[x.item.ID] || skipReason(x.item, failed) != "" {
+			continue
+		}
+		var w want
+		for _, st := range x.steps {
+			br, ok := st.(brewer)
+			if !ok {
+				continue
+			}
+			taps, f, c := br.Brew()
+			out.Reset()
+			if err := r.withLog(&out, func() error { return steps.BrewTap(ctx, r.Env, taps) }); err != nil {
+				fail(x.item.ID, err, out.Bytes())
+				break
+			}
+			mf, mc := steps.MissingBrew(ctx, r.Env, f, c)
+			w.formulae, w.casks = append(w.formulae, mf...), append(w.casks, mc...)
+		}
+		if failed[x.item.ID] || len(w.formulae)+len(w.casks) == 0 {
+			continue
+		}
+		need[x.item.ID] = w
+		settled[x.item.ID+"\x00changed"] = true
+		formulae, casks = append(formulae, w.formulae...), append(casks, w.casks...)
+	}
+	formulae, casks = slices.Compact(slices.Sorted(slices.Values(formulae))), slices.Compact(slices.Sorted(slices.Values(casks)))
+	if len(formulae)+len(casks) == 0 {
+		return settled
+	}
+	all := append(append([]string{}, formulae...), casks...)
+	title := fmt.Sprintf("brew: installing %d (%s)", len(all), strings.Join(all, " "))
+	r.begin(title)
+	out.Reset()
+	if err := r.withLog(&out, func() error { return steps.BrewInstall(ctx, r.Env, formulae, casks) }); err == nil {
+		r.Progress.Done("ok", fmt.Sprintf("brew: %d installed", len(all)))
+		return settled
+	}
+	msg := "brew: one install failed; retrying item by item"
+	if tail := tailLines(out.Bytes(), 5); tail != "" {
+		msg += "\n" + tail
+	}
+	r.Progress.Done("fail", msg)
+	for _, x := range b {
+		w, ok := need[x.item.ID]
+		if !ok {
+			continue
+		}
+		// What the batch got in before it failed is there now.
+		f, c := steps.MissingBrew(ctx, r.Env, w.formulae, w.casks)
+		var o bytes.Buffer
+		if err := r.withLog(&o, func() error { return steps.BrewInstall(ctx, r.Env, f, c) }); err != nil {
 			fail(x.item.ID, err, o.Bytes())
 		}
 	}

@@ -369,6 +369,9 @@ func copyHint(term string) string {
 
 // connData is Network's and Local settings' data, for user a.
 func (o *options) connData(ctx context.Context, a *answers.Answers, addrs []address, picked func(string) bool) ui.ConnData {
+	if goos == "darwin" { // the user's own computer: nothing to reach it by
+		return ui.ConnData{CopyHint: copyHint(os.Getenv("LC_TERMINAL"))}
+	}
 	host, _ := os.Hostname()
 	ctxName := strings.SplitN(host, ".", 2)[0]
 	tokens := laptopTokens(a.User)

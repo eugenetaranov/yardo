@@ -561,7 +561,9 @@ func (m *Menu) rows() []menuRow {
 		out = append(out, tab("skills", "Skills", note))
 	}
 	out = append(out, tab("git", "Git", cmp.Or(m.info.Git, "GitHub, GitLab, Bitbucket, your own: keys, name and email, a test")))
-	out = append(out, tab(NetTab, "Network", "what this machine is on: start, stop, add, remove · who can reach what · keys to add"))
+	if !m.info.Mac {
+		out = append(out, tab(NetTab, "Network", "what this machine is on: start, stop, add, remove · who can reach what · keys to add"))
+	}
 	if len(m.setups) > 0 {
 		out = append(out, tab(LocalTab, "Local settings", "to use this machine from your computer: SSH, Docker, Claude Code, Codex, pages · c copies"))
 	}

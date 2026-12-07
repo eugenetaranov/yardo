@@ -6,6 +6,7 @@
 # prompt is asked (Powerlevel10k or Starship).
 [[item]]
 id = "zsh"
+os = ["linux", "darwin"]
 protected = true
 keep_say = "it's the shell you log in with: change it with chsh first"
 tab = "shell"
@@ -18,6 +19,7 @@ source = "oh-my-zsh + autosuggestions, syntax highlighting, history search, fzf-
 # knowing its plugins (which-key lists the keys).
 [[item]]
 id = "neovim"
+os = ["linux", "darwin"]
 remove = "rm -rf {{home}}/.local/share/nvim {{home}}/.local/state/nvim {{home}}/.cache/nvim"
 remove_say = "removes Neovim with its plugins and language servers; your init.lua stays if you edited it"
 tab = "shell"
@@ -35,7 +37,13 @@ tools = ["neovim@latest", "node@lts"]
 # servers with unzip; bash-language-server lints with shellcheck.
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["git", "ripgrep", "unzip", "curl", "shellcheck"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["ripgrep", "shellcheck"]
 
 [[item.step]]
 type = "file"
@@ -81,6 +89,7 @@ unverified = "Mason installs the language servers from npm and their GitHub rele
 
 [[item]]
 id = "tmux"
+os = ["linux", "darwin"]
 tab = "shell"
 source = "apt tmux · ~/.tmux.conf (.tmux.conf.orig kept)"
 label = "tmux (mouse, splits, 50k history)"
@@ -88,7 +97,13 @@ default = true
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["tmux"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["tmux"]
 
 [[item.step]]
 type = "template"
@@ -98,6 +113,7 @@ keep_orig = true
 
 [[item]]
 id = "zellij"
+os = ["linux", "darwin"]
 tab = "shell"
 label = "zellij (tmux alternative)"
 default = true
@@ -108,27 +124,42 @@ tools = ["zellij@latest"]
 
 [[item]]
 id = "mosh"
+os = ["linux", "darwin"]
 tab = "shell"
 label = "mosh (SSH that survives sleep and roaming)"
 default = true
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["mosh"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["mosh"]
 
 [[item]]
 id = "zshbin"
+os = ["linux", "darwin"]
 tab = "-"
 label = "zsh (login shell)"
 source = "apt zsh · chsh to zsh"
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["zsh", "git"]
 
 [[item.step]]
 type = "user_shell"
+os = ["linux"]
 shell = "/usr/bin/zsh"
+
+[[item.step]]
+type = "user_shell"
+os = ["darwin"]
+shell = "/bin/zsh"
 
 # Without a .zshrc, zsh opens its new-user menu at first login.
 [[item.step]]
@@ -142,6 +173,7 @@ creates = "~/.zshrc"
 # unless you have one).
 [[item]]
 id = "prompt"
+os = ["linux", "darwin"]
 tab = "-"
 label = "zsh prompt"
 needs = ["zshcfg", "mise"]
@@ -155,6 +187,7 @@ type = "go:prompt"
 # from the installed tools; the theme is the chosen prompt's.
 [[item]]
 id = "zshrc"
+os = ["linux", "darwin"]
 tab = "-"
 label = "~/.zshrc"
 needs = ["zshcfg", "prompt"]
@@ -164,6 +197,7 @@ type = "go:zshrc"
 
 [[item]]
 id = "zshcfg"
+os = ["linux", "darwin"]
 tab = "-"
 label = "zsh config: oh-my-zsh + autosuggestions, syntax highlighting, history search, completions"
 needs = ["zshbin"]
@@ -206,6 +240,7 @@ type = "go:session"
 
 [[item]]
 id = "fzftab"
+os = ["linux", "darwin"]
 tab = "-"
 label = "zsh fuzzy Tab completion (fzf-tab)"
 needs = ["zshcfg", "cli"]
@@ -218,6 +253,7 @@ to = "~/.oh-my-zsh/custom/plugins/fzf-tab"
 
 [[item]]
 id = "shellcfg"
+os = ["linux", "darwin"]
 tab = "-"
 label = "Shell niceties for zsh and bash: z, fzf keys, direnv, eza/bat aliases"
 source = "~/.config/yardo/shell.sh, sourced from .zshrc and .bashrc · ~/.config/direnv/direnv.toml (quiet, loads .env) · ~/.vim/plugin/yardo-clipboard.vim (Vim copies over SSH) · ~/.vim/plugin/yardo-theme.vim + ~/.config/yardo/editor-theme (Settings › Look › Editor theme)"
@@ -262,22 +298,31 @@ line = '[ -r ~/.config/yardo/shell.sh ] && . ~/.config/yardo/shell.sh'
 
 [[item]]
 id = "cli"
+os = ["linux", "darwin"]
 tab = "-"
 label = "CLI upgrades (ripgrep, ag, fd, bat, eza, fzf, zoxide, delta, direnv, glow)"
 source = "apt install ripgrep silversearcher-ag fd-find bat eza zoxide fzf git-delta direnv tree (+ fd/bat links) · mise use -g glow"
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["ripgrep", "silversearcher-ag", "fd-find", "bat", "eza", "zoxide", "fzf", "git-delta", "direnv", "tree"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["ripgrep", "the_silver_searcher", "fd", "bat", "eza", "zoxide", "fzf", "git-delta", "direnv", "tree"]
 
 # Ubuntu renames these two; link the usual names.
 [[item.step]]
 type = "link"
+os = ["linux"]
 src = "/usr/bin/fdfind"
 to = "/usr/local/bin/fd"
 
 [[item.step]]
 type = "link"
+os = ["linux"]
 src = "/usr/bin/batcat"
 to = "/usr/local/bin/bat"
 
@@ -288,6 +333,7 @@ tools = ["glow@latest"]
 
 [[item]]
 id = "docs"
+os = ["linux", "darwin"]
 tab = "-"
 label = "Man pages, completion, tldr"
 source = "apt man-db manpages-dev bash-completion command-not-found plocate tealdeer · unminimize if needed"
@@ -295,12 +341,19 @@ source = "apt man-db manpages-dev bash-completion command-not-found plocate teal
 # Minimal cloud images strip man pages and docs; unminimize restores them.
 [[item.step]]
 type = "run"
+os = ["linux"]
 cmd = "{ DEBIAN_FRONTEND=noninteractive apt-get install -y -q unminimize || true; } && { ! command -v unminimize >/dev/null || yes | unminimize; }"
 check = "test ! -e /etc/dpkg/dpkg.cfg.d/excludes"
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["man-db", "manpages-dev", "bash-completion", "command-not-found", "plocate", "tealdeer"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["tealdeer"]
 
 [[item.step]]
 type = "run"
@@ -313,6 +366,7 @@ creates = "~/.cache/tealdeer"
 # Terraform resets, AWS profile and EC2 pickers, TLS checks.
 [[item]]
 id = "helpers"
+os = ["linux", "darwin"]
 tab = "shell"
 default = true
 label = "Shell helpers (git branch pickers, kubectl shortcuts, tfreset, ec2ctl, …)"
@@ -320,7 +374,13 @@ source = "~/.config/yardo/helpers.sh, sourced from .zshrc and .bashrc · git-mak
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["fzf", "jq"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["fzf", "jq"]
 
 [[item.step]]
 type = "file"

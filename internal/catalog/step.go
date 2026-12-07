@@ -13,9 +13,16 @@ import (
 // target user's home).
 type Step struct {
 	Type string `toml:"type"`
+	// OS narrows the step to some of its item's systems ("linux",
+	// "darwin"): an apt step for Linux beside a brew step for the Mac.
+	OS []string `toml:"os"`
 
 	// apt; "{{kernel}}" in a name is the running kernel's release
 	Packages []string `toml:"packages"`
+	// brew (as the user): Formulae, then Casks, after Taps
+	Formulae []string `toml:"formulae"`
+	Casks    []string `toml:"casks"`
+	Taps     []string `toml:"taps"`
 	// mise (`mise use -g`, as the user)
 	Tools []string `toml:"tools"`
 
@@ -68,8 +75,8 @@ type Step struct {
 	IfTool string            `toml:"if_tool"`
 
 	// run: a shell one-liner; Creates or Check makes a re-run a no-op.
-	// {{user}}, {{group}}, {{home}} and {{arch}} in Cmd and Check are
-	// filled in.
+	// {{user}}, {{group}}, {{home}}, {{arch}} and {{os}} (linux, darwin)
+	// in Cmd and Check are filled in.
 	Cmd     string `toml:"cmd"`
 	AsUser  bool   `toml:"as_user"`
 	Creates string `toml:"creates"`
@@ -98,6 +105,9 @@ type Step struct {
 	SHA256     string `toml:"sha256"`
 	Unverified string `toml:"unverified"`
 }
+
+// stepOS are the step types that run on one system only.
+var stepOS = map[string]string{"apt": "linux", "apt_repo": "linux", "systemctl": "linux", "sysctl": "linux", "brew": "darwin"}
 
 // CredKey is one value a cred step asks for.
 type CredKey struct {
@@ -157,6 +167,10 @@ func (s *Step) validate(files fs.FS) error {
 	case s.Type == "apt":
 		if len(s.Packages) == 0 {
 			return errors.New("needs packages")
+		}
+	case s.Type == "brew":
+		if len(s.Formulae)+len(s.Casks) == 0 {
+			return errors.New("needs formulae or casks")
 		}
 	case s.Type == "mise":
 		if len(s.Tools) == 0 {

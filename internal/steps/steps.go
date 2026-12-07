@@ -59,6 +59,7 @@ type Env struct {
 	UID, GID    int
 	Home        string // the user's home, without Root
 	Arch        string // dpkg architecture (amd64, arm64)
+	OS          string // the system, as runtime.GOOS names it (linux, darwin)
 	Codename    string // Ubuntu/Debian codename
 	Distro      string // ubuntu or debian: whose apt repos to use
 	Kernel      string // the running kernel's release (uname -r)
@@ -174,7 +175,7 @@ func (e *Env) chown(p string, uid, gid int) error {
 
 // Action is one thing a step would do, for --dry-run.
 type Action struct {
-	Kind   string // apt, mise, repo, file, line, link, clone, unit, sysctl, shell, run, legacy
+	Kind   string // apt, brew, mise, repo, file, line, link, clone, unit, sysctl, shell, run, legacy
 	Target string
 }
 
@@ -221,6 +222,7 @@ type checkCache struct {
 	miseOK  bool
 	miseSet bool
 	debs    map[string]bool
+	brew    map[string]map[string]bool // --formula, --cask → installed
 }
 
 // CacheChecks makes the Checks share what they read (mise's tools, dpkg's
@@ -299,6 +301,8 @@ func New(id string, s catalog.Step) (Step, error) {
 	switch s.Type {
 	case "apt":
 		return aptStep{s}, nil
+	case "brew":
+		return brewStep{s}, nil
 	case "mise":
 		return miseStep{s}, nil
 	case "apt_repo":

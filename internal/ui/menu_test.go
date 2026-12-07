@@ -1539,3 +1539,18 @@ func TestMenuGit(t *testing.T) {
 		t.Errorf("enter: ended %v, %+v", m.ended, m.result)
 	}
 }
+
+// A Mac has no Network tab: its networks and who reaches what are a
+// server's.
+func TestMacTabs(t *testing.T) {
+	for _, mac := range []bool{false, true} {
+		m := NewMenu(HomeInfo{Host: "h", User: "ada", Mac: mac}, "", nil, nil, true)
+		has := false
+		for _, r := range m.rows() {
+			has = has || r.id == NetTab
+		}
+		if has == mac {
+			t.Errorf("Mac %v: Network tab %v", mac, has)
+		}
+	}
+}

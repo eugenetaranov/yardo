@@ -7,6 +7,7 @@
 # PATH, and the kubectx and helm plugins their completions.
 [[item]]
 id = "k8s"
+os = ["linux", "darwin"]
 tab = "k8s"
 label = "Kubernetes: kubectl (+ zsh aliases kgp, kdp, kl, …), kubectx/kubens, helm, k9s, stern, k3d"
 source = "mise use -g kubectl kubectx kubens helm@3 k9s stern k3d · aliases: oh-my-zsh's kubectl plugin (zsh) · k3d runs clusters in Docker"
@@ -18,6 +19,7 @@ tools = ["kubectl@latest", "kubectx@latest", "kubens@latest", "helm@3", "k9s@lat
 # Everything else, for platform work: one item.
 [[item]]
 id = "k8stools"
+os = ["linux", "darwin"]
 remove = "rm -rf {{home}}/.local/share/helm/plugins/helm-diff {{home}}/.krew"
 remove_say = "removes the Kubernetes extras, helm-diff, and krew with its plugins"
 tab = "k8s"
@@ -37,7 +39,7 @@ check = "helm plugin list | grep -q '^diff'"
 
 [[item.step]]
 type = "run"
-cmd = 't=$(mktemp -d) && curl -fsSL https://github.com/kubernetes-sigs/krew/releases/latest/download/krew-linux_{{arch}}.tar.gz | tar -xzf - -C "$t" && "$t/krew-linux_{{arch}}" install krew; rc=$?; rm -rf "$t"; exit $rc'
+cmd = 't=$(mktemp -d) && curl -fsSL https://github.com/kubernetes-sigs/krew/releases/latest/download/krew-{{os}}_{{arch}}.tar.gz | tar -xzf - -C "$t" && "$t/krew-{{os}}_{{arch}}" install krew; rc=$?; rm -rf "$t"; exit $rc'
 as_user = true
 creates = "~/.krew/bin/kubectl-krew"
 unverified = "krew's latest release; krew then checks each plugin's sha256 from its index"

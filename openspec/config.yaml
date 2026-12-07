@@ -2,12 +2,14 @@ schema: spec-driven
 
 context: |
   yardo is a single static Go binary that sets up a Linux machine (a VM
-  or a server, Ubuntu/Debian) for development: a terminal UI (home,
-  Tools, Settings, MCP servers) over a catalog of items it installs,
-  configures, checks and uninstalls, run as `sudo yardo` on the machine.
+  or a server, Ubuntu/Debian) or a Mac (macOS 13+) for development: a
+  terminal UI (home, Tools, Settings, MCP servers) over a catalog of
+  items it installs, configures, checks and uninstalls, run as `sudo
+  yardo` on a Linux machine and as `yardo` (the user, with Homebrew) on a
+  Mac.
 
   Tech stack:
-    - Go (pure Go, no CGo), linux amd64 and arm64 only
+    - Go (pure Go, no CGo), linux and darwin, amd64 and arm64
     - Bubble Tea, Bubbles, Lip Gloss and huh for the TUI
     - BurntSushi/toml for the catalog and profiles, yaml.v3
     - the catalog in internal/catalog/data/*.toml, config files and
@@ -18,9 +20,14 @@ context: |
 
   Conventions:
     - cmd/yardo holds the CLI; everything else lives under internal/.
-    - State lives under /var/lib/yardo (answers.json, per-user state);
-      secrets never go there, only into each tool's own config file.
-    - Every command and its output goes to /var/log/yardo.log.
+    - State lives under /var/lib/yardo on Linux and ~/Library/Application
+      Support/yardo on a Mac (internal/paths); secrets never go there,
+      only into each tool's own config file.
+    - Every command and its output goes to /var/log/yardo.log (a Mac:
+      ~/Library/Logs/yardo.log).
+    - A catalog item is Linux only unless it says os = ["linux",
+      "darwin"]; apt, apt_repo, systemctl and sysctl steps are Linux's,
+      brew steps the Mac's.
     - Workflow files are .yaml, not .yml.
     - README and UI text: short plain sentences, the user's words, no
       jargon; screens say what something does, not how.

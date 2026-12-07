@@ -447,7 +447,7 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 	if len(addrs) > 0 {
 		sub += "  ·  " + addrs[0].ip
 	}
-	info := ui.HomeInfo{Host: host, User: a.User}
+	info := ui.HomeInfo{Host: host, User: a.User, Mac: goos == "darwin"}
 	if !first {
 		info.Dash = dashboard(ctx, a.User)
 	}
@@ -529,7 +529,11 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 	}
 	info.LastRun = loadLastRun(o.state, a.User, o.log, now)
 	info.Git, info.GitRows = o.gitNote(a), o.gitRows(a)
-	info.Keys = keysToAdd(o.state, a, func(id string) bool { return status[id].State == "ok" })
+	// Keys to add are Network's, a server's tab; on a Mac the run says
+	// each new key and Git shows them.
+	if goos != "darwin" {
+		info.Keys = keysToAdd(o.state, a, func(id string) bool { return status[id].State == "ok" })
+	}
 	return &screen{info: info, sub: sub, first: first,
 		tabs: tabs, items: items, settings: settings, conn: o.connData(ctx, a, addrs, inPlan)}, status, nil
 }
@@ -585,8 +589,8 @@ func (o *options) fillIn(ctx context.Context, a *answers.Answers, inputs []strin
 		v, ok := s[name]
 		return nil, mcpSays(name, mcpSpecOf(a.MCPServers, name), v, ok), nil
 	}
-	args := append([]string{"-u", a.User, "--", "sh", "-c", steps.UserShell, "_"}, editorFor(ctx, a.User, home)...)
-	c := exec.CommandContext(ctx, "runuser", append(args, strings.Replace(path, "~", home, 1))...)
+	args := append([]string{"sh", "-c", steps.UserShell, "_"}, editorFor(ctx, a.User, home)...)
+	c := steps.UserCommand(ctx, a.User, append(args, strings.Replace(path, "~", home, 1))...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := c.Run(); err != nil {
 		return nil, "", fmt.Errorf("editing %s: %w", path, err)
@@ -619,7 +623,7 @@ func editMCP(ctx context.Context, user, name string) error {
 	if strings.HasPrefix(ed, home+"/") {
 		ed = systemEditor()
 	}
-	c := exec.CommandContext(ctx, "runuser", "-u", mcpOwner(user), "--",
+	c := steps.UserCommand(ctx, mcpOwner(user),
 		"env", "MCP_DIR="+filepath.Join(home, ".mcp"), "EDITOR="+ed, "VISUAL="+ed, "/usr/local/bin/mcp-sync", "edit", name)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := c.Run(); err != nil {
@@ -651,7 +655,7 @@ func editorFor(ctx context.Context, user, home string) []string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	q := `e=${VISUAL:-$EDITOR}; [ -n "$e" ] && printf '\n` + editorMark + `\t%s\t%s\n' "$(command -v -- "${e%% *}")" "$e"`
-	c := exec.CommandContext(ctx, "runuser", "-u", user, "--", "sh", "-c", `cd && exec "$SHELL" -ic "$1"`, "_", q)
+	c := steps.UserCommand(ctx, user, "sh", "-c", `cd && exec "$SHELL" -ic "$1"`, "_", q)
 	c.Env = append(os.Environ(), "TERM=dumb")
 	out, _ := c.Output()
 	if cmd := parseEditor(string(out), home); cmd != nil {

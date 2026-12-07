@@ -20,10 +20,12 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/eugenetaranov/yardo/internal/paths"
 )
 
 // Base is where yardo keeps its state; tests point it elsewhere.
-var Base = "/var/lib/yardo"
+var Base = paths.Here.State
 
 // Finding is one thing a check found.
 type Finding struct {

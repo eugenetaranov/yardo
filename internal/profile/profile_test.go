@@ -268,3 +268,15 @@ func TestSessions(t *testing.T) {
 		t.Errorf("bad value: %v", err)
 	}
 }
+
+func TestApplySkipsOtherSystems(t *testing.T) {
+	p, err := Parse("p.toml", []byte(`picks = ["fail2ban"]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &answers.Answers{}
+	_, warn := p.Apply(a, cat(t).For("darwin"))
+	if len(a.Picks) != 0 || len(warn) != 1 || !strings.Contains(warn[0], "fail2ban is not available on") {
+		t.Errorf("picks = %v, warnings = %v", a.Picks, warn)
+	}
+}

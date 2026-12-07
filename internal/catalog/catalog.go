@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/eugenetaranov/yardo/internal/paths"
 )
 
 //go:embed data/*.toml
@@ -26,7 +28,7 @@ var data embed.FS
 const HiddenTab = "-"
 
 // LocalDir is where local catalog additions are read from.
-const LocalDir = "/etc/yardo/catalog.d"
+var LocalDir = paths.Here.LocalCatalog
 
 // Phases: the picker's two screens, and the plan's two halves. Install
 // items go first, then the configure items (logins, keys, settings).
@@ -118,8 +120,8 @@ type Item struct {
 	// Phase sets a hidden item's phase (a visible one takes its tab's).
 	Phase string `toml:"phase"`
 	Steps []Step `toml:"step"`
-	// Remove is a shell script, run as root ({{user}}, {{group}}, {{home}}
-	// and {{arch}} filled in), that uninstalls what the item's apt, apt
+	// Remove is a shell script, run as root ({{user}}, {{group}}, {{home}},
+	// {{arch}} and {{os}} filled in), that uninstalls what the item's apt, apt
 	// repo and mise steps don't undo on their own: a service, what an
 	// installer script put down. RemoveSay says what removing it does,
 	// for the question first. See Removable.
@@ -136,6 +138,9 @@ type Item struct {
 	// the picker shows it in that item's row, and removing that removes
 	// this one too. It must need it.
 	PartOf string `toml:"part_of"`
+	// OS lists the systems the item is for ("linux", "darwin"); none
+	// means Linux only, so each item comes to the Mac on purpose.
+	OS []string `toml:"os"`
 
 	// From is the file the item came from (for error messages).
 	From string `toml:"-"`
@@ -148,7 +153,7 @@ type Item struct {
 // links, clones, sysctl settings, services and git settings yardo set
 // up; a cred file stays (it holds the user's keys) and says so; notes
 // have nothing to undo. Go steps: GoUndone.
-var undone = map[string]bool{"apt": true, "apt_repo": true, "mise": true, "note": true, "cred": true, "git_config": true,
+var undone = map[string]bool{"apt": true, "apt_repo": true, "brew": true, "mise": true, "note": true, "cred": true, "git_config": true,
 	"file": true, "template": true, "line": true, "block": true, "link": true, "git_clone": true, "sysctl": true, "systemctl": true}
 
 // Removable reports whether yardo can uninstall the item: it has a Remove
@@ -167,6 +172,29 @@ func (it *Item) Removable() bool {
 		}
 	}
 	return true
+}
+
+// Systems are the systems yardo runs on, as runtime.GOOS names them.
+var Systems = []string{"linux", "darwin"}
+
+// OSes is the systems the item is for (Linux when it doesn't say).
+func (it *Item) OSes() []string {
+	if len(it.OS) == 0 {
+		return []string{"linux"}
+	}
+	return it.OS
+}
+
+// For reports whether the item is for the system goos.
+func (it *Item) For(goos string) bool { return slices.Contains(it.OSes(), goos) }
+
+// OSes is the systems the step runs on, within its item's: its own os,
+// else its item's.
+func (s Step) OSes(it *Item) []string {
+	if len(s.OS) == 0 {
+		return it.OSes()
+	}
+	return s.OS
 }
 
 // Configure reports whether the item is in the configure phase.
@@ -193,6 +221,8 @@ func (it *Item) Describe() string {
 		switch s.Type {
 		case "apt":
 			parts = append(parts, "apt install "+strings.Join(s.Packages, " "))
+		case "brew":
+			parts = append(parts, "brew install "+strings.Join(append(append([]string{}, s.Formulae...), s.Casks...), " "))
 		case "mise":
 			tools := make([]string, len(s.Tools))
 			for i, t := range s.Tools {
@@ -221,10 +251,61 @@ type Catalog struct {
 	Items   []*Item // file order: tabs.toml's tabs, then items as the files list them
 	byID    map[string]*Item
 	files   fs.FS
+	// elsewhere are the items For left out: for other systems.
+	elsewhere map[string]*Item
 }
 
 // Item returns the item with id, or nil.
 func (c *Catalog) Item(id string) *Item { return c.byID[id] }
+
+// Elsewhere returns the item with id that For left out, being for other
+// systems than this one, or nil.
+func (c *Catalog) Elsewhere(id string) *Item { return c.elsewhere[id] }
+
+// For returns the catalog for the system goos: the items for it, each
+// with only its steps for it, and the choices with only those items (an
+// option or a choice left with none is dropped). The items left out are
+// still known, by Elsewhere.
+func (c *Catalog) For(goos string) *Catalog {
+	out := &Catalog{Tabs: c.Tabs, byID: map[string]*Item{}, files: c.files, elsewhere: map[string]*Item{}}
+	for _, it := range c.Items {
+		if !it.For(goos) {
+			out.elsewhere[it.ID] = it
+			continue
+		}
+		cp := *it
+		cp.Steps = nil
+		for _, s := range it.Steps {
+			if slices.Contains(s.OSes(it), goos) {
+				cp.Steps = append(cp.Steps, s)
+			}
+		}
+		cp.After = slices.DeleteFunc(slices.Clone(it.After), func(id string) bool { return c.byID[id] != nil && !c.byID[id].For(goos) })
+		out.Items = append(out.Items, &cp)
+		out.byID[cp.ID] = &cp
+	}
+	here := func(id string) bool { return out.byID[id] != nil }
+	for _, ch := range c.Choices {
+		ch.Items = slices.DeleteFunc(slices.Clone(ch.Items), func(id string) bool { return !here(id) })
+		ch.On = slices.DeleteFunc(slices.Clone(ch.On), func(id string) bool { return ch.Kind == "multi" && !here(id) })
+		var opts []Option
+		for _, o := range ch.Options {
+			if o.Items = slices.DeleteFunc(slices.Clone(o.Items), func(id string) bool { return !here(id) }); len(o.Items) > 0 {
+				opts = append(opts, o)
+			}
+		}
+		ch.Options = opts
+		if ch.Kind == "one" {
+			ch.On = slices.DeleteFunc(ch.On, func(on string) bool {
+				return !slices.ContainsFunc(opts, func(o Option) bool { return o.ID == on })
+			})
+		}
+		if len(ch.Items)+len(ch.Options) > 0 {
+			out.Choices = append(out.Choices, ch)
+		}
+	}
+	return out
+}
 
 // Files is the file tree `file` and `template` steps read from.
 func (c *Catalog) Files() fs.FS { return c.files }
@@ -400,9 +481,32 @@ func (c *Catalog) validate() error {
 				}
 			}
 		}
+		for _, o := range it.OS {
+			if !slices.Contains(Systems, o) {
+				fail(it, "os %q: want linux or darwin", o)
+			}
+		}
+		// What it needs is there on every system it's for.
+		for _, n := range it.Needs {
+			if d := c.byID[n]; d != nil {
+				for _, o := range it.OSes() {
+					if !d.For(o) {
+						fail(it, "needs %q, which isn't for %s", n, o)
+					}
+				}
+			}
+		}
 		for i, s := range it.Steps {
 			if err := s.validate(c.files); err != nil {
 				fail(it, "step %d (%s): %v", i+1, s.Type, err)
+			}
+			for _, o := range s.OSes(it) {
+				if !it.For(o) {
+					fail(it, "step %d (%s): os %q, which the item isn't for", i+1, s.Type, o)
+				}
+				if only := stepOS[s.Type]; only != "" && o != only {
+					fail(it, "step %d (%s): runs on %s only; give it os = [%q]", i+1, s.Type, only, only)
+				}
 			}
 		}
 	}

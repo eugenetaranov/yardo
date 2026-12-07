@@ -3,16 +3,19 @@
 
 [[item]]
 id = "claude"
+os = ["linux", "darwin"]
 tab = "ai"
 label = "Claude Code"
 source = "apt claude-code (Anthropic repo)"
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["curl", "gnupg", "ca-certificates"]
 
 [[item.step]]
 type = "apt_repo"
+os = ["linux"]
 name = "claude-code"
 key_url = "https://downloads.claude.ai/keys/claude-code.asc"
 key_fingerprint = "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
@@ -26,10 +29,17 @@ Signed-By: {{keyring}}
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["claude-code"]
+
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+casks = ["claude-code"]
 
 [[item]]
 id = "codex"
+os = ["linux", "darwin"]
 tab = "ai"
 label = "OpenAI Codex CLI"
 
@@ -39,6 +49,7 @@ tools = ["codex@latest"]
 
 [[item]]
 id = "gemini"
+os = ["linux", "darwin"]
 tab = "ai"
 label = "Gemini CLI"
 # node-pty builds from source: make and a compiler.
@@ -50,6 +61,7 @@ tools = ["gemini@latest"]
 
 [[item]]
 id = "opencode"
+os = ["linux", "darwin"]
 tab = "ai"
 label = "OpenCode"
 
@@ -59,6 +71,7 @@ tools = ["opencode@latest"]
 
 [[item]]
 id = "aider"
+os = ["linux", "darwin"]
 tab = "ai"
 label = "Aider"
 
@@ -68,6 +81,7 @@ tools = ["uv@latest", "pipx:aider-chat[uvx_args=--python=3.12]"]
 
 [[item]]
 id = "goose"
+os = ["linux", "darwin"]
 tab = "ai"
 label = "Goose"
 
@@ -117,6 +131,7 @@ when = "! lspci 2>/dev/null | grep -qiE 'nvidia|amd/ati'"
 
 [[item]]
 id = "openspec"
+os = ["linux", "darwin"]
 tab = "aiext"
 label = "OpenSpec (spec-driven development CLI)"
 default = true
@@ -128,6 +143,7 @@ tools = ["npm:@fission-ai/openspec@latest"]
 
 [[item]]
 id = "ecc"
+os = ["linux", "darwin"]
 keep_say = "ECC's files sit among yours in ~/.claude; ~/.claude/ecc/install-state.json lists them"
 tab = "aiext"
 label = "ECC for Claude Code (~68 agents, rules, commands; no hooks)"
@@ -142,6 +158,7 @@ check = "grep -q '\"repoVersion\": \"2.2.3\"' ~/.claude/ecc/install-state.json"
 
 [[item]]
 id = "agentcfg"
+os = ["linux", "darwin"]
 keep_say = "its settings are mixed with yours in ~/.claude and ~/.codex: edit them there"
 tab = "agents"
 after = ["claude", "codex"]
@@ -169,6 +186,7 @@ type = "go:agentsafe"
 # ~/.claude/skills).
 [[item]]
 id = "agentskills"
+os = ["linux", "darwin"]
 tab = "agents"
 after = ["agentcfg"]
 label = "Agent skills: git commits and branches, PR descriptions, Jira tickets"
@@ -183,11 +201,18 @@ skills = ["git-commits", "git-branches", "pr-descriptions", "jira-tickets"]
 # not unticked or removed.
 [[item]]
 id = "noagentattrib"
+os = ["linux", "darwin"]
 tab = "agents"
 always = true
 after = ["claude", "codex", "agentcfg", "agentskills"]
 label = "No agent co-author lines on commits"
 source = "a global git commit-msg hook (Git 2.54+; older git on Ubuntu upgraded from the git-core PPA) dropping any coding agent's Co-authored-by and Generated-with lines · Claude Code's commit and PR attribution off"
+
+# Apple's git is too old for the commit-msg hook (2.54+).
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["git"]
 
 [[item.step]]
 type = "go:gitattrib"
@@ -201,6 +226,7 @@ when = "[ -d {{home}}/.codex ]"
 # (internal/assets/skills.lock.toml; updated with scripts/update-skills).
 [[item]]
 id = "communityskills"
+os = ["linux", "darwin"]
 tab = "agents"
 after = ["agentcfg"]
 label = "Community skills: debugging, verify before done, TDD, grill me, find bugs, humanizer, skill creator, webapp testing"
@@ -273,6 +299,7 @@ skills = ["archify"]
 
 [[item]]
 id = "agentkeys"
+os = ["linux", "darwin"]
 remove_say = "takes your agent keys out of your shells; the file with them (~/.config/yardo/agent.env) stays"
 tab = "agents"
 label = "Agent API keys (Anthropic, OpenAI, Gemini)"

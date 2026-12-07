@@ -14,6 +14,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/eugenetaranov/yardo/internal/paths"
 )
 
 // Spec is one MCP server.
@@ -40,7 +42,7 @@ type Spec struct {
 // Dirs are where the specs are, first match wins: the installed catalog,
 // then the copies yardo ships (tack-roles', then yardo's own).
 func Dirs(share string) []string {
-	return []string{"/usr/local/share/mcp-catalog", filepath.Join(share, "mcp-catalog"), filepath.Join(share, "conf", "mcp-catalog")}
+	return []string{paths.Here.MCPCatalog, filepath.Join(share, "mcp-catalog"), filepath.Join(share, "conf", "mcp-catalog")}
 }
 
 // Names lists every spec name in dirs, sorted.

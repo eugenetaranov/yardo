@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -59,6 +60,25 @@ func (f *fakeExec) Run(_ context.Context, c steps.Cmd) ([]byte, error) {
 		}
 		for _, p := range pkgs {
 			f.installed[p] = true
+		}
+	case "brew":
+		switch c.Args[0] {
+		case "list":
+			var b strings.Builder
+			for p, ok := range f.installed {
+				if ok {
+					b.WriteString(p + "\n")
+				}
+			}
+			return []byte(b.String()), nil
+		case "install":
+			names := slices.DeleteFunc(slices.Clone(c.Args[1:]), func(a string) bool { return strings.HasPrefix(a, "--") })
+			if slices.Contains(names, f.badPkg) {
+				return []byte("Error: No available formula with the name \"" + f.badPkg + "\""), errors.New("exit status 1")
+			}
+			for _, p := range names {
+				f.installed[p] = true
+			}
 		}
 	case "mise":
 		if f.miseFail {
@@ -415,5 +435,44 @@ func TestRecord(t *testing.T) {
 	r.Done("fail", "apt: one transaction failed\nE: nope")
 	if len(r.Lines) != 2 || r.Lines[1].Text != "apt: one transaction failed" || strings.Join(r.Lines[1].Tail, "") != "E: nope" || !strings.Contains(out.String(), "✓ a") {
 		t.Errorf("lines %+v out %q", r.Lines, out.String())
+	}
+}
+
+func brewItem(id string, formulae, casks []string) *catalog.Item {
+	return item(id, nil, catalog.Step{Type: "brew", Formulae: formulae, Casks: casks})
+}
+
+func TestOneBrewInstall(t *testing.T) {
+	x := &fakeExec{installed: map[string]bool{"jq": true}}
+	r, _ := runner(t, x)
+	res := r.Run(context.Background(), []*catalog.Item{brewItem("a", []string{"jq", "ripgrep"}, nil), brewItem("b", []string{"tmux"}, []string{"iterm2"})}, nil)
+	if !res.OK() || strings.Join(res.Changed, " ") != "a b" {
+		t.Fatalf("changed %v, errors %v", res.Changed, res.Errors)
+	}
+	var installs []string
+	for _, c := range x.ran {
+		if strings.Contains(c, "brew install") {
+			installs = append(installs, c)
+		}
+	}
+	if len(installs) != 2 || !strings.HasSuffix(installs[0], "install --quiet ripgrep tmux") || !strings.HasSuffix(installs[1], "install --quiet --cask iterm2") {
+		t.Errorf("installs = %v, want one for the formulae and one for the casks", installs)
+	}
+	// Again: nothing to do.
+	res = r.Run(context.Background(), []*catalog.Item{brewItem("a", []string{"jq", "ripgrep"}, nil)}, nil)
+	if !res.OK() || strings.Join(res.Unchanged, " ") != "a" {
+		t.Errorf("second run: changed %v unchanged %v", res.Changed, res.Unchanged)
+	}
+}
+
+func TestBadFormulaFailsOnlyItsItem(t *testing.T) {
+	x := &fakeExec{installed: map[string]bool{}, badPkg: "nope"}
+	r, _ := runner(t, x)
+	res := r.Run(context.Background(), []*catalog.Item{brewItem("good", []string{"tmux"}, nil), brewItem("bad", []string{"nope"}, nil)}, nil)
+	if strings.Join(res.Failed, " ") != "bad" || !x.installed["tmux"] {
+		t.Errorf("failed %v, tmux installed %v", res.Failed, x.installed["tmux"])
+	}
+	if !strings.Contains(res.Errors["bad"], "No available formula") {
+		t.Errorf("bad's error lacks the output tail: %q", res.Errors["bad"])
 	}
 }

@@ -61,7 +61,7 @@ func (p awsProfile) label() string {
 // asUser is a command as user, from their home, mise's shims on PATH
 // (the AWS CLI is often mise's).
 func asUser(ctx context.Context, user string, args ...string) *exec.Cmd {
-	return exec.CommandContext(ctx, "runuser", append([]string{"-u", user, "--", "sh", "-c", steps.UserShell, "_"}, args...)...)
+	return steps.UserCommand(ctx, user, append([]string{"sh", "-c", steps.UserShell, "_"}, args...)...)
 }
 
 // awsWho is who profile signs in as (its ARN), or why it can't.
@@ -200,14 +200,14 @@ func (k *asker) askPick(ctx context.Context, spec, name string) (env [][2]string
 // setMCPEnv sets keys in server name's env, as ~/.mcp's owner.
 func setMCPEnv(ctx context.Context, user, name string, kv [][2]string) error {
 	env := filepath.Join(homeOf(user), ".mcp", name, "env")
-	b, err := exec.CommandContext(ctx, "runuser", "-u", mcpOwner(user), "--", "cat", env).Output()
+	b, err := steps.UserCommand(ctx, mcpOwner(user), "cat", env).Output()
 	if err != nil {
 		return fmt.Errorf("reading ~/.mcp/%s/env: %w", name, err)
 	}
 	for _, p := range kv {
 		b = steps.EnvSet(b, p[0], p[1])
 	}
-	c := exec.CommandContext(ctx, "runuser", "-u", mcpOwner(user), "--", "sh", "-c", `cat > "$1"`, "_", env)
+	c := steps.UserCommand(ctx, mcpOwner(user), "sh", "-c", `cat > "$1"`, "_", env)
 	c.Stdin = bytes.NewReader(b)
 	if out, err := c.CombinedOutput(); err != nil {
 		return fmt.Errorf("writing ~/.mcp/%s/env: %w: %s", name, err, out)

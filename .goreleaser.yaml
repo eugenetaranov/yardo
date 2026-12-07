@@ -17,9 +17,10 @@ builds:
       - CGO_ENABLED=0
     flags:
       - -trimpath
-    # yardo sets up Linux machines.
+    # yardo sets up Linux machines, and Macs.
     goos:
       - linux
+      - darwin
     goarch:
       - amd64
       - arm64
@@ -80,7 +81,7 @@ release:
   header: |
     ## yardo {{ .Version }}
 
-    Set up a Linux dev machine for you and your AI agents: a picker, then everything installed and configured.
+    Set up a Linux dev machine, or your Mac, for you and your AI agents: a picker, then everything installed and configured.
   footer: |
     ## Installation
 
@@ -90,7 +91,13 @@ release:
     sudo yardo
     ```
 
-    ### Homebrew (Linux)
+    ### Script (on a Mac, without sudo)
+    ```bash
+    curl -fsSL https://github.com/eugenetaranov/yardo/releases/download/{{ .Tag }}/install.sh | sh
+    yardo
+    ```
+
+    ### Homebrew (Linux and macOS)
     ```bash
     brew install eugenetaranov/tap/yardo
     ```
@@ -100,7 +107,7 @@ release:
     go install github.com/eugenetaranov/yardo/cmd/yardo@{{ .Tag }}
     ```
 
-# Homebrew tap (Linux: yardo sets up Linux machines)
+# Homebrew tap (Linux and macOS)
 brews:
   - name: yardo
     repository:
@@ -110,7 +117,7 @@ brews:
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Formula
     homepage: "https://github.com/eugenetaranov/yardo"
-    description: "Set up a Linux dev machine for you and your AI agents"
+    description: "Set up a Linux dev machine, or your Mac, for you and your AI agents"
     license: "MIT"
     commit_author:
       name: goreleaserbot

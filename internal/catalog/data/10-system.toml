@@ -13,13 +13,21 @@ packages = ["etckeeper"]
 
 [[item]]
 id = "essentials"
+os = ["linux", "darwin"]
 tab = "system"
 always = true
 label = "Essentials (git, curl, jq, gh, build tools)"
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["git", "curl", "wget", "ca-certificates", "unzip", "zip", "build-essential", "jq", "gh"]
+
+# macOS has git, curl, unzip and zip (Xcode command line tools).
+[[item.step]]
+type = "brew"
+os = ["darwin"]
+formulae = ["wget", "jq", "gh"]
 
 [[item]]
 id = "debug"
@@ -51,6 +59,7 @@ action = "restart"
 
 [[item]]
 id = "docker"
+os = ["linux", "darwin"]
 remove = """
 systemctl disable --now docker.socket docker.service containerd.service 2>/dev/null || true
 """
@@ -62,10 +71,12 @@ source = "apt docker-ce (download.docker.com repo) · log rotation, 10.200/16 ne
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["ca-certificates", "curl"]
 
 [[item.step]]
 type = "apt_repo"
+os = ["linux"]
 name = "docker"
 key_url = "https://download.docker.com/linux/{{distro}}/gpg"
 key_fingerprint = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
@@ -81,25 +92,49 @@ Signed-By: {{keyring}}
 # Log rotation and address pools, before the engine first starts.
 [[item.step]]
 type = "go:docker_daemon"
+os = ["linux"]
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["docker-ce", "docker-ce-cli", "containerd.io", "docker-buildx-plugin", "docker-compose-plugin"]
 
 [[item.step]]
 type = "systemctl"
+os = ["linux"]
 unit = "docker"
 
 # Where published ports can be reached from (This VM → Who can reach it):
 # everywhere unless that item says otherwise.
 [[item.step]]
 type = "go:docker_ports"
+os = ["linux"]
 
 [[item.step]]
 type = "run"
+os = ["linux"]
 cmd = "usermod -aG docker {{user}}"
 check = "id -nG {{user}} | tr ' ' '\\n' | grep -qx docker"
 text = "{{user}} is now in the docker group: anything run as {{user}}, coding agents and their skills included, can act as root on this machine. Log in again (or run 'newgrp docker'). VS Code and Cursor remote servers keep the old groups until restarted: run 'Remote-SSH: Kill VS Code Server on Host' from the editor."
+
+# A Mac's Docker runs in a VM: Docker Desktop's or OrbStack's when
+# there, else Colima's (free, no licence prompt), started at login.
+[[item.step]]
+type = "run"
+os = ["darwin"]
+as_user = true
+cmd = '''
+if [ -d /Applications/OrbStack.app ]; then open -ga OrbStack
+elif [ -d /Applications/Docker.app ]; then open -ga Docker
+else
+  command -v colima >/dev/null || brew install --quiet colima docker docker-buildx docker-compose || exit 1
+  mkdir -p ~/.docker
+  [ -e ~/.docker/config.json ] || printf '{"cliPluginsExtraDirs": ["%s/lib/docker/cli-plugins"]}\n' "$(brew --prefix)" > ~/.docker/config.json
+  brew services start colima || exit 1
+fi
+i=0; until docker info >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 90 ] || { echo "Docker didn't start in 3 minutes" >&2; exit 1; }; sleep 2; done
+'''
+check = "docker info >/dev/null 2>&1"
 
 # Container tools: a TUI, image layers, Dockerfile lint, registries, signing.
 [[item.step]]
@@ -482,6 +517,7 @@ to = "/etc/needrestart/conf.d/yardo.conf"
 # apt's yq is a different tool on Debian). Per user, like the timer below.
 [[item]]
 id = "yq"
+os = ["linux", "darwin"]
 tab = "sysconf"
 label = "yq (YAML, JSON and TOML, like jq)"
 always = true

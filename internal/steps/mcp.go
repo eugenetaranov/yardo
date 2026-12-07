@@ -20,16 +20,18 @@ import (
 	"github.com/eugenetaranov/yardo/internal/answers"
 	"github.com/eugenetaranov/yardo/internal/catalog"
 	"github.com/eugenetaranov/yardo/internal/mcp"
+	"github.com/eugenetaranov/yardo/internal/paths"
 )
 
 // MCPJungle runs per user, as mcpjungle@<user> on the user's port (from
 // system.json). Its server catalog and mcp-sync are shared (the same
 // places as tack-roles' ai-tools role).
+var mcpCatalog = paths.Here.MCPCatalog
+
 const (
-	mcpCatalog = "/usr/local/share/mcp-catalog"
-	mcpSync    = "/usr/local/bin/mcp-sync"
-	mcpUnit    = "/etc/systemd/system/mcpjungle@.service"
-	mcpEnvDir  = "/etc/mcpjungle"
+	mcpSync   = "/usr/local/bin/mcp-sync"
+	mcpUnit   = "/etc/systemd/system/mcpjungle@.service"
+	mcpEnvDir = "/etc/mcpjungle"
 	// oldMCPUnit is Phase 1's single gateway, replaced by its user's instance.
 	oldMCPUnit = "/etc/systemd/system/mcpjungle.service"
 )

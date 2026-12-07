@@ -27,6 +27,7 @@ import (
 	"os/signal"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +40,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/catalog"
 	"github.com/eugenetaranov/yardo/internal/creds"
 	"github.com/eugenetaranov/yardo/internal/mcp"
+	"github.com/eugenetaranov/yardo/internal/paths"
 	"github.com/eugenetaranov/yardo/internal/plan"
 	"github.com/eugenetaranov/yardo/internal/profile"
 	"github.com/eugenetaranov/yardo/internal/run"
@@ -51,9 +53,12 @@ import (
 // version is set by the build (-X main.version=...).
 var version = "dev"
 
-const (
-	defaultState = "/var/lib/yardo"
-	defaultLog   = "/var/log/yardo.log"
+// goos is the system yardo runs on (tests pin it, with steps.System).
+var goos = runtime.GOOS
+
+var (
+	defaultState = paths.Here.State
+	defaultLog   = paths.Here.Log
 	// defaultLegacy is the bash installer the legacy steps run (until
 	// every item is ported), in the share directory yardo extracts.
 	defaultLegacy = assets.ShareDir + "/" + assets.LegacyScript
@@ -101,15 +106,26 @@ func main() {
 		}
 		return
 	}
+	// On a Mac yardo is the user (Homebrew refuses root), and asks for
+	// sudo only for a step that needs it.
+	if goos == "darwin" && os.Geteuid() == 0 {
+		fmt.Fprintln(os.Stderr, "yardo: on a Mac, run yardo without sudo: it asks for your password when a step needs it")
+		os.Exit(1)
+	}
 	// The bash part, mcp-sync and the MCP catalog are read from disk:
-	// put this version's there (as root; once per version).
-	if os.Getenv("YARDO_LEGACY") == "" && os.Geteuid() == 0 {
+	// put this version's there (as root, or the Mac's user; once per
+	// version).
+	if os.Getenv("YARDO_LEGACY") == "" && (os.Geteuid() == 0 || goos == "darwin") {
 		if err := assets.Extract(assets.ShareDir, version); err != nil {
 			fmt.Fprintf(os.Stderr, "yardo: %v\n", err)
 			os.Exit(1)
 		}
 	}
 	if bashHandles(os.Args[1:]) {
+		if goos == "darwin" {
+			fmt.Fprintln(os.Stderr, "yardo: forget is for Linux machines")
+			os.Exit(1)
+		}
 		if os.Geteuid() != 0 && os.Getenv("YARDO_LEGACY") == "" && slices.Contains(os.Args[1:], "forget") {
 			err := asRoot(os.Args[1:])
 			fmt.Fprintf(os.Stderr, "yardo: %v\n", err)
@@ -121,14 +137,14 @@ func main() {
 		os.Exit(1)
 	}
 	// yardo status without sudo: the last check's copy in ~/.cache/yardo.
-	if os.Geteuid() != 0 && len(os.Args) > 1 && os.Args[1] == "status" {
+	if os.Geteuid() != 0 && goos != "darwin" && len(os.Args) > 1 && os.Args[1] == "status" {
 		if err := cachedStatus(os.Args[2:], os.Stdout, time.Now()); err != nil {
 			fmt.Fprintf(os.Stderr, "yardo: %v\n", err)
 			os.Exit(1)
 		}
 		return
 	}
-	if os.Geteuid() != 0 && needsRoot(os.Args[1:]) {
+	if os.Geteuid() != 0 && goos != "darwin" && needsRoot(os.Args[1:]) {
 		err := asRoot(os.Args[1:])
 		fmt.Fprintf(os.Stderr, "yardo: %v\n", err)
 		os.Exit(1)
@@ -218,10 +234,11 @@ func cli(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stdout, version)
 		return nil
 	}
-	cat, err := catalog.Load(localCatalog(), assets.Conf())
+	all, err := catalog.Load(localCatalog(), assets.Conf())
 	if err != nil {
 		return err
 	}
+	cat := all.For(goos)
 	if o.list {
 		for _, it := range cat.Items {
 			if !it.Hidden() {
@@ -319,9 +336,16 @@ func cli(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	if !o.dryRun && !o.verify {
-		if err := readOSRelease("/etc/os-release").supported(); err != nil {
+		if err := supported(); err != nil {
 			return err
 		}
+	}
+	if goos == "darwin" {
+		u, err := macUser(o.user, steps.Me())
+		if err != nil {
+			return err
+		}
+		o.user = u
 	}
 	interactive := !o.yes && !o.verify
 	if o.user != "" && !profile.ValidUser(o.user) {
@@ -992,6 +1016,11 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 			if created {
 				env.Note(fmt.Sprintf("Created user %s (passwordless sudo, no password or SSH key): add a key to %s/.ssh/authorized_keys, or use 'sudo -iu %s'.", a.User, env.Home, a.User))
 			}
+			if goos == "darwin" && macNeedsSudo(items) {
+				if err := sudoAhead(ctx); err != nil {
+					return err
+				}
+			}
 			rec := &run.Record{P: progressFor(stdout)}
 			var prog run.Progress = rec
 			bash := legacyRunner(env, o.legacy, o.state)
@@ -1566,7 +1595,7 @@ func (o *options) versions(ctx context.Context, stderr io.Writer, cat *catalog.C
 // legacyRunner runs the bash installer with args (logged), or is nil when
 // it isn't installed.
 func legacyRunner(env *steps.Env, script, state string) func(ctx context.Context, args ...string) error {
-	if _, err := os.Stat(script); err != nil {
+	if _, err := os.Stat(script); err != nil || goos == "darwin" { // the bash part is Linux's
 		return nil
 	}
 	return func(ctx context.Context, args ...string) error {
@@ -1627,7 +1656,7 @@ func bashHandles(args []string) bool {
 
 // userHas reports whether tool is on the user's PATH (mise shims included).
 func userHas(user, tool string) bool {
-	return exec.Command("runuser", "-u", user, "--", "sh", "-c", steps.UserShell, "_", "sh", "-c", "command -v "+tool).Run() == nil
+	return steps.UserCmd(user, "sh", "-c", steps.UserShell, "_", "sh", "-c", "command -v "+tool).Run() == nil
 }
 
 // needsRoot: everything but --version and --list reads the root-only state.

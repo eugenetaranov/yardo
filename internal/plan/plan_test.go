@@ -173,3 +173,14 @@ func TestExtraMiseBringsBuildTools(t *testing.T) {
 		t.Error("build tools without extra mise tools")
 	}
 }
+
+// A saved pick for another system is left out, not an error.
+func TestOtherSystemsPicksLeftOut(t *testing.T) {
+	items, err := Resolve(cat(t).For("darwin"), []string{"fail2ban"}, false)
+	if err != nil || len(items) != 0 {
+		t.Errorf("Resolve = %v, %v; want nothing", IDs(items), err)
+	}
+	if _, err := Resolve(cat(t).For("darwin"), []string{"nope"}, false); err == nil {
+		t.Error("an unknown pick isn't an error")
+	}
+}

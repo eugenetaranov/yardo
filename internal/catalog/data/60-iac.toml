@@ -3,6 +3,7 @@
 
 [[item]]
 id = "terraform"
+os = ["linux", "darwin"]
 tab = "iac"
 label = "Terraform + terragrunt, tflint, terraform-docs, checkov"
 
@@ -12,6 +13,7 @@ tools = ["terraform@latest", "terragrunt@latest", "tflint@latest", "terraform-do
 
 [[item]]
 id = "opentofu"
+os = ["linux", "darwin"]
 tab = "iac"
 label = "OpenTofu"
 
@@ -21,6 +23,7 @@ tools = ["opentofu@latest"]
 
 [[item]]
 id = "packer"
+os = ["linux", "darwin"]
 tab = "iac"
 label = "Packer"
 
@@ -30,6 +33,7 @@ tools = ["packer@latest"]
 
 [[item]]
 id = "ansible"
+os = ["linux", "darwin"]
 tab = "iac"
 label = "Ansible"
 
@@ -39,6 +43,7 @@ tools = ["uv@latest", "pipx:ansible"]
 
 [[item]]
 id = "tack"
+os = ["linux", "darwin"]
 tab = "iac"
 label = "tack (Ansible-like config management, one binary)"
 
@@ -48,6 +53,7 @@ tools = ["github:tackhq/tack@latest"]
 
 [[item]]
 id = "vault"
+os = ["linux", "darwin"]
 tab = "iac"
 label = "Vault CLI"
 

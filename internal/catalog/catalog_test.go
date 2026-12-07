@@ -135,15 +135,19 @@ func TestValidation(t *testing.T) {
 		fs   fstest.MapFS
 		want string
 	}{
-		"unknown need":  {item(`needs = ["nope"]`, `type = "apt"`+"\npackages = [\"x\"]"), `"bad": needs "nope"`},
-		"unknown step":  {item("", `type = "frobnicate"`), `unknown step type "frobnicate"`},
-		"run no-op":     {item("", `type = "run"`+"\ncmd = \"true\""), "needs creates, check or on_change"},
-		"unknown key":   {item(`colour = "red"`, `type = "apt"`+"\npackages = [\"x\"]"), "unknown key item.colour"},
-		"bad mode":      {item("", `type = "link"`+"\nsrc = \"/a\"\nto = \"/b\"\nmode = \"644\""), "mode \"644\""},
-		"unknown tab":   {fstest.MapFS{"x.toml": {Data: []byte("[[item]]\nid = \"x\"\ntab = \"nope\"\nlabel = \"X\"\n[[item.step]]\ntype = \"legacy\"\n")}}, `unknown tab "nope"`},
-		"no steps":      {fstest.MapFS{"x.toml": {Data: []byte("[[item]]\nid = \"x\"\ntab = \"dev\"\nlabel = \"X\"\n")}}, "no steps"},
-		"local tab":     {fstest.MapFS{"x.toml": {Data: []byte("[[tab]]\nid = \"t\"\ntitle = \"T\"\n")}}, "can't add tabs"},
-		"needs a cycle": {fstest.MapFS{"x.toml": {Data: []byte("[[item]]\nid = \"a\"\ntab = \"dev\"\nlabel = \"A\"\nneeds = [\"b\"]\n[[item.step]]\ntype = \"legacy\"\n[[item]]\nid = \"b\"\ntab = \"dev\"\nlabel = \"B\"\nneeds = [\"a\"]\n[[item.step]]\ntype = \"legacy\"\n")}}, "needs/after cycle"},
+		"unknown need":    {item(`needs = ["nope"]`, `type = "apt"`+"\npackages = [\"x\"]"), `"bad": needs "nope"`},
+		"unknown step":    {item("", `type = "frobnicate"`), `unknown step type "frobnicate"`},
+		"run no-op":       {item("", `type = "run"`+"\ncmd = \"true\""), "needs creates, check or on_change"},
+		"unknown key":     {item(`colour = "red"`, `type = "apt"`+"\npackages = [\"x\"]"), "unknown key item.colour"},
+		"bad mode":        {item("", `type = "link"`+"\nsrc = \"/a\"\nto = \"/b\"\nmode = \"644\""), "mode \"644\""},
+		"unknown tab":     {fstest.MapFS{"x.toml": {Data: []byte("[[item]]\nid = \"x\"\ntab = \"nope\"\nlabel = \"X\"\n[[item.step]]\ntype = \"legacy\"\n")}}, `unknown tab "nope"`},
+		"no steps":        {fstest.MapFS{"x.toml": {Data: []byte("[[item]]\nid = \"x\"\ntab = \"dev\"\nlabel = \"X\"\n")}}, "no steps"},
+		"local tab":       {fstest.MapFS{"x.toml": {Data: []byte("[[tab]]\nid = \"t\"\ntitle = \"T\"\n")}}, "can't add tabs"},
+		"bad os":          {item(`os = ["windows"]`, `type = "legacy"`), `os "windows"`},
+		"apt on a mac":    {item(`os = ["linux", "darwin"]`, `type = "apt"`+"\npackages = [\"x\"]"), `runs on linux only`},
+		"step os wider":   {item("", `type = "legacy"`+"\nos = [\"darwin\"]"), `os "darwin", which the item isn't for`},
+		"needs elsewhere": {fstest.MapFS{"x.toml": {Data: []byte("[[item]]\nid = \"a\"\ntab = \"dev\"\nlabel = \"A\"\nos = [\"darwin\"]\nneeds = [\"fail2ban\"]\n[[item.step]]\ntype = \"legacy\"\n")}}, `needs "fail2ban", which isn't for darwin`},
+		"needs a cycle":   {fstest.MapFS{"x.toml": {Data: []byte("[[item]]\nid = \"a\"\ntab = \"dev\"\nlabel = \"A\"\nneeds = [\"b\"]\n[[item.step]]\ntype = \"legacy\"\n[[item]]\nid = \"b\"\ntab = \"dev\"\nlabel = \"B\"\nneeds = [\"a\"]\n[[item.step]]\ntype = \"legacy\"\n")}}, "needs/after cycle"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -151,6 +155,68 @@ func TestValidation(t *testing.T) {
 				t.Errorf("error %q, want it to contain %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestFor(t *testing.T) {
+	c := load(t, fstest.MapFS{"x.toml": {Data: []byte(`
+[[item]]
+id = "both"
+tab = "dev"
+label = "Both"
+os = ["linux", "darwin"]
+[[item.step]]
+type = "apt"
+os = ["linux"]
+packages = ["both"]
+[[item.step]]
+type = "legacy"
+os = ["darwin"]
+[[item]]
+id = "penguin"
+tab = "dev"
+label = "Penguin"
+after = ["both"]
+[[item.step]]
+type = "legacy"
+`)}})
+	mac := c.For("darwin")
+	if mac.Item("penguin") != nil || mac.Elsewhere("penguin") == nil || mac.Elsewhere("both") != nil {
+		t.Errorf("darwin: penguin kept or not known elsewhere")
+	}
+	if it := mac.Item("both"); it == nil || len(it.Steps) != 1 || it.Steps[0].Type != "legacy" {
+		t.Errorf("darwin: both = %+v, want its legacy step only", it)
+	}
+	if it := c.Item("both"); len(it.Steps) != 2 {
+		t.Errorf("For changed the catalog it came from: %+v", it)
+	}
+	lin := c.For("linux")
+	if it := lin.Item("both"); it == nil || len(it.Steps) != 1 || it.Steps[0].Type != "apt" {
+		t.Errorf("linux: both = %+v, want its apt step only", it)
+	}
+	if lin.Item("penguin") == nil || lin.Elsewhere("penguin") != nil {
+		t.Error("linux: penguin missing")
+	}
+	// Today's catalog: the same on Linux, and every choice still valid.
+	if got, want := len(load(t, nil).For("linux").Items), len(load(t, nil).Items); got != want {
+		t.Errorf("linux catalog has %d items, want %d", got, want)
+	}
+	for _, goos := range Systems {
+		f := load(t, nil).For(goos)
+		for _, ch := range f.Choices {
+			for _, id := range ch.Held() {
+				if f.Item(id) == nil {
+					t.Errorf("%s: choice %s holds %s, not here", goos, ch.ID, id)
+				}
+			}
+		}
+		for _, it := range f.Items {
+			for _, n := range it.Needs {
+				if f.Item(n) == nil {
+					t.Errorf("%s: %s needs %s, not here", goos, it.ID, n)
+				}
+			}
+		}
 	}
 }
 
@@ -487,6 +553,28 @@ func TestSharesOptIn(t *testing.T) {
 		for _, ch := range c.Choices {
 			if slices.Contains(ch.Items, id) {
 				t.Errorf("choice %s offers %s", ch.ID, id)
+			}
+		}
+	}
+}
+
+// The Mac's catalog: the everyday items, and none of Linux's plumbing.
+func TestMacCatalog(t *testing.T) {
+	mac := load(t, nil).For("darwin")
+	for _, id := range []string{"mise", "essentials", "zsh", "cli", "neovim", "docker", "claude", "codex", "agentskills", "gitid", "go", "terraform", "k8s"} {
+		if mac.Item(id) == nil {
+			t.Errorf("%s isn't on the Mac", id)
+		}
+	}
+	linuxOnly := map[string]bool{"legacy": true, "go:docker_daemon": true, "go:docker_ports": true, "go:sshharden": true,
+		"go:fail2ban": true, "go:timezone": true, "go:mcp_user": true, "go:mcpjungle_unit": true, "go:docker_dns": true}
+	for _, it := range mac.Items {
+		for _, s := range it.Steps {
+			if linuxOnly[s.Type] {
+				t.Errorf("%s: %s on the Mac", it.ID, s.Type)
+			}
+			if strings.Contains(s.Cmd, "runuser") || strings.Contains(s.When, "runuser") || strings.Contains(s.Cmd, "sha256sum") {
+				t.Errorf("%s: a Linux command on the Mac: %s%s", it.ID, s.Cmd, s.When)
 			}
 		}
 	}

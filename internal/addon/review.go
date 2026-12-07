@@ -18,12 +18,15 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/eugenetaranov/yardo/internal/paths"
 )
 
 // The AI review: Claude Code (`claude -p`, the user's own login) reads a
@@ -70,12 +73,7 @@ var (
 	}
 )
 
-func homeOf(name string) string {
-	if u, err := user.Lookup(name); err == nil {
-		return u.HomeDir
-	}
-	return "/home/" + name
-}
+func homeOf(name string) string { return paths.HomeOf(runtime.GOOS, name) }
 
 // reviewFlags are the flags a locked-down review needs: a Claude Code
 // without one of them isn't run.

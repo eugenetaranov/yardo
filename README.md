@@ -9,9 +9,10 @@ hardening, SSH and git keys, your dotfiles. It remembers what you picked and
 re-applies it idempotently. Teams share TOML profiles and roll them across
 many machines; `yardo status` shows what's installed and what isn't right.
 
-yardo is a single static Go binary for Linux (amd64, arm64) with everything
-it needs embedded. It needs root (it configures the OS) and Ubuntu (22.04 or
-later) or Debian (12 or later), or a derivative of one; on anything else
+yardo is a single static Go binary for Linux and macOS (amd64, arm64) with
+everything it needs embedded. On Linux it needs root (it configures the OS)
+and Ubuntu (22.04 or later) or Debian (12 or later), or a derivative of one.
+On a Mac it runs as you (see [On a Mac](#on-a-mac)). On anything else
 `install.sh` and yardo stop before changing anything.
 
 ## Install
@@ -49,6 +50,30 @@ runcmd:
 [pmox](https://github.com/eugenetaranov/pmox) (Proxmox VMs for developers)
 installs yardo on every VM it launches and drives it across VMs (`pmox yardo
 apply|verify|gitkey`).
+
+### On a Mac
+
+```sh
+curl -fsSL https://github.com/eugenetaranov/yardo/releases/latest/download/install.sh | sh
+yardo
+```
+
+macOS 13 or later, with [Homebrew](https://brew.sh) installed first. yardo
+runs as you, never with sudo (Homebrew refuses root); when a step needs
+root it asks for your password once, before the run. It installs with
+Homebrew where Linux uses apt, and with mise as on Linux.
+
+On a Mac the Tools screen has the everyday items: zsh and the CLI tools,
+Neovim, tmux, the languages, the cloud, IaC and Kubernetes CLIs, Docker,
+the coding agents with their settings and skills, git. Docker is Docker
+Desktop or OrbStack when one is installed (yardo starts it), else Colima,
+installed and started at login. What's a server's stays on Linux: the
+firewall, SSH hardening, fail2ban, system tuning, VPN profiles, pages and
+the Network and Local settings tabs. A profile that picks one of those
+says it's not available on macOS and applies the rest.
+
+yardo keeps its state in `~/Library/Application Support/yardo` and its log
+in `~/Library/Logs/yardo.log`.
 
 ## Using it
 
@@ -1212,6 +1237,7 @@ updates" item (System) turns them back on and leaves
 ```sh
 task build        # bin/yardo for this machine
 task build:linux  # bin/yardo-linux-amd64, -arm64
+task build:darwin # bin/yardo-darwin-amd64, -arm64
 task test         # go test -race ./...
 task lint
 HOST=ubuntu@10.0.0.5 task e2e   # every item on a throwaway machine over SSH

@@ -15,13 +15,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/eugenetaranov/yardo/internal/paths"
 )
 
 //go:embed all:conf mcp-catalog mcp-sync yardo.sh picker.py skills.lock.toml
 var files embed.FS
 
 // ShareDir is where Extract puts the files on the machine.
-const ShareDir = "/usr/local/share/yardo"
+var ShareDir = paths.Here.Share
 
 // LegacyScript is the bash installer's name in ShareDir.
 const LegacyScript = "yardo.sh"

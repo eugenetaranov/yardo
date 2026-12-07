@@ -15,6 +15,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/catalog"
 	"github.com/eugenetaranov/yardo/internal/creds"
 	"github.com/eugenetaranov/yardo/internal/mcp"
+	"github.com/eugenetaranov/yardo/internal/paths"
 	"github.com/eugenetaranov/yardo/internal/plan"
 	"github.com/eugenetaranov/yardo/internal/profile"
 	"github.com/eugenetaranov/yardo/internal/steps"
@@ -412,7 +413,7 @@ func netbirdConnected() bool {
 }
 
 func (k *asker) gitConfig(key string) string {
-	out, _ := exec.Command("runuser", "-u", k.a.User, "--", "git", "config", "--global", key).Output()
+	out, _ := steps.UserCmd(k.a.User, "git", "config", "--global", key).Output()
 	return strings.TrimSpace(string(out))
 }
 
@@ -747,12 +748,7 @@ func beforeApt(it *catalog.Item) bool {
 	return false
 }
 
-func homeOf(name string) string {
-	if u, err := user.Lookup(name); err == nil {
-		return u.HomeDir
-	}
-	return "/home/" + name
-}
+func homeOf(name string) string { return paths.HomeOf(goos, name) }
 
 // mcpNames are the picked servers' names (grafana:prod is grafana-prod).
 func mcpNames(entries []string) []string {

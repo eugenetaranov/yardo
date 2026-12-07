@@ -811,6 +811,10 @@ func (u userShellStep) Plan(e *Env) []Action {
 }
 
 func (u userShellStep) Check(ctx context.Context, e *Env) (bool, error) {
+	if e.OS == "darwin" {
+		out, err := e.Exec.Run(ctx, Cmd{Name: "dscl", Args: []string{".", "-read", "/Users/" + e.User, "UserShell"}})
+		return err == nil && strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(out)), "UserShell:")) == u.s.Shell, nil
+	}
 	out, err := e.Exec.Run(ctx, Cmd{Name: "getent", Args: []string{"passwd", e.User}})
 	if err != nil {
 		return false, nil
@@ -820,6 +824,10 @@ func (u userShellStep) Check(ctx context.Context, e *Env) (bool, error) {
 }
 
 func (u userShellStep) Apply(ctx context.Context, e *Env) error {
+	if e.OS == "darwin" {
+		_, err := e.run(ctx, Cmd{Name: "chsh", Args: []string{"-s", u.s.Shell, e.User}})
+		return err
+	}
 	_, err := e.run(ctx, Cmd{Name: "usermod", Args: []string{"-s", u.s.Shell, e.User}})
 	return err
 }
@@ -830,10 +838,10 @@ type runStep struct{ s catalog.Step }
 
 var homeRef = regexp.MustCompile(`^~(/|$)`)
 
-// fill puts the user, their group and home, and the dpkg architecture into
-// a run step's command.
+// fill puts the user, their group and home, the dpkg architecture and the
+// system into a run step's command (or an item's removal script).
 func fill(e *Env, cmd string) string {
-	return strings.NewReplacer("{{user}}", e.User, "{{group}}", e.Group, "{{home}}", e.Home, "{{arch}}", e.Arch).Replace(cmd)
+	return strings.NewReplacer("{{user}}", e.User, "{{group}}", e.Group, "{{home}}", e.Home, "{{arch}}", e.Arch, "{{os}}", e.OS).Replace(cmd)
 }
 
 func (r runStep) Plan(e *Env) []Action { return []Action{{"run", r.cmd(e)}} }
@@ -871,7 +879,8 @@ func (noteStep) Check(context.Context, *Env) (bool, error) { return true, nil }
 
 func (n noteStep) Apply(ctx context.Context, e *Env) error {
 	if n.s.When != "" {
-		if _, err := e.Exec.Run(ctx, Cmd{Name: "sh", Args: []string{"-c", fill(e, n.s.When)}}); err != nil {
+		// On a Mac as the user: a check needs no sudo.
+		if _, err := e.Exec.Run(ctx, Cmd{Name: "sh", Args: []string{"-c", fill(e, n.s.When)}, AsUser: e.OS == "darwin"}); err != nil {
 			return nil
 		}
 	}

@@ -3,6 +3,7 @@
 
 [[item]]
 id = "go"
+os = ["linux", "darwin"]
 tab = "lang"
 label = "Go + gopls, delve, govulncheck, golangci-lint"
 
@@ -12,6 +13,7 @@ tools = ["go@latest", "golangci-lint@latest", "go:golang.org/x/tools/gopls@lates
 
 [[item]]
 id = "python"
+os = ["linux", "darwin"]
 tab = "lang"
 label = "Python 3.13 + uv + ruff"
 
@@ -21,6 +23,7 @@ tools = ["python@3.13", "uv@latest", "ruff@latest"]
 
 [[item]]
 id = "node"
+os = ["linux", "darwin"]
 tab = "lang"
 label = "Node.js LTS + pnpm + TypeScript"
 
@@ -30,6 +33,7 @@ tools = ["node@lts", "pnpm@latest", "npm:typescript@latest"]
 
 [[item]]
 id = "java"
+os = ["linux", "darwin"]
 tab = "lang"
 label = "Java 25 (Temurin) + Maven + Gradle + Kotlin"
 
@@ -39,6 +43,7 @@ tools = ["java@temurin-25", "maven@latest", "gradle@latest", "kotlin@latest"]
 
 [[item]]
 id = "rust"
+os = ["linux", "darwin"]
 # rust-analyzer is a component of the toolchain, which mise takes off.
 remove = "true"
 remove_say = "removes Rust (the toolchain, rust-analyzer) and cargo-binstall; what you installed with cargo stays in ~/.cargo"

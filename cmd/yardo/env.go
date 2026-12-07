@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func newEnv(username, share string, log io.Writer, planned bool) (*steps.Env, er
 	rel := readOSRelease("/etc/os-release")
 	return &steps.Env{
 		User: username, Group: group, UID: uid, GID: gid, Home: u.HomeDir,
-		Arch: debArch(), Codename: rel.codename(), Distro: rel.distro(), Kernel: kernel(),
+		Arch: debArch(), OS: goos, Codename: rel.codename(), Distro: rel.distro(), Kernel: kernel(),
 		Exec:     steps.OSExec{User: username},
 		Files:    assets.Conf(),
 		Log:      log,
@@ -47,6 +48,9 @@ func newEnv(username, share string, log io.Writer, planned bool) (*steps.Env, er
 }
 
 func debArch() string {
+	if goos == "darwin" {
+		return runtime.GOARCH // amd64, arm64: dpkg's names too
+	}
 	if out, err := exec.Command("dpkg", "--print-architecture").Output(); err == nil {
 		return strings.TrimSpace(string(out))
 	}
