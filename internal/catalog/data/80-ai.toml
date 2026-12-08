@@ -159,12 +159,12 @@ check = "grep -q '\"repoVersion\": \"2.2.3\"' ~/.claude/ecc/install-state.json"
 [[item]]
 id = "agentcfg"
 os = ["linux", "darwin"]
-keep_say = "its settings are mixed with yours in ~/.claude and ~/.codex: edit them there"
+keep_say = "its settings are mixed with yours in ~/.claude, ~/.codex and ~/.config/opencode: edit them there"
 tab = "agents"
-after = ["claude", "codex"]
+after = ["claude", "codex", "opencode"]
 label = "Agent notes and safety settings for this VM"
 default = true
-source = "notes: ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md (only if absent) · ~/.claude/settings.json deny rules: no sudo, force-push or reading SSH keys and tokens · ~/.codex/config.toml sandbox"
+source = "notes: ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md (only if absent) · ~/.claude/settings.json deny rules: no sudo, force-push or reading SSH keys and tokens · ~/.codex/config.toml sandbox · ~/.config/opencode/opencode.json permission: the same denied"
 
 [[item.step]]
 type = "file"
@@ -176,6 +176,12 @@ if_absent = true
 type = "file"
 src = "agent-notes.md"
 to = "~/.codex/AGENTS.md"
+if_absent = true
+
+[[item.step]]
+type = "file"
+src = "agent-notes.md"
+to = "~/.config/opencode/AGENTS.md"
 if_absent = true
 
 # Guard rails for unattended agents, merged into their own settings.
@@ -268,7 +274,7 @@ skills = ["pages"]
 id = "inbox"
 tab = "web"
 needs = ["pages"]
-after = ["pages", "claude", "codex"]
+after = ["pages", "claude", "codex", "opencode"]
 label = "Inbox: drop or paste screenshots in your browser for your agents (~/inbox)"
 remove_say = "stops the inbox page; the files in ~/inbox stay"
 source = "yardo inbox serve as you (yardo-inbox@you, 127.0.0.1:10080) · at /inbox/ on your pages (the same link and login) · ~/inbox · a Screenshots section in CLAUDE.md and AGENTS.md"

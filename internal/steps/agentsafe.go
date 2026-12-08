@@ -23,7 +23,10 @@ func init() { RegisterGo("agentsafe", func(catalog.Step) Step { return agentSafe
 //     of the MCP tokens, SSH keys and agent API keys; no attribution in
 //     commits and pull requests;
 //   - Codex: an approval policy and a workspace sandbox;
-//   - both: "Commits", "Pushing" and "MCP servers" sections in their
+//   - OpenCode: the same force-push and sudo commands denied, and the
+//     credential directories Claude Code may not read denied as outside
+//     directories;
+//   - each: "Commits", "Pushing" and "MCP servers" sections in their
 //     notes (CLAUDE.md, AGENTS.md): MCP tools first, the CLI only as a
 //     fallback, said.
 type agentSafeStep struct{}
@@ -45,6 +48,12 @@ var ClaudeDeny = []string{
 	"Read(~/.docker/config.json)",
 	"Read(~/.git-credentials)",
 }
+
+// openCodeBash are the commands denied in OpenCode's permission.bash.
+var openCodeBash = []string{"git push --force*", "git push -f*", "git push --force-with-lease*", "sudo *"}
+
+// openCodeNotes is OpenCode's global rules file.
+const openCodeNotes = "~/.config/opencode/AGENTS.md"
 
 // codexSafe are the top-level settings set in ~/.codex/config.toml.
 var codexSafe = [][2]string{{"approval_policy", `"on-request"`}, {"sandbox_mode", `"workspace-write"`}}
@@ -93,7 +102,8 @@ func (agentSafeStep) Plan(*Env) []Action {
 	return []Action{
 		{"file", "~/.claude/settings.json (permissions.deny: force-push, sudo, ~/.mcp, ~/.ssh, agent.env, ~/.aws, ~/.kube, gh, docker and git credentials; no commit or PR attribution)"},
 		{"file", "~/.codex/config.toml (approval_policy, sandbox_mode)"},
-		{"file", "~/.claude/CLAUDE.md, ~/.codex/AGENTS.md (Commits, Pushing and MCP servers sections)"},
+		{"file", "~/.config/opencode/opencode.json (permission: force-push and sudo denied, the same credentials kept out)"},
+		{"file", "~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md (Commits, Pushing and MCP servers sections)"},
 	}
 }
 
@@ -133,7 +143,76 @@ func (agentSafeStep) want(ctx context.Context, e *Env) (map[string][]byte, error
 			return nil, err
 		}
 	}
+	if has(ctx, e, "opencode") {
+		cur, err := read(openCodeConfig)
+		if err != nil {
+			return nil, err
+		}
+		if b, changed, err := openCodeSafe(cur); err != nil {
+			return nil, err
+		} else if changed {
+			out[openCodeConfig] = b
+		}
+		if err := withPushing(read, openCodeNotes, out); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
+}
+
+// openCodeOut are the directories OpenCode may not open: the ones Claude
+// Code's Read rules deny.
+func openCodeOut() []string {
+	var out []string
+	for _, r := range ClaudeDeny {
+		if p, ok := strings.CutPrefix(r, "Read("); ok {
+			out = append(out, strings.TrimSuffix(p, ")"))
+		}
+	}
+	return out
+}
+
+// openCodeSafe merges the denied commands and directories into an
+// OpenCode config's permission, keeping every other setting; a rule
+// that was a single action becomes that action for "*".
+func openCodeSafe(cur []byte) ([]byte, bool, error) {
+	doc := map[string]any{}
+	if len(bytes.TrimSpace(cur)) > 0 {
+		if err := json.Unmarshal(cur, &doc); err != nil {
+			return nil, false, fmt.Errorf("%s isn't plain JSON (comments?): %w", openCodeConfig, err)
+		}
+	} else {
+		doc["$schema"] = "https://opencode.ai/config.json"
+	}
+	perm, _ := doc["permission"].(map[string]any)
+	if perm == nil {
+		perm = map[string]any{}
+		if a, ok := doc["permission"].(string); ok {
+			perm["*"] = a
+		}
+	}
+	changed := false
+	for tool, pats := range map[string][]string{"bash": openCodeBash, "external_directory": openCodeOut()} {
+		rules, _ := perm[tool].(map[string]any)
+		if rules == nil {
+			rules = map[string]any{}
+			if a, ok := perm[tool].(string); ok {
+				rules["*"] = a
+			}
+		}
+		for _, p := range pats {
+			if rules[p] != "deny" {
+				rules[p], changed = "deny", true
+			}
+		}
+		perm[tool] = rules
+	}
+	if !changed {
+		return cur, false, nil
+	}
+	doc["permission"] = perm
+	b, err := json.MarshalIndent(doc, "", "  ")
+	return append(b, '\n'), true, err
 }
 
 // claudeNoAttribution is Claude Code's setting for no Co-Authored-By line
@@ -279,7 +358,7 @@ func (a agentSafeStep) Apply(ctx context.Context, e *Env) error {
 // theirs, keeping each one's mode.
 func writeAgentFiles(e *Env, w map[string][]byte) error {
 	for p, b := range w {
-		for _, d := range []string{"~/.claude", "~/.codex"} {
+		for _, d := range []string{"~/.claude", "~/.codex", "~/.config", "~/.config/opencode"} {
 			if strings.HasPrefix(p, d+"/") {
 				if err := (mcpWireStep{}).userDir(e, d); err != nil {
 					return err

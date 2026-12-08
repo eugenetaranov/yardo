@@ -179,13 +179,13 @@ const (
 )
 
 // inboxNotesStep writes the inbox section in Claude Code's CLAUDE.md and
-// Codex's AGENTS.md, for those installed.
+// Codex's and OpenCode's AGENTS.md, for those installed.
 type inboxNotesStep struct{}
 
-var agentNotes = [][2]string{{"claude", "~/.claude/CLAUDE.md"}, {"codex", "~/.codex/AGENTS.md"}}
+var agentNotes = [][2]string{{"claude", "~/.claude/CLAUDE.md"}, {"codex", "~/.codex/AGENTS.md"}, {"opencode", openCodeNotes}}
 
 func (inboxNotesStep) Plan(*Env) []Action {
-	return []Action{{"file", "~/.claude/CLAUDE.md, ~/.codex/AGENTS.md (a Screenshots section: ~/inbox)"}}
+	return []Action{{"file", "~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md (a Screenshots section: ~/inbox)"}}
 }
 
 func readHome(e *Env) func(string) ([]byte, error) {

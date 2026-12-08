@@ -77,3 +77,37 @@ func TestClaudeNoAttribution(t *testing.T) {
 		t.Error("the notes don't say no agent trailer")
 	}
 }
+
+// OpenCode gets the same commands and credentials denied, merged into its
+// own rules; a rule that was one action stays that action for the rest.
+func TestAgentSafeOpenCode(t *testing.T) {
+	x := &fakeExec{reply: func(c Cmd) ([]byte, error) {
+		if c.Name == "sh" && strings.HasSuffix(c.Args[1], " opencode") {
+			return nil, nil
+		}
+		return nil, errors.New("no")
+	}}
+	e := testEnv(t, x)
+	put(t, e.Path(openCodeConfig), `{"model": "m", "permission": {"edit": "ask", "bash": "allow"}}`)
+	st := step(t, catalog.Step{Type: "go:agentsafe"})
+	if check(t, e, st) {
+		t.Fatal("Check = true before Apply")
+	}
+	apply(t, e, st)
+	oc := read(t, e.Path(openCodeConfig))
+	for _, want := range []string{`"model": "m"`, `"edit": "ask"`, `"*": "allow"`, `"git push --force*": "deny"`, `"sudo *": "deny"`,
+		`"external_directory": {`, `"~/.ssh/**": "deny"`, `"~/.mcp/**": "deny"`, `"~/.config/yardo/agent.env": "deny"`} {
+		if !strings.Contains(oc, want) {
+			t.Errorf("opencode.json lacks %s:\n%s", want, oc)
+		}
+	}
+	if got := read(t, e.Path(openCodeNotes)); got != pushing {
+		t.Errorf("AGENTS.md = %q", got)
+	}
+	if !check(t, e, st) {
+		t.Error("Check = false after Apply")
+	}
+	if _, changed, err := openCodeSafe([]byte("// mine\n{}")); err == nil || changed {
+		t.Errorf("JSONC: changed %v, err %v", changed, err)
+	}
+}
