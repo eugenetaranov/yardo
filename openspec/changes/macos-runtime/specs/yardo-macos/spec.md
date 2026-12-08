@@ -39,3 +39,18 @@ On macOS yardo's state SHALL live in `~/Library/Application Support/yardo` and i
 #### Scenario: Log on a Mac
 - **WHEN** a run finishes on a Mac
 - **THEN** its commands and output are in `~/Library/Logs/yardo.log`
+
+### Requirement: Mac settings
+On a Mac, yardo SHALL offer the Mac's own settings as items of their own (none picked unless ticked): the trackpad, the keyboard, switching layouts, typing, the Dock, Finder, screenshots, and iTerm2 with yardo's profile. A `defaults` step SHALL set its keys in its domain as the user, be done when each key reads as set, and restart the app named in `restart`. Removing the item SHALL delete each key that still has yardo's value; a key changed since SHALL stay, and be said. On Linux neither the items nor their tab or choice SHALL be offered.
+
+#### Scenario: Already set
+- **WHEN** every key of a defaults step already has its value
+- **THEN** its check passes and nothing is written or restarted
+
+#### Scenario: Changed by hand
+- **WHEN** the Dock item is removed after the user turned recent apps back on
+- **THEN** autohide is deleted (macOS's default again), show-recents stays and is listed as changed since
+
+#### Scenario: iTerm2 profile
+- **WHEN** iTerm2 is picked
+- **THEN** yardo's Dynamic Profile (⌥←/⌥→ by word, ⌘←/⌘→ to the line's ends, ⌘⌫ deletes the line, left ⌥ as Meta) is written and made the default for new windows; iTerm2 is installed with Homebrew only when `/Applications/iTerm.app` isn't there

@@ -352,7 +352,17 @@ line = '[ -r ~/.config/yardo/agent-env.sh ] && . ~/.config/yardo/agent-env.sh'
 
 [[item]]
 id = "mcpjungle-install"
+os = ["linux", "darwin"]
 remove = """
+if [ {{os}} = darwin ]; then
+  # The Mac's: the user's launchd agents and binaries.
+  for a in dev.yardo.mcpjungle dev.yardo.aws-login; do
+    launchctl bootout "gui/$(id -u)/$a" 2>/dev/null || true
+    rm -f ~/Library/LaunchAgents/$a.plist
+  done
+  rm -f ~/.local/bin/mcpjungle
+  exit 0
+fi
 systemctl disable --now 'mcpjungle@{{user}}' 2>/dev/null || true
 # The AWS login watch (restarted the servers after a login).
 systemctl disable --now 'yardo-aws-login@{{user}}.path' 2>/dev/null || true
@@ -370,14 +380,16 @@ remove_say = "stops your MCP gateway and removes it; your servers' settings in ~
 tab = "aiext"
 label = "MCPJungle MCP gateway (runs in Docker; its servers: MCP servers, on the menu)"
 needs = ["docker"]
-source = "release binary · systemd mcpjungle@<user> as mcp-<user>"
+source = "release binary · systemd mcpjungle@<user> as mcp-<user> (a Mac: launchd dev.yardo.mcpjungle, as you)"
 
 [[item.step]]
 type = "apt"
+os = ["linux"]
 packages = ["curl", "jq", "tar", "acl"]
 
 [[item.step]]
 type = "run"
+os = ["linux"]
 cmd = """
 case {{arch}} in
   amd64) r=x86_64 s=64e0ad1f4c24457e925f1c535648b2a8779946868b8813a5cdbc8f4ed85cec65 ;;
@@ -392,6 +404,27 @@ rc=$?; rm -f "$t"; exit $rc
 """
 creates = "/usr/local/bin/mcpjungle"
 
+# A Mac: the same release, yours, by its path (not the Homebrew tap's, the
+# newest): the gateway's CLI must be the gateway's version.
+[[item.step]]
+type = "run"
+os = ["darwin"]
+as_user = true
+cmd = """
+case {{arch}} in
+  amd64) r=x86_64 s=9e95fa9b7574642221441f5542782d778d0831f079fb93ea105b681c3124c9bc ;;
+  arm64) r=arm64 s=49b59e854204baffd6ecc9014b024c3e34e8899d81335d73ab48f6a358ff0059 ;;
+  *) echo "mcpjungle has no release for {{arch}}" >&2; exit 1 ;;
+esac
+t=$(mktemp)
+mkdir -p ~/.local/bin &&
+  curl -fsSL -o "$t" "https://github.com/mcpjungle/MCPJungle/releases/download/0.4.6/mcpjungle_Darwin_$r.tar.gz" &&
+  echo "$s  $t" | shasum -a 256 -c --quiet &&
+  tar -xzf "$t" -C ~/.local/bin mcpjungle && chmod 0755 ~/.local/bin/mcpjungle
+rc=$?; rm -f "$t"; exit $rc
+"""
+creates = "~/.local/bin/mcpjungle"
+
 # The server catalog (/usr/local/share/mcp-catalog) and mcp-sync.
 [[item.step]]
 type = "go:mcp_files"
@@ -400,6 +433,7 @@ type = "go:mcp_files"
 # the login user can't read the MCP tokens without sudo.
 [[item.step]]
 type = "go:mcp_user"
+os = ["linux"]
 
 [[item.step]]
 type = "go:mcpjungle_unit"
@@ -410,19 +444,23 @@ type = "go:mcp_wait"
 # Beyond this machine, tokens: the admin's (for mcp-sync) and the agents'.
 [[item.step]]
 type = "go:mcp_auth"
+os = ["linux"]
 
 # VPN only: the port only from this machine and the VPN interfaces.
 [[item.step]]
 type = "go:mcp_firewall"
+os = ["linux"]
 
 # On the internet: Caddy, HTTPS at the user's domain name, and fail2ban.
 [[item.step]]
 type = "go:mcp_public"
+os = ["linux"]
 
 # The servers, and the agents wired to the gateway. Keeps the old id, so an
 # old pick still means install + servers.
 [[item]]
 id = "mcpjungle"
+os = ["linux", "darwin"]
 part_of = "mcpjungle-install"
 keep_say = "its servers are yours to add and delete: Manage MCP servers, in the gateway's details"
 tab = "agents"
@@ -442,6 +480,7 @@ type = "go:mcp_wire"
 # as this machine does (a VPN's hosts).
 [[item.step]]
 type = "go:docker_dns"
+os = ["linux"]
 
 [[item.step]]
 type = "go:mcp_sync"

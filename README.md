@@ -72,6 +72,23 @@ firewall, SSH hardening, fail2ban, system tuning, VPN profiles, pages and
 the Network and Local settings tabs. A profile that picks one of those
 says it's not available on macOS and applies the rest.
 
+A Mac's own settings are items too, each ticked on its own (System › Mac
+settings, or the first run's Mac settings): tap to click and three-finger
+drag, fast key repeat, switching layouts with 🌐 or Control-Space, no
+autocorrect or smart quotes, the Dock hiding itself, Finder's path bar and
+list view, screenshots in `~/Pictures/screenshots`, and iTerm2 with a
+profile where ⌥←/⌥→ jump words and ⌘←/⌘→ go to the line's ends (made the
+default for new windows). The trackpad and key repeat take effect after you
+log in again. Taking one off puts back macOS's default for each setting you
+haven't changed since.
+
+The MCP gateway runs on the Mac too, so your agents keep their MCP
+servers when a VM is down: MCPJungle, run by launchd as you
+(`dev.yardo.mcpjungle`, its log in `~/Library/Logs/yardo-mcpjungle.log`), on
+this Mac only, with its servers in your Docker. There's no service user as
+on Linux: `~/.mcp` is yours (0700), and the agents' settings keep Claude
+Code and Codex from reading it.
+
 yardo keeps its state in `~/Library/Application Support/yardo` and its log
 in `~/Library/Logs/yardo.log`.
 

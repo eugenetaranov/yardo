@@ -23,6 +23,12 @@ type Step struct {
 	Formulae []string `toml:"formulae"`
 	Casks    []string `toml:"casks"`
 	Taps     []string `toml:"taps"`
+	// defaults (a Mac's preferences, as the user): Settings in Domain
+	// (NSGlobalDomain for the global one), then Restart, the app that
+	// reads them (Dock, Finder), killed to start again
+	Domain   string         `toml:"domain"`
+	Settings map[string]any `toml:"settings"`
+	Restart  string         `toml:"restart"`
 	// mise (`mise use -g`, as the user)
 	Tools []string `toml:"tools"`
 
@@ -101,13 +107,13 @@ type Step struct {
 
 	// Downloads: a run step that fetches with curl or wget pins what it
 	// fetches (SHA256, used as {{sha256}} in Cmd, or per-architecture
-	// pins checked in Cmd with sha256sum -c), or says why it can't.
+	// pins checked in Cmd with sha256sum -c, or a Mac's shasum -a 256 -c), or says why it can't.
 	SHA256     string `toml:"sha256"`
 	Unverified string `toml:"unverified"`
 }
 
 // stepOS are the step types that run on one system only.
-var stepOS = map[string]string{"apt": "linux", "apt_repo": "linux", "systemctl": "linux", "sysctl": "linux", "brew": "darwin"}
+var stepOS = map[string]string{"apt": "linux", "apt_repo": "linux", "systemctl": "linux", "sysctl": "linux", "brew": "darwin", "defaults": "darwin"}
 
 // CredKey is one value a cred step asks for.
 type CredKey struct {
@@ -171,6 +177,20 @@ func (s *Step) validate(files fs.FS) error {
 	case s.Type == "brew":
 		if len(s.Formulae)+len(s.Casks) == 0 {
 			return errors.New("needs formulae or casks")
+		}
+	case s.Type == "defaults":
+		if err := need("domain", s.Domain); err != nil {
+			return err
+		}
+		if len(s.Settings) == 0 {
+			return errors.New("needs settings")
+		}
+		for k, v := range s.Settings {
+			switch v.(type) {
+			case bool, int64, float64, string:
+			default:
+				return fmt.Errorf("settings %s: want a bool, number or string", k)
+			}
 		}
 	case s.Type == "mise":
 		if len(s.Tools) == 0 {
@@ -277,7 +297,7 @@ func (s Step) pinned() error {
 	switch {
 	case s.SHA256 != "" && !strings.Contains(s.Cmd, "{{sha256}}"):
 		return errors.New("sha256 is set but the cmd doesn't check {{sha256}}")
-	case !s.Downloads() || s.Unverified != "" || s.SHA256 != "" || strings.Contains(s.Cmd, "sha256sum -c"):
+	case !s.Downloads() || s.Unverified != "" || s.SHA256 != "" || strings.Contains(s.Cmd, "sha256sum -c") || strings.Contains(s.Cmd, "shasum -a 256 -c"):
 		return nil
 	}
 	return errors.New("downloads with curl or wget: pin it (sha256, or sha256sum -c in the cmd) or say why it can't be (unverified = \"…\")")

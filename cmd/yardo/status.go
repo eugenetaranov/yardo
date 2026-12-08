@@ -624,7 +624,7 @@ func editMCP(ctx context.Context, user, name string) error {
 		ed = systemEditor()
 	}
 	c := steps.UserCommand(ctx, mcpOwner(user),
-		"env", "MCP_DIR="+filepath.Join(home, ".mcp"), "EDITOR="+ed, "VISUAL="+ed, "/usr/local/bin/mcp-sync", "edit", name)
+		"env", "MCP_DIR="+filepath.Join(home, ".mcp"), "EDITOR="+ed, "VISUAL="+ed, steps.MCPSync(goos, home), "edit", name)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := c.Run(); err != nil {
 		return fmt.Errorf("editing ~/.mcp/%s/env: %w", name, err)

@@ -1,0 +1,161 @@
+# A Mac's own settings, each picked on its own (none comes unless ticked):
+# defaults steps, as the user. Taking one off puts back macOS's default
+# for each key still set as yardo set it.
+
+[[item]]
+id = "mac-trackpad"
+os = ["darwin"]
+tab = "mac"
+label = "Trackpad: tap to click, three-finger drag, four-finger swipes between spaces (after you log in again)"
+source = "defaults · com.apple.AppleMultitouchTrackpad, the Magic Trackpad's"
+
+# Three-finger drag takes three fingers: swiping between spaces and
+# Mission Control move to four.
+[[item.step]]
+type = "defaults"
+domain = "com.apple.AppleMultitouchTrackpad"
+settings = { Clicking = true, TrackpadRightClick = true, TrackpadThreeFingerDrag = true, TrackpadFourFingerHorizSwipeGesture = 2, TrackpadFourFingerVertSwipeGesture = 2 }
+
+[[item.step]]
+type = "defaults"
+domain = "com.apple.driver.AppleBluetoothMultitouch.trackpad"
+settings = { Clicking = true, TrackpadRightClick = true, TrackpadThreeFingerDrag = true, TrackpadFourFingerHorizSwipeGesture = 2, TrackpadFourFingerVertSwipeGesture = 2 }
+
+[[item]]
+id = "mac-keys"
+os = ["darwin"]
+tab = "mac"
+label = "Keyboard: fast key repeat (no accent menu on a held key), Tab reaches every control (after you log in again)"
+source = "defaults · NSGlobalDomain"
+
+[[item.step]]
+type = "defaults"
+domain = "NSGlobalDomain"
+settings = { KeyRepeat = 2, InitialKeyRepeat = 15, ApplePressAndHoldEnabled = false, AppleKeyboardUIMode = 2 }
+
+[[item]]
+id = "mac-layouts"
+os = ["darwin"]
+tab = "mac"
+label = "Switch keyboard layouts with 🌐/Fn or Control-Space"
+source = "defaults · com.apple.HIToolbox, com.apple.symbolichotkeys"
+# Control-Space is macOS's own shortcut, only turned on: it stays.
+remove = "true"
+remove_say = "the 🌐/Fn key goes back to macOS's default; Control-Space stays (System Settings › Keyboard › Keyboard Shortcuts › Input Sources)"
+
+[[item.step]]
+type = "defaults"
+domain = "com.apple.HIToolbox"
+settings = { AppleFnUsageType = 1 }
+
+# Control-Space: Select the previous input source (hot key 60), then
+# applied without logging out.
+[[item.step]]
+type = "run"
+as_user = true
+cmd = """
+defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 60 \
+  '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>32</integer><integer>49</integer><integer>262144</integer></array><key>type</key><string>standard</string></dict></dict>' &&
+  /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u
+"""
+check = "defaults read com.apple.symbolichotkeys AppleSymbolicHotKeys | awk '/^ *60 = /{f=1} f && /enabled/{print; exit}' | grep -q '= 1'"
+
+[[item]]
+id = "mac-text"
+os = ["darwin"]
+tab = "mac"
+label = "Typing: no autocorrect, smart quotes or dashes, or automatic capitals (code and commands stay as typed)"
+source = "defaults · NSGlobalDomain"
+
+[[item.step]]
+type = "defaults"
+domain = "NSGlobalDomain"
+settings = { NSAutomaticSpellingCorrectionEnabled = false, NSAutomaticQuoteSubstitutionEnabled = false, NSAutomaticDashSubstitutionEnabled = false, NSAutomaticCapitalizationEnabled = false }
+
+[[item]]
+id = "mac-dock"
+os = ["darwin"]
+tab = "mac"
+label = "Dock: hides itself (no delay), no recent apps, spaces keep their order"
+source = "defaults · com.apple.dock"
+
+[[item.step]]
+type = "defaults"
+domain = "com.apple.dock"
+settings = { autohide = true, autohide-delay = 0.0, show-recents = false, mru-spaces = false }
+restart = "Dock"
+
+[[item]]
+id = "mac-finder"
+os = ["darwin"]
+tab = "mac"
+label = "Finder: path and status bars, list view, folders first, hidden files and every extension shown, new windows at home, no .DS_Store on network shares"
+source = "defaults · com.apple.finder, NSGlobalDomain, com.apple.desktopservices"
+
+[[item.step]]
+type = "defaults"
+domain = "com.apple.finder"
+settings = { ShowPathbar = true, ShowStatusBar = true, FXPreferredViewStyle = "Nlsv", _FXSortFoldersFirst = true, AppleShowAllFiles = true, FXEnableExtensionChangeWarning = false, NewWindowTarget = "PfHm" }
+restart = "Finder"
+
+[[item.step]]
+type = "defaults"
+domain = "NSGlobalDomain"
+settings = { AppleShowAllExtensions = true }
+
+[[item.step]]
+type = "defaults"
+domain = "com.apple.desktopservices"
+settings = { DSDontWriteNetworkStores = true }
+
+[[item]]
+id = "mac-shots"
+os = ["darwin"]
+tab = "mac"
+label = "Screenshots: into ~/Pictures/screenshots, as PNG, without the window shadow"
+source = "defaults · com.apple.screencapture"
+# The folder holds your screenshots: it stays.
+remove = "true"
+remove_say = "screenshots go to the Desktop again, with the shadow; ~/Pictures/screenshots and what's in it stay"
+
+[[item.step]]
+type = "run"
+as_user = true
+cmd = "mkdir -p ~/Pictures/screenshots"
+creates = "~/Pictures/screenshots"
+
+[[item.step]]
+type = "defaults"
+domain = "com.apple.screencapture"
+settings = { location = "{{home}}/Pictures/screenshots", type = "png", disable-shadow = true }
+restart = "SystemUIServer"
+
+# iTerm2 keeps its profiles in one nested list: yardo's is a Dynamic
+# Profile (a file of its own), made the default for new windows.
+[[item]]
+id = "iterm2"
+os = ["darwin"]
+tab = "mac"
+label = "iTerm2, with a yardo profile: ⌥←/⌥→ jump words, ⌘←/⌘→ line start and end, ⌘⌫ deletes the line, left ⌥ is Meta, unlimited scrollback"
+source = "brew cask (unless iTerm2 is there) · ~/Library/Application Support/iTerm2/DynamicProfiles/yardo.json"
+# iTerm2 itself goes only when Homebrew installed it; yardo's profile goes
+# (below): iTerm2's own one is the default again.
+remove = "! brew list --cask iterm2 >/dev/null 2>&1 || brew uninstall --cask iterm2"
+remove_say = "removes yardo's iTerm2 profile, and iTerm2 when Homebrew installed it"
+
+# One from iterm2.com is iTerm2 too: brew would refuse to install over it.
+[[item.step]]
+type = "run"
+as_user = true
+cmd = "brew install --quiet --cask iterm2"
+creates = "/Applications/iTerm.app"
+
+[[item.step]]
+type = "file"
+src = "iterm2-yardo.json"
+to = "~/Library/Application Support/iTerm2/DynamicProfiles/yardo.json"
+
+[[item.step]]
+type = "defaults"
+domain = "com.googlecode.iterm2"
+settings = { "Default Bookmark Guid" = "yardo-iterm2" }

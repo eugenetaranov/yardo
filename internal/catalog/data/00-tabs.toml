@@ -57,6 +57,12 @@ id = "net"
 title = "Connectivity"
 group = "System"
 
+# A Mac's own settings: trackpad, keyboard, Dock, Finder, iTerm2.
+[[tab]]
+id = "mac"
+title = "Mac settings"
+group = "System"
+
 # Machine settings: the visible ones are who can connect to Docker's
 # ports and API; the rest are always on (baseline every machine gets).
 [[tab]]
@@ -141,6 +147,13 @@ title = "Git hosts"
 kind = "multi"
 items = ["github", "gitlab", "bitbucket"]
 on = ["github"]
+
+[[choice]]
+id = "mac"
+title = "Mac settings"
+note = "each one on its own; more on Tools › System"
+kind = "multi"
+items = ["mac-trackpad", "mac-keys", "mac-layouts", "mac-text", "mac-dock", "mac-finder", "mac-shots", "iterm2"]
 
 [[choice]]
 id = "jira"

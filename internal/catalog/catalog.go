@@ -153,7 +153,7 @@ type Item struct {
 // links, clones, sysctl settings, services and git settings yardo set
 // up; a cred file stays (it holds the user's keys) and says so; notes
 // have nothing to undo. Go steps: GoUndone.
-var undone = map[string]bool{"apt": true, "apt_repo": true, "brew": true, "mise": true, "note": true, "cred": true, "git_config": true,
+var undone = map[string]bool{"apt": true, "apt_repo": true, "brew": true, "defaults": true, "mise": true, "note": true, "cred": true, "git_config": true,
 	"file": true, "template": true, "line": true, "block": true, "link": true, "git_clone": true, "sysctl": true, "systemctl": true}
 
 // Removable reports whether yardo can uninstall the item: it has a Remove
@@ -267,7 +267,7 @@ func (c *Catalog) Elsewhere(id string) *Item { return c.elsewhere[id] }
 // option or a choice left with none is dropped). The items left out are
 // still known, by Elsewhere.
 func (c *Catalog) For(goos string) *Catalog {
-	out := &Catalog{Tabs: c.Tabs, byID: map[string]*Item{}, files: c.files, elsewhere: map[string]*Item{}}
+	out := &Catalog{byID: map[string]*Item{}, files: c.files, elsewhere: map[string]*Item{}}
 	for _, it := range c.Items {
 		if !it.For(goos) {
 			out.elsewhere[it.ID] = it
@@ -283,6 +283,12 @@ func (c *Catalog) For(goos string) *Catalog {
 		cp.After = slices.DeleteFunc(slices.Clone(it.After), func(id string) bool { return c.byID[id] != nil && !c.byID[id].For(goos) })
 		out.Items = append(out.Items, &cp)
 		out.byID[cp.ID] = &cp
+	}
+	// The tabs with something here (macOS's has nothing on Linux).
+	for _, t := range c.Tabs {
+		if slices.ContainsFunc(out.Items, func(it *Item) bool { return it.Tab == t.ID }) {
+			out.Tabs = append(out.Tabs, t)
+		}
 	}
 	here := func(id string) bool { return out.byID[id] != nil }
 	for _, ch := range c.Choices {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+	"github.com/eugenetaranov/yardo/internal/paths"
 )
 
 // Version is yardo's, for the record (main sets it).
@@ -48,7 +49,7 @@ func recordFile(user string) string { return filepath.Join(Base, "approved", use
 
 // SpecsDir holds each user's approved MCP specs' list (beside the
 // gateway's own settings, which its user reads).
-var SpecsDir = "/etc/mcpjungle"
+var SpecsDir = paths.Here.MCPEtc
 
 // SpecsFile lists user's approved MCP specs, "name hash [tools]" a line,
 // for mcp-sync.

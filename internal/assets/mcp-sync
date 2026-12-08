@@ -64,10 +64,17 @@ if [ "$(id -u)" = 0 ]; then
   id "mcp-$me" >/dev/null 2>&1 || { echo "mcp-sync: $me has no MCP gateway (mcp-$me): nothing to do as root" >&2; exit 1; }
   unset MCP_DIR
 fi
+# The gateways' settings: root's on Linux; the user's own on a Mac, where
+# the gateway runs as them (launchd, no service user).
+etc=${MCP_ETC:-/etc/mcpjungle}
+[ -d "$etc" ] || [ "$(uname -s)" != Darwin ] || [ -z "${HOME:-}" ] || etc=$HOME/.config/yardo/mcpjungle
+# How to run yardo here, for the messages: as the user on a Mac.
+y="sudo yardo"
+[ "$(uname -s)" != Darwin ] || y=yardo
 # This user's gateway port (yardo gives each user their own), and the
 # address it listens on (all interfaces: reached here on loopback).
-port=$(sed -n 's/^MCP_PORT=//p' "/etc/mcpjungle/$me.env" 2>/dev/null || true)
-host=$(sed -n 's/^MCP_HOST=//p' "/etc/mcpjungle/$me.env" 2>/dev/null || true)
+port=$(sed -n 's/^MCP_PORT=//p' "$etc/$me.env" 2>/dev/null || true)
+host=$(sed -n 's/^MCP_HOST=//p' "$etc/$me.env" 2>/dev/null || true)
 case "$host" in ''|0.0.0.0) host=127.0.0.1 ;; esac
 # system_editor — the editor to edit as the service user with: yours when
 # it's one of the usual ones installed for everyone, else vim, else vi.
@@ -86,7 +93,7 @@ system_editor() {
 
 if [ -z "${MCP_DIR:-}" ] && id "mcp-$me" >/dev/null 2>&1; then
   # The gateway's own record of its directory (root's), else the home's.
-  dir=$(sed -n 's/^MCP_DIR=//p' "/etc/mcpjungle/$me.env" 2>/dev/null || true)
+  dir=$(sed -n 's/^MCP_DIR=//p' "$etc/$me.env" 2>/dev/null || true)
   if [ -z "$dir" ]; then
     home=$(getent passwd "$me" | cut -d: -f6)
     [ -n "$home" ] || { echo "mcp-sync: no home for $me" >&2; exit 1; }
@@ -101,10 +108,17 @@ if [ -z "${MCP_DIR:-}" ] && id "mcp-$me" >/dev/null 2>&1; then
 fi
 
 MCP_DIR="${MCP_DIR:-$HOME/.mcp}"
+# On a Mac the gateway's binary is yardo's, by its path (a Homebrew one on
+# the PATH may be another version), and the catalog is in the home.
+catalog=/usr/local/share/mcp-catalog
+if [ "$(uname -s)" = Darwin ]; then
+  [ -n "${MCPJUNGLE_BIN:-}" ] || [ ! -x "$HOME/.local/bin/mcpjungle" ] || MCPJUNGLE_BIN=$HOME/.local/bin/mcpjungle
+  catalog=$HOME/.local/share/mcp-catalog
+fi
 # The CLI reads the gateway's admin token (in enterprise mode) from
 # $HOME/.mcpjungle.conf: the one in ~/.mcp, the service user's.
-mj() { HOME="$MCP_DIR" mcpjungle "$@"; }
-CATALOG="${MCP_CATALOG:-/usr/local/share/mcp-catalog}"
+mj() { HOME="$MCP_DIR" "${MCPJUNGLE_BIN:-mcpjungle}" "$@"; }
+CATALOG="${MCP_CATALOG:-$catalog}"
 REGISTRY="${MCPJUNGLE_REGISTRY:-http://$host:${port:-8080}}"
 
 umask 077
@@ -127,7 +141,7 @@ if [ "${1:-}" = edit ]; then
   [ -f "$MCP_DIR/$2/env" ] || : > "$MCP_DIR/$2/env"
   chmod 600 "$MCP_DIR/$2/env"
   "${EDITOR:-vi}" "$MCP_DIR/$2/env"
-  [ -n "${MCP_SYNC_QUIET:-}" ] || echo "Now run mcp-sync to register it (or: sudo yardo mcp sync)."
+  [ -n "${MCP_SYNC_QUIET:-}" ] || echo "Now run mcp-sync to register it (or: $y mcp sync)."
   exit 0
 fi
 
@@ -136,7 +150,7 @@ if [ "${1:-}" = client ]; then
     ''|.*|*/*|*[!A-Za-z0-9._-]*) echo "usage: mcp-sync client <name>" >&2; exit 2 ;;
   esac
   [ -f "$MCP_DIR/.mcpjungle.conf" ] || {
-    echo "mcp-sync: the gateway listens on this machine only, with no tokens: choose another address in 'sudo yardo' first" >&2
+    echo "mcp-sync: the gateway listens on this machine only, with no tokens: choose another address in '$y' first" >&2
     exit 1
   }
   # The token goes to a file, never the screen: from there the CLI reads it
@@ -406,7 +420,8 @@ bad_source() {
     "$MCP_DIR/$1"|"$MCP_DIR/$1"/*) return 1 ;;
     ''|*docker.sock) return 0 ;;
   esac
-  for d in /etc /root /home /dev /proc /sys /boot /run /var/run /var/lib/docker /usr /bin /sbin /lib /lib64 /opt "$(dirname "$MCP_DIR")"; do
+  for d in /etc /root /home /Users /dev /proc /sys /boot /run /var/run /var/lib/docker /usr /bin /sbin /lib /lib64 /opt \
+    /System /Library /Applications /private /Volumes "$(dirname "$MCP_DIR")"; do
     case "$p" in "$d"|"$d"/*) return 0 ;; esac
   done
   return 1
@@ -414,7 +429,7 @@ bad_source() {
 
 # approved NAME SPEC — SPEC is what the user approved for NAME, or NAME
 # was never approved (a spec of the user's own, as before add-ons).
-APPROVED="${MCP_APPROVED:-/etc/mcpjungle/${me#mcp-}.approved}"
+APPROVED="${MCP_APPROVED:-$etc/${me#mcp-}.approved}"
 approved() {
   _want=$(awk -v n="$1" '$1 == n { print $2 }' "$APPROVED" 2>/dev/null)
   [ -z "$_want" ] && return 0
@@ -455,7 +470,7 @@ tools_check() {
   _now=$(tools_json "$1" | sha256) || return 1
   [ "$_now" = "$_want" ] && return 0
   echo tools-changed > "$MCP_DIR/$1/off"
-  echo "$1: off: its tools changed since you approved it (check them again: sudo yardo addons recheck $1)"
+  echo "$1: off: its tools changed since you approved it (check them again: $y addons recheck $1)"
   return 1
 }
 
@@ -818,7 +833,7 @@ for NAME in $want; do
       mj --registry "$REGISTRY" deregister "$NAME" >/dev/null 2>&1 || true
       rm -f "$MCP_DIR/$NAME/.registered.json" "$MCP_DIR/$NAME/.disabled"
     fi
-    echo "$NAME: refused: its spec changed since you approved it — not registered (check it again: sudo yardo mcp add)"
+    echo "$NAME: refused: its spec changed since you approved it — not registered (check it again: $y mcp add)"
     failed=1
     continue
   fi
@@ -874,7 +889,7 @@ for NAME in $want; do
   done
   if [ -n "$missing" ]; then
     if [ -n "$STATUS" ]; then state "$NAME" waiting "${missing# }"; continue; fi
-    echo "$NAME: waiting for credentials — fill in$missing in $dir/env (sudo yardo mcp edit $NAME)"
+    echo "$NAME: waiting for credentials — fill in$missing in $dir/env ($y mcp edit $NAME)"
     continue
   fi
 
@@ -901,8 +916,8 @@ for NAME in $want; do
 
   if [ "$KIND" = docker ] && ! elsewhere "$NAME"; then resolve "$NAME"; fi
   if [ "${MOUNT_DESIGNS:-}" = 1 ] && [ ! -d "$(dirname "$MCP_DIR")/designs" ]; then
-    echo "~/designs isn't there: sudo yardo makes it" > "$dir/.error"
-    echo "$NAME: not registered: ~/designs isn't there (sudo yardo makes it)"
+    echo "~/designs isn't there: $y makes it" > "$dir/.error"
+    echo "$NAME: not registered: ~/designs isn't there ($y makes it)"
     failed=1
     continue
   fi
@@ -924,8 +939,8 @@ for NAME in $want; do
   if [ "$KIND" = docker ] && [ -z "${BUILD_FROM:-}" ] && ! docker image inspect "$img" >/dev/null 2>&1; then
     case $img in sha256:*)
       # A local build, removed since: nowhere to pull it from.
-      echo "$NAME: its image (built here) is gone: build it again, then sudo yardo addons update $NAME"
-      echo "its image, built here, is gone: build it again, then sudo yardo addons update $NAME" > "$dir/.error"; failed=1; continue ;;
+      echo "$NAME: its image (built here) is gone: build it again, then $y addons update $NAME"
+      echo "its image, built here, is gone: build it again, then $y addons update $NAME" > "$dir/.error"; failed=1; continue ;;
     esac
     echo "$NAME: pulling $img"
     docker pull -q "$img" >/dev/null || {

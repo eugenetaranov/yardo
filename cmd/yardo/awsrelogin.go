@@ -16,7 +16,8 @@ import (
 )
 
 // yardo --user U aws relogin (root; yardo-aws-login@U.service runs it when
-// U's SSO cache changes): the AWS and Kubernetes servers whose login is
+// U's SSO cache changes; on a Mac, as the user, by launchd's
+// dev.yardo.aws-login): the AWS and Kubernetes servers whose login is
 // valid again restart, those that need it only. A refresh written from a
 // working container (its login hadn't run out) restarts nothing.
 
@@ -54,7 +55,7 @@ func (o *options) reloginFile(user string) string {
 }
 
 func (o *options) awsRelogin(ctx context.Context, stdout io.Writer, st *answers.Store) error {
-	if os.Geteuid() != 0 {
+	if os.Geteuid() != 0 && goos != "darwin" {
 		return errors.New("yardo aws relogin is run by systemd, as root")
 	}
 	u, err := o.userFor(st)

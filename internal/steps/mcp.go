@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -50,10 +51,48 @@ func init() {
 	RegisterGo("mcp_user", func(catalog.Step) Step { return mcpUserStep{} })
 }
 
+// On a Mac the gateway is the user's own: launchd runs it as them (no
+// service user, no root), its binary and mcp-sync in ~/.local/bin, its
+// settings in ~/.config/yardo/mcpjungle. Linux's are the machine's.
+func onMac(e *Env) bool { return e.OS == "darwin" }
+
+// MCPSync is mcp-sync's path on the system goos, for the user whose home
+// is home.
+func MCPSync(goos, home string) string {
+	if goos == "darwin" {
+		return filepath.Join(home, ".local", "bin", "mcp-sync")
+	}
+	return mcpSync
+}
+
+func mcpSyncPath(e *Env) string { return MCPSync(e.OS, e.Home) }
+
+// mcpjungleBin is the gateway's binary (and CLI): on a Mac yardo's pinned
+// one by its path, not another on the PATH.
+func mcpjungleBin(e *Env) string {
+	if onMac(e) {
+		return filepath.Join(e.Home, ".local", "bin", "mcpjungle")
+	}
+	return "mcpjungle"
+}
+
+// mcpEtc holds the gateway's settings (<user>.env), as mcp-sync reads them.
+func mcpEtc(e *Env) string {
+	if onMac(e) {
+		return paths.For("darwin", e.Home).MCPEtc
+	}
+	return mcpEnvDir
+}
+
 // MCPUser is the system user the user's gateway runs as. It owns
 // ~/.mcp, so the login user (and agents running as them) can't read the
 // MCP tokens without sudo.
-func MCPUser(e *Env) string { return "mcp-" + e.User }
+func MCPUser(e *Env) string {
+	if onMac(e) {
+		return e.User
+	}
+	return "mcp-" + e.User
+}
 
 // mcpAsService says whether ~/.mcp is reached as the service user (as
 // root, on a VM) or directly (tests, run as a plain user).
@@ -245,21 +284,22 @@ func (mcpFilesStep) files(e *Env) ([]wantFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(out, wantFile{mcpSync, b, 0o755}), nil
+	return append(out, wantFile{mcpSyncPath(e), b, 0o755}), nil
 }
 
 // MCPCatalogCurrent: the installed catalog and mcp-sync are share's (an
 // unpacked yardo's), so its mcp-sync can run against the installed specs.
 // One version's script with another's specs runs servers with limits
 // their specs don't know of (or the reverse).
-// root is where the system is ("" in a run; a folder in tests).
-func MCPCatalogCurrent(root, share string) bool {
-	ok, err := mcpFilesStep{}.Check(context.Background(), &Env{Root: root, Share: share})
+// root is where the system is ("" in a run; a folder in tests); goos and
+// home say where mcp-sync goes.
+func MCPCatalogCurrent(root, share, goos, home string) bool {
+	ok, err := mcpFilesStep{}.Check(context.Background(), &Env{Root: root, Share: share, OS: goos, Home: home})
 	return err == nil && ok
 }
 
-func (mcpFilesStep) Plan(*Env) []Action {
-	return []Action{{"file", mcpCatalog + "/*.spec"}, {"file", mcpSync}}
+func (mcpFilesStep) Plan(e *Env) []Action {
+	return []Action{{"file", mcpCatalog + "/*.spec"}, {"file", mcpSyncPath(e)}}
 }
 
 func same(p string, w wantFile) bool {
@@ -306,6 +346,9 @@ func (m mcpFilesStep) Apply(_ context.Context, e *Env) error {
 type mcpUnitStep struct{}
 
 func (mcpUnitStep) Plan(e *Env) []Action {
+	if onMac(e) {
+		return []Action{{"unit", fmt.Sprintf("launchd agent %s on port %d (%s)", mcpLabel, MCPPort(e), launchAgentPath(e, mcpLabel))}}
+	}
 	return []Action{{"unit", fmt.Sprintf("enable-now %s on port %d (%s)", mcpInstance(e), MCPPort(e), mcpUnit)}}
 }
 
@@ -390,7 +433,7 @@ WantedBy=multi-user.target
 
 func (mcpUnitStep) envFile(e *Env) wantFile {
 	host := bindHost(e)
-	return wantFile{filepath.Join(mcpEnvDir, e.User+".env"),
+	return wantFile{filepath.Join(mcpEtc(e), e.User+".env"),
 		[]byte(fmt.Sprintf("MCP_HOST=%s\nMCP_PORT=%d\nMCP_DIR=%s\nMCP_DB=%s\nSERVER_MODE=%s\n",
 			host, MCPPort(e), filepath.Join(e.Home, ".mcp"), mcpDB(e), mcpMode(e))), 0o644}
 }
@@ -401,8 +444,34 @@ func oldUnit(e *Env) bool {
 	return err == nil && hasLine(b, "User="+e.User)
 }
 
+// mcpLabel is the Mac's gateway's launchd agent.
+const mcpLabel = "dev.yardo.mcpjungle"
+
+// MCPLog is the Mac's gateway's log.
+func MCPLog(home string) string { return filepath.Join(home, "Library", "Logs", "yardo-mcpjungle.log") }
+
+// agentPath is a launchd agent's PATH: Homebrew's, Docker Desktop's and
+// OrbStack's docker (the gateway runs its servers with it), and the system.
+func agentPath(e *Env) string {
+	return strings.Join([]string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(e.Home, ".orbstack", "bin"),
+		filepath.Join(e.Home, ".local", "bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"}, ":")
+}
+
+// macAgent is the Mac's gateway: this machine only (development mode, no
+// tokens), kept running.
+func (mcpUnitStep) macAgent(e *Env) launchAgent {
+	return launchAgent{label: mcpLabel,
+		args: []string{mcpjungleBin(e), "start", "--host=127.0.0.1", "--port", fmt.Sprint(MCPPort(e)), "--sqlite-db-path", mcpDB(e)},
+		env: map[string]string{"SERVER_MODE": "development", "MCP_SERVER_INIT_REQ_TIMEOUT_SEC": "120", "OTEL_ENABLED": "false",
+			"PATH": agentPath(e), "HOME": e.Home},
+		log: MCPLog(e.Home)}
+}
+
 func (u mcpUnitStep) Check(ctx context.Context, e *Env) (bool, error) {
 	env := u.envFile(e)
+	if onMac(e) {
+		return same(e.Path(env.to), env) && launchdCurrent(ctx, e, u.macAgent(e)), nil
+	}
 	if !same(e.Path(mcpUnit), wantFile{b: []byte(mcpTemplate), mode: 0o644}) || !same(e.Path(env.to), env) || oldUnit(e) {
 		return false, nil
 	}
@@ -410,11 +479,31 @@ func (u mcpUnitStep) Check(ctx context.Context, e *Env) (bool, error) {
 }
 
 // Down: the user's gateway is enabled but not running.
-func (mcpUnitStep) Down(ctx context.Context, e *Env) (bool, string) {
+func (u mcpUnitStep) Down(ctx context.Context, e *Env) (bool, string) {
+	if onMac(e) {
+		st := launchdState(ctx, e, mcpLabel)
+		return st != "" && st != "running", mcpLabel
+	}
 	return unitDown(ctx, e, mcpInstance(e)), mcpInstance(e)
 }
 
 func (u mcpUnitStep) Apply(ctx context.Context, e *Env) error {
+	if onMac(e) {
+		// The settings mcp-sync reads (its port), then the agent.
+		env := u.envFile(e)
+		if p := e.Path(env.to); !same(p, env) {
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				return err
+			}
+			if err := writeFile(p, env.b, env.mode); err != nil {
+				return err
+			}
+		}
+		if err := os.MkdirAll(e.Path(filepath.Join(e.Home, ".mcp")), 0o700); err != nil {
+			return err
+		}
+		return launchdEnsure(ctx, e, u.macAgent(e))
+	}
 	var cmds [][]string
 	if oldUnit(e) {
 		// Phase 1's gateway: same user, same database; the instance replaces it.
@@ -495,7 +584,11 @@ func (mcpWaitStep) Apply(ctx context.Context, e *Env) error {
 		case <-time.After(time.Second):
 		}
 	}
-	e.note(fmt.Sprintf("mcpjungle is not answering on port %d after %ds; see: journalctl -u %s", MCPPort(e), mcpWaitTries, mcpInstance(e)))
+	see := "journalctl -u " + mcpInstance(e)
+	if onMac(e) {
+		see = MCPLog(e.Home)
+	}
+	e.note(fmt.Sprintf("mcpjungle is not answering on port %d after %ds; see: %s", MCPPort(e), mcpWaitTries, see))
 	return nil
 }
 
@@ -557,7 +650,7 @@ func (mcpAuthStep) Plan(e *Env) []Action {
 // mj runs the mcpjungle CLI against the user's gateway, as the service
 // user, with ~/.mcp as its home (where the admin token is).
 func mj(ctx context.Context, e *Env, args ...string) ([]byte, error) {
-	a := append([]string{"HOME=" + filepath.Join(e.Home, ".mcp"), "mcpjungle", "--registry", mcpURL(e)}, args...)
+	a := append([]string{"HOME=" + filepath.Join(e.Home, ".mcp"), mcpjungleBin(e), "--registry", mcpURL(e)}, args...)
 	c := Cmd{Name: "env", Args: a, As: MCPUser(e)}
 	if !mcpAsService(e) {
 		c = Cmd{Name: "env", Args: a, AsUser: true}
@@ -901,7 +994,7 @@ func renamedFrom(s mcpServer) []string {
 
 // mcpSyncRun runs mcp-sync args as ~/.mcp's owner.
 func mcpSyncRun(ctx context.Context, e *Env, args ...string) error {
-	args = append([]string{"MCP_DIR=" + filepath.Join(e.Home, ".mcp"), "MCP_CATALOG=" + mcpCatalog, "MCPJUNGLE_REGISTRY=" + mcpURL(e), mcpSync}, args...)
+	args = append([]string{"MCP_DIR=" + filepath.Join(e.Home, ".mcp"), "MCP_CATALOG=" + mcpCatalog, "MCPJUNGLE_REGISTRY=" + mcpURL(e), mcpSyncPath(e)}, args...)
 	c := Cmd{Name: "env", Args: args, As: MCPUser(e)}
 	if !mcpAsService(e) {
 		c = Cmd{Name: "env", Args: args, AsUser: true}
@@ -1036,8 +1129,30 @@ func awsLoginFiles(e *Env) []wantFile {
 			[]byte("[Path]\nPathChanged=" + filepath.Join(e.Home, awsCacheDir[2:]) + "\n"), 0o644}}
 }
 
+// awsLoginLabel is the Mac's watch: launchd runs yardo aws relogin when
+// the cache changes.
+const awsLoginLabel = "dev.yardo.aws-login"
+
+// yardoBin is yardo as the watch runs it: the installed one, else this.
+var yardoBin = func() string {
+	if p, err := exec.LookPath("yardo"); err == nil {
+		return p
+	}
+	p, _ := os.Executable()
+	return p
+}
+
+func awsLoginAgent(e *Env) launchAgent {
+	return launchAgent{label: awsLoginLabel, args: []string{yardoBin(), "aws", "relogin"},
+		env:   map[string]string{"PATH": agentPath(e), "HOME": e.Home},
+		watch: []string{filepath.Join(e.Home, awsCacheDir[2:])}, log: MCPLog(e.Home)}
+}
+
 // awsLoginThere: the watch's files are as they should be, and it's on.
 func awsLoginThere(ctx context.Context, e *Env) bool {
+	if onMac(e) {
+		return launchdCurrent(ctx, e, awsLoginAgent(e))
+	}
 	for _, w := range awsLoginFiles(e) {
 		if !same(e.Path(w.to), w) {
 			return false
@@ -1049,6 +1164,9 @@ func awsLoginThere(ctx context.Context, e *Env) bool {
 
 // ensureAWSLogin writes the watch and turns it on.
 func ensureAWSLogin(ctx context.Context, e *Env) error {
+	if onMac(e) {
+		return launchdEnsure(ctx, e, awsLoginAgent(e))
+	}
 	changed := false
 	for _, w := range awsLoginFiles(e) {
 		if p := e.Path(w.to); !same(p, w) {

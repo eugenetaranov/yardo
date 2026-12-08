@@ -83,13 +83,13 @@ func TestMCPFiles(t *testing.T) {
 	}
 	// The catalog is this version's: its mcp-sync may run on it; one spec
 	// older, and it isn't.
-	if !MCPCatalogCurrent(e.Root, e.Share) {
+	if !MCPCatalogCurrent(e.Root, e.Share, e.OS, e.Home) {
 		t.Error("MCPCatalogCurrent after Apply = false")
 	}
 	if err := os.WriteFile(e.Path(mcpCatalog+"/github.spec"), []byte("older"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if MCPCatalogCurrent(e.Root, e.Share) {
+	if MCPCatalogCurrent(e.Root, e.Share, e.OS, e.Home) {
 		t.Error("MCPCatalogCurrent with an older spec = true")
 	}
 	apply(t, e, st)

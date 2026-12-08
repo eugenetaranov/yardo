@@ -123,7 +123,9 @@ func PlanRemove(ctx context.Context, e *Env, it *catalog.Item, keep Kept) (*Remo
 	if it.Remove != "" {
 		script := fill(e, it.Remove)
 		p.acts = append(p.acts, removeAct{"its removal script", func(ctx context.Context) error {
-			_, err := e.run(ctx, Cmd{Name: "bash", Args: []string{"-c", script}, Env: AptEnv})
+			// On a Mac, as the user, as everything else there (sudo in
+			// the script for what needs root).
+			_, err := e.run(ctx, Cmd{Name: "bash", Args: []string{"-c", script}, Env: AptEnv, AsUser: e.OS == "darwin"})
 			return err
 		}})
 	}
@@ -288,6 +290,8 @@ func planUndo(ctx context.Context, e *Env, p *RemovePlan, id string, s catalog.S
 		if exists(e.Path(s.To)) {
 			p.Keep = append(p.Keep, s.To+" (holds your keys: delete it yourself)")
 		}
+	case "defaults":
+		planDefaultsUndo(ctx, e, p, s)
 	case "git_config":
 		g := gitConfigStep{s}
 		for _, kv := range g.values(e) {

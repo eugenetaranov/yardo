@@ -303,6 +303,8 @@ func New(id string, s catalog.Step) (Step, error) {
 		return aptStep{s}, nil
 	case "brew":
 		return brewStep{s}, nil
+	case "defaults":
+		return defaultsStep{s}, nil
 	case "mise":
 		return miseStep{s}, nil
 	case "apt_repo":

@@ -33,12 +33,12 @@ func loadErr(t *testing.T, local fstest.MapFS) string {
 func TestEmbeddedCatalogLoads(t *testing.T) {
 	c := load(t, nil)
 	inst, conf := c.PhaseTabs(PhaseInstall), c.PhaseTabs(PhaseConfigure)
-	if len(c.Tabs) != 15 || len(inst) != 10 || len(conf) != 5 || inst[0].ID != "lang" || inst[0].Group != "Dev" || conf[0].ID != "sysconf" {
+	if len(c.Tabs) != 16 || len(inst) != 11 || len(conf) != 5 || inst[0].ID != "lang" || inst[0].Group != "Dev" || conf[0].ID != "sysconf" {
 		t.Errorf("tabs = %+v", c.Tabs)
 	}
 	// Install tabs first, then configure: the picker's two screens.
 	for i, tb := range c.Tabs {
-		if (i < 10) != (tb.PhaseOf() == PhaseInstall) {
+		if (i < 11) != (tb.PhaseOf() == PhaseInstall) {
 			t.Errorf("tab %d %s: phase %s", i, tb.ID, tb.PhaseOf())
 		}
 	}
@@ -197,9 +197,20 @@ type = "legacy"
 	if lin.Item("penguin") == nil || lin.Elsewhere("penguin") != nil {
 		t.Error("linux: penguin missing")
 	}
-	// Today's catalog: the same on Linux, and every choice still valid.
-	if got, want := len(load(t, nil).For("linux").Items), len(load(t, nil).Items); got != want {
+	// Today's catalog: the same on Linux but for the Mac's own settings
+	// (and their tab), and every choice still valid.
+	all, onLinux := load(t, nil), load(t, nil).For("linux")
+	var macOnly int
+	for _, it := range all.Items {
+		if slices.Equal(it.OSes(), []string{"darwin"}) {
+			macOnly++
+		}
+	}
+	if got, want := len(onLinux.Items), len(all.Items)-macOnly; macOnly == 0 || got != want {
 		t.Errorf("linux catalog has %d items, want %d", got, want)
+	}
+	if slices.ContainsFunc(onLinux.Tabs, func(tb Tab) bool { return tb.ID == "mac" }) || onLinux.ChoiceOf("iterm2") != nil {
+		t.Error("linux: the Mac settings tab or choice is there")
 	}
 	for _, goos := range Systems {
 		f := load(t, nil).For(goos)
@@ -248,8 +259,9 @@ func TestPinsMatchBash(t *testing.T) {
 		for _, s := range c.Item(id).Steps {
 			n += strings.Count(s.Cmd+s.Check, v)
 		}
-		// ecc's check names the version too, so a new pin reinstalls.
-		if want := map[string]int{"ecc": 2, "mcpjungle-install": 1}[id]; n != want {
+		// ecc's check names the version too, so a new pin reinstalls;
+		// mcpjungle's Linux and Mac downloads both name it.
+		if want := map[string]int{"ecc": 2, "mcpjungle-install": 2}[id]; n != want {
 			t.Errorf("%s: %d step fields use %s=%s, want %d", id, n, name, v, want)
 		}
 	}
@@ -446,7 +458,7 @@ func TestChoices(t *testing.T) {
 	for _, ch := range c.Choices {
 		got = append(got, ch.ID)
 	}
-	if want := "lang docker k8s iac cloud agents githost jira vpn"; strings.Join(got, " ") != want {
+	if want := "lang docker k8s iac cloud agents githost mac jira vpn"; strings.Join(got, " ") != want {
 		t.Errorf("choices: %s\nwant %s", strings.Join(got, " "), want)
 	}
 	if ch := c.ChoiceOf("netbird"); ch == nil || ch.ID != "vpn" {
@@ -561,13 +573,15 @@ func TestSharesOptIn(t *testing.T) {
 // The Mac's catalog: the everyday items, and none of Linux's plumbing.
 func TestMacCatalog(t *testing.T) {
 	mac := load(t, nil).For("darwin")
-	for _, id := range []string{"mise", "essentials", "zsh", "cli", "neovim", "docker", "claude", "codex", "agentskills", "gitid", "go", "terraform", "k8s"} {
+	for _, id := range []string{"mise", "essentials", "zsh", "cli", "neovim", "docker", "claude", "codex", "agentskills", "gitid", "go", "terraform", "k8s",
+		"mcpjungle-install", "mcpjungle"} {
 		if mac.Item(id) == nil {
 			t.Errorf("%s isn't on the Mac", id)
 		}
 	}
 	linuxOnly := map[string]bool{"legacy": true, "go:docker_daemon": true, "go:docker_ports": true, "go:sshharden": true,
-		"go:fail2ban": true, "go:timezone": true, "go:mcp_user": true, "go:mcpjungle_unit": true, "go:docker_dns": true}
+		"go:fail2ban": true, "go:timezone": true, "go:mcp_user": true, "go:docker_dns": true, "go:mcp_firewall": true,
+		"go:mcp_public": true, "go:mcp_auth": true}
 	for _, it := range mac.Items {
 		for _, s := range it.Steps {
 			if linuxOnly[s.Type] {

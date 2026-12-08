@@ -21,6 +21,9 @@ type Paths struct {
 	Share, MCPCatalog string
 	// LocalCatalog holds local catalog additions (*.toml).
 	LocalCatalog string
+	// MCPEtc holds the MCP gateways' settings (<user>.env) and the specs
+	// approved (<user>.approved), where mcp-sync reads them.
+	MCPEtc string
 }
 
 // For is where yardo keeps things on the system goos, for the user whose
@@ -34,6 +37,7 @@ func For(goos, home string) Paths {
 			Share:        filepath.Join(data, "yardo"),
 			MCPCatalog:   filepath.Join(data, "mcp-catalog"),
 			LocalCatalog: filepath.Join(home, ".config", "yardo", "catalog.d"),
+			MCPEtc:       filepath.Join(home, ".config", "yardo", "mcpjungle"),
 		}
 	}
 	return Paths{
@@ -42,6 +46,7 @@ func For(goos, home string) Paths {
 		Share:        "/usr/local/share/yardo",
 		MCPCatalog:   "/usr/local/share/mcp-catalog",
 		LocalCatalog: "/etc/yardo/catalog.d",
+		MCPEtc:       "/etc/mcpjungle",
 	}
 }
 

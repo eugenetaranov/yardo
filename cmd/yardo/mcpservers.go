@@ -510,7 +510,7 @@ type syncState struct{ state, detail string }
 func mcpSyncCmd(ctx context.Context, share string, a *answers.Answers, args ...string) *exec.Cmd {
 	sync := filepath.Join(share, "mcp-sync")
 	if _, err := os.Stat(sync); share == "" || err != nil || !catalogCurrent(share) {
-		sync = "/usr/local/bin/mcp-sync"
+		sync = steps.MCPSync(goos, homeOf(a.User))
 	}
 	port := a.MCPPort
 	if port == 0 {
@@ -522,7 +522,9 @@ func mcpSyncCmd(ctx context.Context, share string, a *answers.Answers, args ...s
 }
 
 // catalogCurrent is steps.MCPCatalogCurrent; tests set it.
-var catalogCurrent = func(share string) bool { return steps.MCPCatalogCurrent("", share) }
+var catalogCurrent = func(share string) bool {
+	return steps.MCPCatalogCurrent("", share, goos, homeOf(steps.Me()))
+}
 
 // mcpStatus is each server's state (mcp-sync status), and whether the
 // gateway can't be reached; nil when mcp-sync can't say.
