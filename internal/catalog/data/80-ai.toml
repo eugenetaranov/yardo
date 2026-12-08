@@ -164,7 +164,7 @@ tab = "agents"
 after = ["claude", "codex", "opencode"]
 label = "Agent notes and safety settings for this VM"
 default = true
-source = "notes: ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md (only if absent) · ~/.claude/settings.json deny rules: no sudo, force-push or reading SSH keys and tokens · ~/.codex/config.toml sandbox · ~/.config/opencode/opencode.json permission: the same denied"
+source = "notes: ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md (only if absent) · ~/.claude/settings.json deny rules: no sudo, force-push or reading SSH keys and tokens · ~/.codex/config.toml sandbox · ~/.config/opencode/opencode.json permissions: the same commands and reads denied"
 
 [[item.step]]
 type = "file"

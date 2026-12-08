@@ -16,7 +16,7 @@ A `dotfiles` item on the Git & SSH tab (under This VM) SHALL ask for a repo URL,
 The `agentcfg` item on the Agents tab (under This VM), labelled "Agent notes and safety settings for this VM", SHALL write agent notes (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md`, only if absent) and safety settings for each installed agent, merging them into existing files rather than replacing them:
 - For Claude Code, permission rules in `~/.claude/settings.json` that deny `git push --force`, `sudo`, and reads of `~/.mcp/**`, `~/.ssh/**`, `~/.config/yardo/agent.env`, `~/.aws/**`, `~/.kube/**`, `~/.config/gh/**`, `~/.docker/config.json` and `~/.git-credentials`.
 - For Codex, `approval_policy` and `sandbox_mode` in `~/.codex/config.toml`.
-- For OpenCode, `permission` in `~/.config/opencode/opencode.json`: `bash` denies `git push --force*`, `git push -f*` and `sudo *`, and `external_directory` denies the paths Claude Code's read rules deny. A rule that was a single action becomes that action for `*`.
+- For OpenCode (1.14 or later), deny rules appended to `permissions` in `~/.config/opencode/opencode.json`, after the user's own: `shell` for `git push --force*`, `git push -f*` and `sudo *`, `read` for the paths Claude Code's read rules deny, and `external_directory` for the directories among them (OpenCode checks a path outside the project by its directory). The same rules written in the older form (`permission`) are taken out of it; the user's own rules there stay.
 - A "Pushing" section in the agent notes, asking agents to push only to non-default branches.
 
 #### Scenario: Existing settings kept
@@ -24,15 +24,15 @@ The `agentcfg` item on the Agents tab (under This VM), labelled "Agent notes and
 - **THEN** after the run it still has that block and also the deny rules
 
 #### Scenario: OpenCode
-- **WHEN** the item is applied for a user with OpenCode whose `permission.bash` is `"allow"`
-- **THEN** `permission.bash` is `{"*": "allow"}` plus the denied commands, `permission.external_directory` denies `~/.ssh/**`, and `~/.config/opencode/AGENTS.md` has the agentsafe section
+- **WHEN** the item is applied for a user with OpenCode whose `permissions` start with a `shell` rule allowing `*`
+- **THEN** that rule stays first, followed by deny rules for `shell` `sudo *`, `read` `~/.ssh/**` and `~/.git-credentials` and `external_directory` `~/.ssh/**`, and `~/.config/opencode/AGENTS.md` has the agentsafe section
 
 #### Scenario: Cloud credentials
 - **WHEN** the item is applied for a user with Claude Code
 - **THEN** `~/.claude/settings.json` denies `Read(~/.aws/**)` and `Read(~/.kube/**)`, along with the rules it had
 
 ### Requirement: Gateway wired into more agents
-Agent wiring SHALL also register the MCPJungle gateway with OpenCode (`mcp` in `~/.config/opencode/opencode.json`) and Goose (`extensions` in `~/.config/goose/config.yaml`), when they are installed. It SHALL do this once, and SHALL keep the other settings in those files.
+Agent wiring SHALL also register the MCPJungle gateway with OpenCode (`mcp.servers` in `~/.config/opencode/opencode.json`, OpenCode 1.14 or later; an `mcpjungle` server in the older place, `mcp`, is moved) and Goose (`extensions` in `~/.config/goose/config.yaml`), when they are installed. It SHALL do this once, and SHALL keep the other settings in those files.
 
 #### Scenario: OpenCode
 - **WHEN** `opencode` and `mcpjungle` are picked with wiring on

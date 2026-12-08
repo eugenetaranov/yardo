@@ -1,7 +1,10 @@
 package steps
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,8 +81,9 @@ func TestClaudeNoAttribution(t *testing.T) {
 	}
 }
 
-// OpenCode gets the same commands and credentials denied, merged into its
-// own rules; a rule that was one action stays that action for the rest.
+// OpenCode gets the same commands and credentials denied, after its own
+// rules; what yardo wrote in the older form (permission) moves over, the
+// user's own rules there stay.
 func TestAgentSafeOpenCode(t *testing.T) {
 	x := &fakeExec{reply: func(c Cmd) ([]byte, error) {
 		if c.Name == "sh" && strings.HasSuffix(c.Args[1], " opencode") {
@@ -88,18 +92,33 @@ func TestAgentSafeOpenCode(t *testing.T) {
 		return nil, errors.New("no")
 	}}
 	e := testEnv(t, x)
-	put(t, e.Path(openCodeConfig), `{"model": "m", "permission": {"edit": "ask", "bash": "allow"}}`)
+	put(t, e.Path(openCodeConfig), `{"model": "m", "permissions": [{"action": "shell", "resource": "*", "effect": "allow"}],
+		"permission": {"edit": "ask", "bash": {"*": "allow", "sudo *": "deny"}, "read": {"~/.ssh/**": "deny"}}}`)
 	st := step(t, catalog.Step{Type: "go:agentsafe"})
 	if check(t, e, st) {
 		t.Fatal("Check = true before Apply")
 	}
 	apply(t, e, st)
-	oc := read(t, e.Path(openCodeConfig))
-	for _, want := range []string{`"model": "m"`, `"edit": "ask"`, `"*": "allow"`, `"git push --force*": "deny"`, `"sudo *": "deny"`,
-		`"external_directory": {`, `"~/.ssh/**": "deny"`, `"~/.mcp/**": "deny"`, `"~/.config/yardo/agent.env": "deny"`} {
-		if !strings.Contains(oc, want) {
-			t.Errorf("opencode.json lacks %s:\n%s", want, oc)
+	var doc struct {
+		Model       string
+		Permission  map[string]any
+		Permissions []map[string]string
+	}
+	if err := json.Unmarshal([]byte(read(t, e.Path(openCodeConfig))), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Model != "m" || len(doc.Permissions) != 1+len(openCodeDeny()) || doc.Permissions[0]["resource"] != "*" {
+		t.Errorf("model %q, permissions %v", doc.Model, doc.Permissions)
+	}
+	for _, want := range []openCodeRule{{"shell", "git push --force*"}, {"shell", "sudo *"}, {"read", "~/.ssh/**"}, {"read", "~/.git-credentials"}, {"read", "~/.config/yardo/agent.env"}, {"external_directory", "~/.mcp/**"}} {
+		if !slices.ContainsFunc(doc.Permissions, func(r map[string]string) bool {
+			return r["action"] == want.action && r["resource"] == want.resource && r["effect"] == "deny"
+		}) {
+			t.Errorf("permissions lack %v: %v", want, doc.Permissions)
 		}
+	}
+	if fmt.Sprint(doc.Permission) != "map[bash:map[*:allow] edit:ask]" {
+		t.Errorf("permission = %v", doc.Permission)
 	}
 	if got := read(t, e.Path(openCodeNotes)); got != pushing {
 		t.Errorf("AGENTS.md = %q", got)
@@ -109,5 +128,27 @@ func TestAgentSafeOpenCode(t *testing.T) {
 	}
 	if _, changed, err := openCodeSafe([]byte("// mine\n{}")); err == nil || changed {
 		t.Errorf("JSONC: changed %v, err %v", changed, err)
+	}
+}
+
+// OpenCode's read rules are Claude Code's, every one; its outside-directory
+// rules only the directories, a file's path never matching there.
+func TestOpenCodeRules(t *testing.T) {
+	read := openCodeRead()
+	if want := []string{"~/.mcp/**", "~/.ssh/**", "~/.config/yardo/agent.env", "~/.aws/**", "~/.kube/**", "~/.config/gh/**", "~/.docker/config.json", "~/.git-credentials"}; !slices.Equal(read, want) {
+		t.Errorf("read = %q", read)
+	}
+	if got, want := openCodeOut(), []string{"~/.mcp/**", "~/.ssh/**", "~/.aws/**", "~/.kube/**", "~/.config/gh/**"}; !slices.Equal(got, want) {
+		t.Errorf("external_directory = %q", got)
+	}
+	b, changed, err := openCodeSafe(nil)
+	if err != nil || !changed || !strings.Contains(string(b), `"$schema"`) {
+		t.Fatalf("changed %v, err %v:\n%s", changed, err, b)
+	}
+	if _, changed, _ := openCodeSafe(b); changed {
+		t.Error("a second merge changed it again")
+	}
+	if _, _, err := openCodeSafe([]byte(`{"permissions": {"shell": "allow"}}`)); err == nil {
+		t.Error("permissions not a list: no error")
 	}
 }

@@ -2,6 +2,7 @@ package steps
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -356,7 +357,7 @@ func TestMCPWireOpenCodeGoose(t *testing.T) {
 	}
 	apply(t, e, st)
 	oc := read(t, e.Path(openCodeConfig))
-	if !strings.Contains(oc, `"$schema"`) || !strings.Contains(oc, `"url": "http://localhost:8080/mcp"`) || !strings.Contains(oc, `"type": "remote"`) {
+	if !strings.Contains(oc, `"$schema"`) || !strings.Contains(oc, `"servers": {`) || !strings.Contains(oc, `"url": "http://localhost:8080/mcp"`) || !strings.Contains(oc, `"type": "remote"`) {
 		t.Errorf("opencode.json:\n%s", oc)
 	}
 	g := read(t, e.Path(gooseConfig))
@@ -810,5 +811,29 @@ func TestMCPServersMissingOff(t *testing.T) {
 	put(t, e.Path("~/.mcp/off"), "")
 	if got := miss(); len(got) != 0 {
 		t.Errorf("all off: missing %q", got)
+	}
+}
+
+// The gateway moves from OpenCode's older mcp.mcpjungle to mcp.servers,
+// the user's other servers and settings kept.
+func TestOpenCodeWiredMoves(t *testing.T) {
+	cur := []byte(`{"model": "m", "mcp": {"mcpjungle": {"type": "remote", "url": "http://localhost:8080/mcp", "enabled": true}, "servers": {"mine": {"type": "local", "command": ["x"]}}}}`)
+	b, changed, err := openCodeWired(cur, "http://localhost:8080/mcp", nil)
+	if err != nil || !changed {
+		t.Fatalf("changed %v, err %v", changed, err)
+	}
+	var doc struct {
+		Model string
+		MCP   map[string]any
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	servers, _ := doc.MCP["servers"].(map[string]any)
+	if doc.Model != "m" || doc.MCP["mcpjungle"] != nil || servers["mine"] == nil || servers["mcpjungle"] == nil {
+		t.Errorf("config:\n%s", b)
+	}
+	if _, changed, _ := openCodeWired(b, "http://localhost:8080/mcp", nil); changed {
+		t.Error("a second wiring changed it again")
 	}
 }

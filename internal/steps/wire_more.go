@@ -11,7 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The gateway in OpenCode (~/.config/opencode/opencode.json, "mcp") and
+// The gateway in OpenCode (~/.config/opencode/opencode.json, "mcp.servers") and
 // Goose (~/.config/goose/config.yaml, "extensions"), each file's other
 // settings kept.
 const (
@@ -27,22 +27,41 @@ func readOrEmpty(e *Env, p string) ([]byte, error) {
 	return b, err
 }
 
-// openCodeWired returns OpenCode's config with the mcpjungle remote server
-// at url, sending hdr (none: no headers), and whether that changes it.
-func openCodeWired(cur []byte, url string, hdr map[string]string) ([]byte, bool, error) {
+// openCodeJSON reads an OpenCode config (none: an empty one with the
+// schema), for what.
+func openCodeJSON(cur []byte, what string) (map[string]any, error) {
 	doc := map[string]any{}
-	if len(bytes.TrimSpace(cur)) > 0 {
-		if err := json.Unmarshal(cur, &doc); err != nil {
-			return nil, false, fmt.Errorf("%s isn't plain JSON (comments?): add the mcpjungle server yourself: %w", openCodeConfig, err)
-		}
-	} else {
+	if len(bytes.TrimSpace(cur)) == 0 {
 		doc["$schema"] = "https://opencode.ai/config.json"
+		return doc, nil
 	}
-	servers, _ := doc["mcp"].(map[string]any)
+	if err := json.Unmarshal(cur, &doc); err != nil {
+		return nil, fmt.Errorf("%s isn't plain JSON (comments?): %s yourself: %w", openCodeConfig, what, err)
+	}
+	return doc, nil
+}
+
+// openCodeWired returns OpenCode's config with the mcpjungle remote server
+// in mcp.servers at url, sending hdr (none: no headers), and whether that
+// changes it. The older form's mcp.mcpjungle (OpenCode before 1.14) goes.
+func openCodeWired(cur []byte, url string, hdr map[string]string) ([]byte, bool, error) {
+	doc, err := openCodeJSON(cur, "add the mcpjungle server")
+	if err != nil {
+		return nil, false, err
+	}
+	m, _ := doc["mcp"].(map[string]any)
+	if m == nil {
+		m = map[string]any{}
+	}
+	servers, _ := m["servers"].(map[string]any)
 	if servers == nil {
 		servers = map[string]any{}
 	}
-	want := map[string]any{"type": "remote", "url": url, "enabled": true}
+	_, old := m["mcpjungle"]
+	if s, _ := servers["mcpjungle"].(map[string]any); !old && s != nil && s["url"] == url && sameHeaders(s["headers"], hdr) && s["disabled"] != true {
+		return cur, false, nil
+	}
+	want := map[string]any{"type": "remote", "url": url}
 	if len(hdr) > 0 {
 		h := map[string]any{}
 		for k, v := range hdr {
@@ -50,11 +69,10 @@ func openCodeWired(cur []byte, url string, hdr map[string]string) ([]byte, bool,
 		}
 		want["headers"] = h
 	}
-	if s, _ := servers["mcpjungle"].(map[string]any); s != nil && s["url"] == url && sameHeaders(s["headers"], hdr) {
-		return cur, false, nil
-	}
+	delete(m, "mcpjungle")
 	servers["mcpjungle"] = want
-	doc["mcp"] = servers
+	m["servers"] = servers
+	doc["mcp"] = m
 	b, err := json.MarshalIndent(doc, "", "  ")
 	return append(b, '\n'), true, err
 }

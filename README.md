@@ -612,7 +612,8 @@ installed by hand.
    agents left to run unattended (Claude Code may not force-push, sudo, or
    read `~/.mcp`, `~/.ssh`, the agent keys, `~/.aws`, `~/.kube`, gh's,
    Docker's or git's stored credentials; Codex asks first and works in
-   a sandbox; both are told never to rewrite pushed history; merged
+   a sandbox; OpenCode is denied the same commands and reads; all are
+   told never to rewrite pushed history; merged
    into your settings, not replacing them), agent API keys (Anthropic,
    OpenAI, Gemini), and MCP servers on the MCPJungle gateway (GitHub,
    Jira, Confluence, Bitbucket, Linear, Slack, Figma; Postgres, MySQL,
