@@ -41,7 +41,9 @@ jobs:
 
   # The Mac: its build, the tests, and the MCP specs with macOS's bash 3.2.
   macos:
-    runs-on: macos-latest
+    # Intel: GitHub's arm64 Macs were too busy to take the job at all
+    # (cancelled unstarted); the arm64 build is cross-compiled below.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -50,8 +52,8 @@ jobs:
       - name: Build (darwin amd64, arm64)
         run: |
           for a in amd64 arm64; do CGO_ENABLED=0 GOOS=darwin GOARCH=$a go build -o bin/yardo-darwin-$a ./cmd/yardo; done
-          ./bin/yardo-darwin-arm64 --version
-          ./bin/yardo-darwin-arm64 --list | head
+          ./bin/yardo-darwin-$(go env GOARCH) --version
+          ./bin/yardo-darwin-$(go env GOARCH) --list | head
       - name: Run tests
         run: go test -race ./...
       - name: MCP specs and mcp-sync parse with bash 3.2
