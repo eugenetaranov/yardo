@@ -13,6 +13,10 @@ func TestEncodeReadByBash(t *testing.T) {
 	if err != nil {
 		t.Skip("no bash")
 	}
+	// The bash installer is Linux's, bash 4 or later: a Mac's own is 3.2.
+	if v, _ := exec.Command(bash, "-c", "echo ${BASH_VERSINFO[0]}").Output(); strings.TrimSpace(string(v)) < "4" {
+		t.Skipf("%s is bash %s: yardo.sh needs 4 or later", bash, strings.TrimSpace(string(v)))
+	}
 	b, err := os.ReadFile("../assets/yardo.sh")
 	if err != nil {
 		t.Skip("bash installer gone")
