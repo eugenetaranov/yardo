@@ -218,11 +218,23 @@ k8s_delete_ns() {
 
 # --- Terraform ---------------------------------------------------------
 
-# tfreset [workspace]: a fresh init -upgrade, then a workspace (picked).
+# tfreset [-u|-f] [workspace]: init again, then a workspace (picked).
+# Fast by default: the backend and workspace are reset, but the modules and
+# providers already in .terraform and the lock file stay, so nothing is
+# downloaded again (providers new to this directory come from the plugin
+# cache). -u: the newest versions the constraints allow (init -upgrade,
+# the lock file updated). -f: from scratch, as before (.terraform and the
+# lock file deleted, every module and provider downloaded again).
 tfreset() {
   local ws
-  rm -rf .terraform .terraform.lock.hcl
-  terraform init -upgrade || return
+  case $1 in
+    -u) shift; terraform init -upgrade -reconfigure || return ;;
+    -f) shift; rm -rf .terraform .terraform.lock.hcl; terraform init -upgrade || return ;;
+    *)
+      rm -f .terraform/terraform.tfstate .terraform/environment
+      terraform init -reconfigure || return
+      ;;
+  esac
   if [ -n "$1" ]; then
     ws=$1
   else
