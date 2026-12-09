@@ -265,8 +265,14 @@ func TestMCPSyncAlways(t *testing.T) {
 		t.Fatal("mcp_sync is not an Always step")
 	}
 	apply(t, e, st)
-	if got := x.commands(); len(got) != 1 || got[0] != "(as user) env MCP_DIR=/home/ada/.mcp MCP_CATALOG="+mcpCatalog+" MCPJUNGLE_REGISTRY=http://127.0.0.1:8080 /usr/local/bin/mcp-sync update github" {
+	if got := x.commands(); len(got) != 1 || got[0] != "(as user) env MCP_DIR=/home/ada/.mcp MCP_CATALOG="+mcpCatalog+" MCPJUNGLE_REGISTRY=http://127.0.0.1:8080 /usr/local/bin/mcp-sync update --daily github" {
 		t.Errorf("ran %q", got)
+	}
+	// Fix: the newest versions now, not once a day.
+	x.ran, e.Reinstall = nil, true
+	apply(t, e, st)
+	if got := x.commands(); len(got) != 1 || !strings.HasSuffix(got[0], "/mcp-sync update github") {
+		t.Errorf("on Fix, ran %q", got)
 	}
 }
 

@@ -1460,3 +1460,59 @@ exit 0`, digest, ran, status),
 		t.Errorf("working: %v %s, runs %q", err, out, runs())
 	}
 }
+
+// update pulls an image once however many servers run it; update --daily
+// (each yardo run) pulls nothing when the last update was under a day ago.
+func TestMCPSyncUpdateOnce(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("no jq")
+	}
+	root := t.TempDir()
+	mcp, cat := filepath.Join(root, "mcp"), filepath.Join(root, "catalog")
+	mkdirAll(t, cat, 0o755)
+	spec, err := os.ReadFile("conf/mcp-catalog/aws.spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"aws-a", "aws-b"} {
+		mkdirAll(t, filepath.Join(mcp, n), 0o700)
+		putFile(t, filepath.Join(cat, n+".spec"), spec, 0o644)
+		putFile(t, filepath.Join(mcp, n, "env"), []byte("AWS_REGION=eu-west-1\n"), 0o600)
+	}
+	pulls := filepath.Join(root, "pulls")
+	bin := fakeBin(t, map[string]string{
+		"mcpjungle": "exit 0",
+		"docker": fmt.Sprintf(`case "$1 $2" in
+  "pull -q") echo "$3" >> %s ;;
+  "image inspect") echo "public.ecr.aws/mcp-proxy-for-aws/mcp-proxy-for-aws@sha256:abc" ;;
+esac
+exit 0`, pulls),
+	})
+	jq, _ := exec.LookPath("jq")
+	env := []string{fmt.Sprintf("PATH=%s:%s:/usr/bin:/bin", bin, filepath.Dir(jq)), "HOME=" + root, "MCP_DIR=" + mcp, "MCP_CATALOG=" + cat, "MCPJUNGLE_REGISTRY=http://127.0.0.1:1"}
+	count := func(args ...string) int {
+		t.Helper()
+		_ = os.Remove(pulls)
+		if out, err := mcpSync(t, env, append(args, "aws-a", "aws-b")...); err != nil {
+			t.Fatalf("%v: %v:\n%s", args, err, out)
+		}
+		b, _ := os.ReadFile(pulls)
+		return strings.Count(string(b), "\n")
+	}
+	if n := count("update"); n != 1 {
+		t.Errorf("update: %d pulls of the image two servers share", n)
+	}
+	if n := count("update", "--daily"); n != 0 {
+		t.Errorf("update --daily, updated just now: %d pulls", n)
+	}
+	old := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(filepath.Join(mcp, ".updated"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if n := count("update", "--daily"); n != 1 {
+		t.Errorf("update --daily, a day on: %d pulls", n)
+	}
+	if n := count("update"); n != 1 {
+		t.Errorf("update, updated just now: %d pulls", n)
+	}
+}

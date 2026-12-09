@@ -310,8 +310,17 @@ if [ "${1:-}" = restart ]; then
   set --
 fi
 
+# update: each server's image and package resolved to what's newest first.
+# update --daily (each yardo run): only when the last update was a day
+# ago or more, a plain sync otherwise; .updated marks the last one.
 UPDATE=
-[ "${1:-}" = update ] && { UPDATE=1; shift; }
+if [ "${1:-}" = update ]; then
+  UPDATE=1; shift
+  if [ "${1:-}" = --daily ]; then
+    shift
+    [ -z "$(find "$MCP_DIR/.updated" -mmin -1440 2>/dev/null)" ] || UPDATE=
+  fi
+fi
 STATUS=
 [ "${1:-}" = status ] && { STATUS=1; shift; }
 SOURCE=
@@ -549,6 +558,17 @@ update_ok() {
   return 1
 }
 
+# seen KIND KEY — what this run looked up for KEY already (an image's
+# digest, a package's newest version); saw KIND KEY VALUE records it.
+# Servers sharing an image (five Kubernetes clusters) pull it once.
+SEEN=
+seen() { printf '%s\n' "$SEEN" | awk -v k="$1" -v n="$2" '$1 == k && $2 == n { print $3; exit }'; }
+saw() {
+  [ -n "$3" ] || return 0
+  SEEN="$SEEN
+$1 $2 $3"
+}
+
 # resolve NAME — NAME's image tag and package resolved to what's newest
 # (spec vars in scope), when updating or never resolved. One it can't
 # look up keeps what it was; never resolved, it runs by tag and name.
@@ -562,9 +582,11 @@ resolve() {
   fi
   case "$IMAGE" in
     *@sha256:*|sha256:*) ;; # pinned; sha256:… a local build's ID
-    *) if docker pull -q "$IMAGE" >/dev/null 2>&1; then
+    *) _img=$(seen image "$IMAGE")
+       if [ -z "$_img" ] && docker pull -q "$IMAGE" >/dev/null 2>&1; then
          _img=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE" 2>/dev/null |
            grep -F "${IMAGE%:*}@sha256:" | head -n 1)
+         saw image "$IMAGE" "$_img"
        fi ;;
   esac
   set -f
@@ -572,7 +594,11 @@ resolve() {
   _p=$(pkg_of ${IMAGE_ARGS:-} $(if command -v image_args >/dev/null 2>&1; then ENV_FILE="$MCP_DIR/$1/env" image_args; fi))
   set +f
   if [ -n "$_p" ]; then
-    _v=$(latest_pkg "${_p%% *}" "${_p#* }")
+    _v=$(seen package "${_p%% *}:${_p#* }")
+    if [ -z "$_v" ]; then
+      _v=$(latest_pkg "${_p%% *}" "${_p#* }")
+      saw package "${_p%% *}:${_p#* }" "$_v"
+    fi
     [ -z "$_v" ] || _pkg="${_p#* }@$_v"
   fi
   # A newer image that doesn't work with what the server talks to (its
@@ -963,6 +989,7 @@ for NAME in $want; do
 done
 
 [ -n "$STATUS" ] && exit 0
+[ -z "$UPDATE" ] || : > "$MCP_DIR/.updated"
 
 # Deregister servers that were synced before but are no longer enabled.
 for reg in "$MCP_DIR"/*/.registered.json; do

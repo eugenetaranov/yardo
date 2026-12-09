@@ -188,16 +188,24 @@ No catalog MCP server spec SHALL pin a version. An image SHALL be named by a tag
 - **WHEN** a spec's `IMAGE` names a digest or has no tag, or a package run with `npx -y` or `uvx` carries a version
 - **THEN** the spec test fails, naming the spec
 
-### Requirement: MCP servers resolved on each run
-mcp-sync SHALL resolve what each catalog server runs: the tag's current digest, pulled, and the package's newest version on npm or PyPI. It SHALL record both in the server's `.resolved` file and register the server with them. It SHALL resolve a server when first synced and on `mcp-sync update`, which every yardo run and `sudo yardo mcp update` run. Between updates a server SHALL run what was recorded. A failed lookup SHALL keep what was recorded. A server from elsewhere SHALL NOT be resolved.
+### Requirement: MCP servers resolved once a day
+mcp-sync SHALL resolve what each catalog server runs: the tag's current digest, pulled, and the package's newest version on npm or PyPI. It SHALL record both in the server's `.resolved` file and register the server with them. It SHALL resolve a server when first synced and on `mcp-sync update`, which `sudo yardo mcp update` and Fix run. A yardo run SHALL run `mcp-sync update --daily`, which resolves only when the last update (`~/.mcp/.updated`) was a day ago or more, and otherwise syncs. In one update, each image and package SHALL be looked up once, however many servers run it. Between updates a server SHALL run what was recorded. A failed lookup SHALL keep what was recorded. A server from elsewhere SHALL NOT be resolved.
 
 #### Scenario: Resolved once, kept until update
 - **WHEN** a catalog server is synced for the first time
 - **THEN** its image runs by the digest its tag pointed to, and its package at its newest version, both recorded in `.resolved`
 - **WHEN** upstream publishes a newer version and mcp-sync runs without `update`
 - **THEN** the server still runs what was recorded
-- **WHEN** a yardo run calls `mcp-sync update`
+- **WHEN** a yardo run calls `mcp-sync update --daily` a day or more after the last update
 - **THEN** the newer version is recorded, the server is registered again with it, and mcp-sync says `<name>: now <package>, <image>`
+
+#### Scenario: Not again within a day
+- **WHEN** a yardo run calls `mcp-sync update --daily` under a day after the last update
+- **THEN** nothing is pulled or looked up, and the servers are synced as they are
+
+#### Scenario: One pull per image
+- **WHEN** five servers run the same image and `mcp-sync update` runs
+- **THEN** the image is pulled once
 
 #### Scenario: Registry unreachable
 - **WHEN** `mcp-sync update` can't reach npm, PyPI or the image's registry

@@ -698,8 +698,9 @@ installed by hand.
    `sudo yardo mcp update`, `sudo yardo mcp status`,
    `sudo yardo mcp off|on [<name>…]` (no name: all of them),
    `sudo yardo mcp restart [<name>…]`. **Versions**: yardo pins none, so
-   none it ships is outdated. Each run (and `sudo yardo mcp update`) moves
-   each server to what's newest: its image's tag pulled and its digest
+   none it ships is outdated. A run, once a day (Fix and `sudo yardo mcp
+   update` at once), moves each server to what's newest, each image and
+   package looked up once however many servers share it: its image's tag pulled and its digest
    kept, its npx/uvx package's newest version on npm or PyPI, both in
    `~/.mcp/<name>/.resolved`. Between runs a server runs exactly that, and
    its row says which (`2.2.0 · sha256:abc1234`); a registry that can't be
@@ -1263,7 +1264,7 @@ HOST=ubuntu@10.0.0.5 task e2e   # every item on a throwaway machine over SSH
 
 MCP server specs pin nothing: an image is named by a tag (`:latest`,
 `node:lts-slim`) and an `npx`/`uvx` package by its name, or the spec test
-fails. mcp-sync resolves them on each run (see MCP servers). Before a
+fails. mcp-sync resolves them once a day on a run (see MCP servers). Before a
 release, drop a server its maker retired and check that a description
 saying read-only still is.
 
