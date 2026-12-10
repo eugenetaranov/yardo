@@ -265,6 +265,119 @@ elif [ -n "$BASH_VERSION" ]; then
   complete -F _tfreset tfreset
 fi
 
+# -target addresses: what this directory's .tf files declare (resource
+# "t" "n" → t.n, module "m" → module.m), and what its state holds, cached
+# in .terraform/state-list.<workspace>: state list takes long on a large
+# state, so the cached list shows at once and is refreshed behind it.
+_tf_decl() {
+  sed -nE 's/^[[:space:]]*resource[[:space:]]+"([^"]+)"[[:space:]]+"([^"]+)".*/\1.\2/p
+           s/^[[:space:]]*module[[:space:]]+"([^"]+)".*/module.\1/p' "$@" 2>/dev/null
+}
+
+_tf_cache() {
+  local ws=$TF_WORKSPACE
+  [ -n "$ws" ] || ws=$(cat .terraform/environment 2>/dev/null)
+  printf '.terraform/state-list.%s' "${ws:-default}"
+}
+
+# _tf_refresh CACHE: state list into CACHE, whole or not at all; one
+# at a time (a lock left over 30 minutes is a dead one's).
+_tf_refresh() {
+  find "$1.lock" -maxdepth 0 -mmin +30 -exec rmdir {} \; 2>/dev/null
+  mkdir "$1.lock" 2>/dev/null || return 0
+  TF_INPUT=0 terraform state list > "$1.tmp" 2>/dev/null && mv "$1.tmp" "$1"
+  rm -f "$1.tmp"; rmdir "$1.lock"
+}
+
+# _tf_pick [query]: addresses picked with fzf (Tab marks several).
+# Ctrl-R reloads the cache, refreshed since. No cache yet: the state's
+# addresses stream in, and are cached when they all came.
+_tf_pick() {
+  local c d picked
+  c=$(_tf_cache) d=$(mktemp -d) || return
+  _tf_decl ./*.tf > "$d/decl"
+  set -- fzf -m --prompt='Targets: ' --query="$1" --header='Tab: mark · Ctrl-R: reload' \
+    --bind "ctrl-r:reload(cat '$d/decl' '$c' 2>/dev/null | awk '!s[\$0]++')"
+  if [ ! -d .terraform ]; then
+    picked=$("$@" < "$d/decl")
+  elif [ -f "$c" ]; then
+    picked=$(cat "$d/decl" "$c" | awk '!s[$0]++' | "$@")
+    (_tf_refresh "$c" >/dev/null 2>&1 &)
+  else
+    picked=$({ cat "$d/decl"
+               { TF_INPUT=0 terraform state list 2>/dev/null; echo $? > "$d/list"; } |
+                 { tee "$c.tmp"; echo $? > "$d/tee"; }
+             } | awk '!s[$0]++' | "$@")
+    if [ "$(cat "$d/list" "$d/tee" 2>/dev/null)" = "0
+0" ]; then mv "$c.tmp" "$c"; else rm -f "$c.tmp"; fi
+  fi
+  rm -rf "$d"
+  [ -n "$picked" ] || return 1
+  printf '%s\n' "$picked"
+}
+
+# tft [query] | tft -f <file.tf ...>: -target=… flags, for any command:
+# picked (fzf, the query typed), or everything the files declare.
+#   tfa $(tft auth service)
+tft() {
+  local a
+  if [ "$1" = -f ]; then
+    shift
+    a=$(_tf_decl "$@")
+    [ -n "$a" ] || { echo "tft: no resource or module in $*" >&2; return 1; }
+  else
+    a=$(_tf_pick "$*") || return
+  fi
+  printf '%s\n' "$a" | sed 's/^/-target=/' | paste -sd' ' -
+}
+
+# tfat|tfpt <file.tf ...> [args]: apply (plan) everything the files declare,
+# the other args first (-var-file=dev.tfvars). The command it runs goes
+# into history, to run again or edit.
+_tf_files() {
+  local a t sub=$1 files=() args=() tg=()
+  shift
+  for a; do case $a in *.tf) files+=("$a") ;; *) args+=("$a") ;; esac; done
+  [ ${#files[@]} -gt 0 ] || { echo "Usage: tf${sub%"${sub#?}"}t <file.tf ...> [args]"; return 2; }
+  for a in "${files[@]}"; do [ -f "$a" ] || { echo "$a: no such file" >&2; return 1; }; done
+  while IFS= read -r t; do [ -n "$t" ] && tg+=("-target=$t"); done <<EOF
+$(_tf_decl "${files[@]}")
+EOF
+  [ ${#tg[@]} -gt 0 ] || { echo "no resource or module in ${files[*]}" >&2; return 1; }
+  set -- terraform "$sub" "${args[@]}" "${tg[@]}"
+  t=$(printf '%q ' "$@")
+  if [ -n "$ZSH_VERSION" ]; then print -rs -- "${t% }"; else history -s -- "${t% }"; fi
+  printf 'Targets:\n'; printf '  %s\n' "${tg[@]#-target=}"
+  "$@"
+}
+tfat() { _tf_files apply "$@"; }
+tfpt() { _tf_files plan "$@"; }
+
+# zsh: Tab on a -target word of a Terraform command line (tfa -target,
+# terraform plan -target=auth) picks addresses with fzf, the word after
+# -target= the query; the word becomes -target=… for each. Tab anywhere
+# else does what it did.
+if [ -n "$ZSH_VERSION" ] && [[ -o interactive ]]; then
+  _tf_target() {
+    local w=${LBUFFER##* } q picked a out=
+    case "$w:${${(z)BUFFER}[1]}" in
+      -target:terraform|-target:tofu|-target:tf*|-target=*:terraform|-target=*:tofu|-target=*:tf*) ;;
+      *) zle "$_tf_tab"; return ;;
+    esac
+    q=${w#-target}; q=${q#=}
+    picked=$(_tf_pick "$q")
+    zle reset-prompt
+    [ -n "$picked" ] || return 0
+    while IFS= read -r a; do out+="-target=${(q)a} "; done <<< "$picked"
+    LBUFFER=${LBUFFER%"$w"}$out
+  }
+  a=$(bindkey '^I'); a=${a##* }
+  [ "$a" = _tf_target ] || _tf_tab=${a:-expand-or-complete}
+  unset a
+  zle -N _tf_target
+  bindkey '^I' _tf_target
+fi
+
 alias tf-format='terraform fmt -recursive'
 
 # tflint with the terraform ruleset's style rules only.

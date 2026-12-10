@@ -572,7 +572,9 @@ installed by hand.
    `k8s_config_switch` (a menu of the kubeconfigs in `~/.kube`, then
    the picked one's contexts), `k8s_pods_restarted_pods_stats`,
    `k8s_node_terminate` and `k8s_delete_ns` (both ask first); `tfreset` (Tab completes
-   the workspaces of the `*.tfvars` here), `tf-format`, `tfl`; `aws-list-rds`, `aws-ec2-list`,
+   the workspaces of the `*.tfvars` here), `tft`, `tfat`, `tfpt` (`-target`s picked
+   with fzf, Tab on `tfa -target`, or every resource and module a file declares:
+   `tfat network.tf -var-file=dev.tfvars`), `tf-format`, `tfl`; `aws-list-rds`, `aws-ec2-list`,
    `ec2ctl`; `openssl_connect`, `openssl_info_text`.
 9. **System → System (root):** etckeeper, admin and debug tools (dig, mtr, tcpdump,
    iperf3, nmap, strace, htop, btop, ncdu, …), NFS/SMB clients.
