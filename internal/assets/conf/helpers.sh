@@ -246,6 +246,25 @@ tfreset() {
   terraform workspace select "$ws"
 }
 
+# tfreset <Tab>: the workspaces named by the *.tfvars here
+# (dev-us-east-1.tfvars → dev-us-east-1); Tab again cycles through them.
+if [ -n "$ZSH_VERSION" ]; then
+  _tfreset() {
+    local f ws=()
+    setopt localoptions nullglob
+    for f in *.tfvars; do ws+=("${f%.tfvars}"); done
+    _arguments '-u[newest versions the constraints allow]' '-f[from scratch]' "1:workspace:(${ws[*]})"
+  }
+  (( $+functions[compdef] )) && compdef _tfreset tfreset
+elif [ -n "$BASH_VERSION" ]; then
+  _tfreset() {
+    local f ws=()
+    for f in *.tfvars; do [ -e "$f" ] && ws+=("${f%.tfvars}"); done
+    COMPREPLY=($(compgen -W "-u -f ${ws[*]}" -- "${COMP_WORDS[COMP_CWORD]}"))
+  }
+  complete -F _tfreset tfreset
+fi
+
 alias tf-format='terraform fmt -recursive'
 
 # tflint with the terraform ruleset's style rules only.
