@@ -240,11 +240,11 @@ func TestHelpersLoadOverTerraformAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	var aliases string
-	for _, a := range []string{"tf", "tfa", "tfd", "tfp", "tft", "tfs", "tfw", "tfat", "tfpt", "tftargets", "tfd"} {
+	for _, a := range []string{"tf", "tfa", "tfd", "tfp", "tft", "tfs", "tfw", "tfat", "tfpt", "tftargets", "tfd", "tfatg", "tfptg"} {
 		aliases += "alias " + a + "='terraform x'; "
 	}
-	out, err := exec.Command(z, "-fc", aliases+"source "+f+" && whence -w tftargets tfat tfpt tfa tfp tfd openssl_connect").CombinedOutput()
-	if err != nil || strings.Count(string(out), ": function") != 7 {
+	out, err := exec.Command(z, "-fc", aliases+"source "+f+" && whence -w tftargets tfat tfpt tfatg tfptg tfa tfp tfd openssl_connect").CombinedOutput()
+	if err != nil || strings.Count(string(out), ": function") != 9 {
 		t.Errorf("helpers.sh over terraform's aliases: %v\n%s", err, out)
 	}
 }

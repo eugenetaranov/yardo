@@ -335,15 +335,23 @@ _tf_blocks() {
             for (l = x[1]; l <= x[2]; l++) if (own[l] != "") print own[l] } }'
 }
 
-# _tf_changed BASE: what changed since BASE (the working tree, uncommitted
-# included): the blocks with a changed line in this directory's .tf files,
-# as they were (one removed is destroyed only when targeted) and as they
-# are; every block of a new .tf file; and module.<name> for each module
-# whose source (./ or ../) has a file changed.
+# _tf_modsrc: "<name> <source>" for each module here with a local source
+# (./ or ../).
+_tf_modsrc() {
+  awk '/^module[[:space:]]+"/ { split($0, f, "\""); m = f[2] }
+       m != "" && /^[[:space:]]*source[[:space:]]*=[[:space:]]*"\.\.?\// { split($0, f, "\""); print m, f[2]; m = "" }
+       /^}/ { m = "" }' /dev/null $(_tf_here tf)
+}
+
+# _tf_changed BASE [TIP]: what changed from BASE to TIP (none: the working
+# tree, uncommitted and new files included): the blocks with a changed line
+# in this directory's .tf files, as they were (one removed is destroyed
+# only when targeted) and as they are; and module.<name> for each module
+# whose source has a file changed.
 _tf_changed() {
-  local base=$1 root f o n changed m src abs
+  local base=$1 tip=$2 root f o n changed m src abs
   root=$(cd "$(git rev-parse --show-toplevel)" && pwd -P) || return
-  git diff --name-only --relative "$base" -- '*.tf' | grep -v / | while IFS= read -r f; do
+  git diff --name-only --relative "$base" ${tip:+"$tip"} -- '*.tf' | grep -v / | while IFS= read -r f; do
     o= n=
     # @@ -old[,count] +new[,count] @@: a count of 0 is a removal (new) or
     # an insertion (old) at that line.
@@ -351,30 +359,48 @@ _tf_changed() {
       [ "${b:-1}" -gt 0 ] && o="$o $a-$((a + ${b:-1} - 1))"
       [ "${d:-1}" -gt 0 ] && n="$n $c-$((c + ${d:-1} - 1))" || n="$n $c-$c"
     done <<EOF
-$(git diff -U0 --relative "$base" -- "$f" | sed -nE 's/^@@ -([0-9]+)(,([0-9]+))? \+([0-9]+)(,([0-9]+))? @@.*/\1,\3,\4,\6/p' | awk -F, '{ print $1, ($2 == "" ? 1 : $2), $3, ($4 == "" ? 1 : $4) }')
+$(git diff -U0 --relative "$base" ${tip:+"$tip"} -- "$f" | sed -nE 's/^@@ -([0-9]+)(,([0-9]+))? \+([0-9]+)(,([0-9]+))? @@.*/\1,\3,\4,\6/p' | awk -F, '{ print $1, ($2 == "" ? 1 : $2), $3, ($4 == "" ? 1 : $4) }')
 EOF
     git show "$base:./$f" 2>/dev/null | _tf_blocks "$o"
-    [ -f "$f" ] && _tf_blocks "$n" < "$f"
+    if [ -n "$tip" ]; then git show "$tip:./$f" 2>/dev/null | _tf_blocks "$n"
+    elif [ -f "$f" ]; then _tf_blocks "$n" < "$f"; fi
   done
-  git ls-files -o --exclude-standard -- '*.tf' | grep -v / | while IFS= read -r f; do _tf_decl "$f"; done
-  changed=$(git -C "$root" diff --name-only "$base"; git -C "$root" ls-files -o --exclude-standard)
-  awk '/^module[[:space:]]+"/ { split($0, f, "\""); m = f[2] }
-       m != "" && /^[[:space:]]*source[[:space:]]*=[[:space:]]*"\.\.?\// { split($0, f, "\""); print m, f[2]; m = "" }
-       /^}/ { m = "" }' /dev/null $(_tf_here tf) |
-    while read -r m src; do
-      abs=$(cd "$src" 2>/dev/null && pwd -P) || continue
-      case $abs in "$root"/*) ;; *) continue ;; esac
-      printf '%s\n' "$changed" | awk -v p="${abs#"$root"/}/" 'index($0, p) == 1 { f = 1 } END { exit !f }' &&
-        echo "module.$m"
-    done
+  if [ -z "$tip" ]; then
+    git ls-files -o --exclude-standard -- '*.tf' | grep -v / | while IFS= read -r f; do _tf_decl "$f"; done
+  fi
+  changed=$(git -C "$root" diff --name-only "$base" ${tip:+"$tip"}
+            [ -n "$tip" ] || git -C "$root" ls-files -o --exclude-standard)
+  _tf_modsrc | while read -r m src; do
+    abs=$(cd "$src" 2>/dev/null && pwd -P) || continue
+    case $abs in "$root"/*) ;; *) continue ;; esac
+    printf '%s\n' "$changed" | awk -v p="${abs#"$root"/}/" 'index($0, p) == 1 { f = 1 } END { exit !f }' &&
+      echo "module.$m"
+  done
 }
 
-# _tf_git: _tf_changed on a branch since it left the default branch
-# (origin/HEAD, else main or master); on the default branch, the
-# uncommitted changes, or with none here the last commit. Says which on
-# stderr.
+# _tf_commits: the changes picked (fzf, Tab marks several) from the last
+# 10 commits that touched this directory or its modules' sources, the
+# uncommitted ones first: their ids, "uncommitted" for those. Only one:
+# that one.
+_tf_commits() {
+  local l
+  set -- . $(_tf_modsrc | awk '{ print $2 }')
+  l=$([ -z "$(git status --porcelain -- "$@")" ] || echo "uncommitted  your changes, not committed yet"
+      git log -10 --format='%h  %ad  %s' --date=short -- "$@")
+  [ -n "$l" ] || { echo "no commit changed this directory" >&2; return 1; }
+  [ "$(printf '%s\n' "$l" | wc -l)" -eq 1 ] ||
+    l=$(printf '%s\n' "$l" | fzf -m --prompt='Changes: ' --header='Enter: pick · Tab: mark several' \
+          --preview 'git show --stat --format="%h %an, %ad%n%s%n" --date=short {1} -- . 2>/dev/null || git diff HEAD --stat -- .') ||
+    return 1
+  printf '%s\n' "$l" | awk '{ print $1 }'
+}
+
+# _tf_git: on a branch, _tf_changed since it left the default branch
+# (origin/HEAD, else main or master), uncommitted included; on the default
+# branch, or with nothing here changed on the branch, the changes picked
+# (_tf_commits). Says which on stderr.
 _tf_git() {
-  local def b cur base what a
+  local def b cur base a p c what
   git rev-parse --git-dir >/dev/null 2>&1 || { echo "not in a git repository" >&2; return 1; }
   def=$(git rev-parse -q --verify --abbrev-ref origin/HEAD 2>/dev/null)
   if [ -z "$def" ]; then
@@ -384,18 +410,26 @@ _tf_git() {
   fi
   cur=$(git symbolic-ref -q --short HEAD)
   if [ -n "$def" ] && [ "$cur" != "${def#origin/}" ] && base=$(git merge-base "$def" HEAD 2>/dev/null); then
-    what="changes since $def (uncommitted included)"
-    a=$(_tf_changed "$base")
-  else
-    what="uncommitted changes"
-    a=$(_tf_changed HEAD)
-    if [ -z "$a" ]; then
-      what="the last commit"
-      base=$(git rev-parse -q --verify HEAD~1) || base=$(git hash-object -t tree /dev/null)
-      a=$(_tf_changed "$base")
+    a=$(_tf_changed "$base" | awk 'NF && !s[$0]++')
+    if [ -n "$a" ]; then
+      echo "From the changes since $def (uncommitted included)" >&2
+      printf '%s\n' "$a"
+      return 0
     fi
+    echo "Nothing here changed since $def: pick the changes" >&2
   fi
-  a=$(printf '%s\n' "$a" | awk 'NF && !s[$0]++')
+  p=$(_tf_commits) || return
+  a=$(printf '%s\n' "$p" | while read -r c; do
+        if [ "$c" = uncommitted ]; then _tf_changed HEAD
+        else
+          base=$(git rev-parse -q --verify "$c^") || base=$(git hash-object -t tree /dev/null)
+          _tf_changed "$base" "$c"
+        fi
+      done | awk 'NF && !s[$0]++')
+  what=$(printf '%s\n' "$p" | while read -r c; do
+    if [ "$c" = uncommitted ]; then echo "the uncommitted changes"
+    else git log -1 --format='%h %s' "$c"; fi
+  done | paste -sd';' - | sed 's/;/, /g')
   [ -n "$a" ] || { echo "no resource or module changed in $what" >&2; return 1; }
   echo "From $what" >&2
   printf '%s\n' "$a"
@@ -406,7 +440,7 @@ _tf_git() {
 # typed), everything the files declare, or what git says changed
 # (_tf_git).
 #   tfa $(tftargets auth service)
-unalias tftargets tfat tfpt 2>/dev/null
+unalias tftargets tfat tfpt tfatg tfptg 2>/dev/null
 tftargets() {
   local a
   if [ "$1" = -f ]; then
@@ -421,18 +455,18 @@ tftargets() {
   printf '%s\n' "$a" | sed 's/^/-target=/' | paste -sd' ' -
 }
 
-# tfat|tfpt <file.tf ...> | -g [args]: apply (plan) everything the files
-# declare, or what git says changed (-g), the other args first
-# (-var-file=dev.tfvars). The command it runs goes into history, to run
-# again or edit.
+# tfat|tfpt <file.tf ...> [args]: apply (plan) everything the files
+# declare; tfatg|tfptg [args]: what git says changed (_tf_git). The other
+# args go first (-var-file=dev.tfvars); the command it runs goes into
+# history, to run again or edit.
 _tf_files() {
-  local a t sub=$1 git= files=() args=() tg=() list
-  shift
-  for a; do case $a in -g) git=1 ;; *.tf) files+=("$a") ;; *) args+=("$a") ;; esac; done
+  local a t sub=$1 git=$2 files=() args=() tg=() list
+  shift 2
+  for a; do case $a in *.tf) files+=("$a") ;; *) args+=("$a") ;; esac; done
   if [ -n "$git" ]; then
     list=$(_tf_git) || return
   else
-    [ ${#files[@]} -gt 0 ] || { echo "Usage: tf${sub%"${sub#?}"}t <file.tf ...> | -g [args]"; return 2; }
+    [ ${#files[@]} -gt 0 ] || { echo "Usage: tf${sub%"${sub#?}"}t <file.tf ...> [args]"; return 2; }
     for a in "${files[@]}"; do [ -f "$a" ] || { echo "$a: no such file" >&2; return 1; }; done
     list=$(_tf_decl "${files[@]}")
     [ -n "$list" ] || { echo "no resource or module in ${files[*]}" >&2; return 1; }
@@ -447,8 +481,10 @@ EOF
   printf 'Targets:\n'; printf '  %s\n' "${tg[@]#-target=}"
   "$@"
 }
-tfat() { _tf_files apply "$@"; }
-tfpt() { _tf_files plan "$@"; }
+tfat() { _tf_files apply "" "$@"; }
+tfpt() { _tf_files plan "" "$@"; }
+tfatg() { _tf_files apply g "$@"; }
+tfptg() { _tf_files plan g "$@"; }
 
 # _tf_vars [args]: -var-file=<the .tfvars here>, when args have none: the
 # one there is, or one picked (fzf, the workspace's first: dev.tfvars for
