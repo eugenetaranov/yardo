@@ -229,3 +229,22 @@ func TestZshrcGcmPulls(t *testing.T) {
 		t.Errorf("gcm without the plugin: %s", out)
 	}
 }
+
+// helpers.sh loads whole after oh-my-zsh's terraform plugin: a function
+// named as one of its aliases (tft is terraform test) is a parse error in
+// zsh, and nothing after it would load.
+func TestHelpersLoadOverTerraformAliases(t *testing.T) {
+	z := needZsh(t)
+	f := filepath.Join(t.TempDir(), "helpers.sh")
+	if err := os.WriteFile(f, []byte(readEmbedded(t, "conf/helpers.sh")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var aliases string
+	for _, a := range []string{"tf", "tfa", "tfd", "tfp", "tft", "tfs", "tfw", "tfat", "tfpt", "tftargets", "tfd"} {
+		aliases += "alias " + a + "='terraform x'; "
+	}
+	out, err := exec.Command(z, "-fc", aliases+"source "+f+" && whence -w tftargets tfat tfpt tfa tfp tfd openssl_connect").CombinedOutput()
+	if err != nil || strings.Count(string(out), ": function") != 7 {
+		t.Errorf("helpers.sh over terraform's aliases: %v\n%s", err, out)
+	}
+}

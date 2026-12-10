@@ -265,11 +265,16 @@ elif [ -n "$BASH_VERSION" ]; then
   complete -F _tfreset tfreset
 fi
 
+# _tf_here EXT: this directory's *.EXT files (no glob: one that matches
+# nothing stops a zsh function).
+_tf_here() { find . -maxdepth 1 -type f -name "*.$1" | sed 's|^\./||' | sort; }
+
 # -target addresses: what this directory's .tf files declare (resource
 # "t" "n" → t.n, module "m" → module.m), and what its state holds, cached
 # in .terraform/state-list.<workspace>: state list takes long on a large
 # state, so the cached list shows at once and is refreshed behind it.
 _tf_decl() {
+  [ $# -gt 0 ] || return 0
   sed -nE 's/^[[:space:]]*resource[[:space:]]+"([^"]+)"[[:space:]]+"([^"]+)".*/\1.\2/p
            s/^[[:space:]]*module[[:space:]]+"([^"]+)".*/module.\1/p' "$@" 2>/dev/null
 }
@@ -295,7 +300,7 @@ _tf_refresh() {
 _tf_pick() {
   local c d picked
   c=$(_tf_cache) d=$(mktemp -d) || return
-  _tf_decl ./*.tf > "$d/decl"
+  _tf_decl $(_tf_here tf) > "$d/decl"
   set -- fzf -m --prompt='Targets: ' --query="$1" --header='Tab: mark · Ctrl-R: reload' \
     --bind "ctrl-r:reload(cat '$d/decl' '$c' 2>/dev/null | awk '!s[\$0]++')"
   if [ ! -d .terraform ]; then
@@ -316,42 +321,176 @@ _tf_pick() {
   printf '%s\n' "$picked"
 }
 
-# tft [query] | tft -f <file.tf ...>: -target=… flags, for any command:
-# picked (fzf, the query typed), or everything the files declare.
-#   tfa $(tft auth service)
-tft() {
+# _tf_blocks "FROM-TO ...": the resources and modules (terraform fmt's
+# layout: blocks start at column 0) that hold those lines of stdin.
+_tf_blocks() {
+  awk -v r="$1" '
+    /^[a-z]/ { a = ""; n = split($0, f, "\"")
+               if ($1 == "resource" && n >= 5) a = f[2] "." f[4]
+               else if ($1 == "module" && n >= 3) a = "module." f[2] }
+    /^}/ { own[NR] = a; a = ""; next }
+    { own[NR] = a }
+    END { n = split(r, rs, " ")
+          for (i = 1; i <= n; i++) { split(rs[i], x, "-")
+            for (l = x[1]; l <= x[2]; l++) if (own[l] != "") print own[l] } }'
+}
+
+# _tf_changed BASE: what changed since BASE (the working tree, uncommitted
+# included): the blocks with a changed line in this directory's .tf files,
+# as they were (one removed is destroyed only when targeted) and as they
+# are; every block of a new .tf file; and module.<name> for each module
+# whose source (./ or ../) has a file changed.
+_tf_changed() {
+  local base=$1 root f o n changed m src abs
+  root=$(cd "$(git rev-parse --show-toplevel)" && pwd -P) || return
+  git diff --name-only --relative "$base" -- '*.tf' | grep -v / | while IFS= read -r f; do
+    o= n=
+    # @@ -old[,count] +new[,count] @@: a count of 0 is a removal (new) or
+    # an insertion (old) at that line.
+    while read -r a b c d; do
+      [ "${b:-1}" -gt 0 ] && o="$o $a-$((a + ${b:-1} - 1))"
+      [ "${d:-1}" -gt 0 ] && n="$n $c-$((c + ${d:-1} - 1))" || n="$n $c-$c"
+    done <<EOF
+$(git diff -U0 --relative "$base" -- "$f" | sed -nE 's/^@@ -([0-9]+)(,([0-9]+))? \+([0-9]+)(,([0-9]+))? @@.*/\1,\3,\4,\6/p' | awk -F, '{ print $1, ($2 == "" ? 1 : $2), $3, ($4 == "" ? 1 : $4) }')
+EOF
+    git show "$base:./$f" 2>/dev/null | _tf_blocks "$o"
+    [ -f "$f" ] && _tf_blocks "$n" < "$f"
+  done
+  git ls-files -o --exclude-standard -- '*.tf' | grep -v / | while IFS= read -r f; do _tf_decl "$f"; done
+  changed=$(git -C "$root" diff --name-only "$base"; git -C "$root" ls-files -o --exclude-standard)
+  awk '/^module[[:space:]]+"/ { split($0, f, "\""); m = f[2] }
+       m != "" && /^[[:space:]]*source[[:space:]]*=[[:space:]]*"\.\.?\// { split($0, f, "\""); print m, f[2]; m = "" }
+       /^}/ { m = "" }' /dev/null $(_tf_here tf) |
+    while read -r m src; do
+      abs=$(cd "$src" 2>/dev/null && pwd -P) || continue
+      case $abs in "$root"/*) ;; *) continue ;; esac
+      printf '%s\n' "$changed" | awk -v p="${abs#"$root"/}/" 'index($0, p) == 1 { f = 1 } END { exit !f }' &&
+        echo "module.$m"
+    done
+}
+
+# _tf_git: _tf_changed on a branch since it left the default branch
+# (origin/HEAD, else main or master); on the default branch, the
+# uncommitted changes, or with none here the last commit. Says which on
+# stderr.
+_tf_git() {
+  local def b cur base what a
+  git rev-parse --git-dir >/dev/null 2>&1 || { echo "not in a git repository" >&2; return 1; }
+  def=$(git rev-parse -q --verify --abbrev-ref origin/HEAD 2>/dev/null)
+  if [ -z "$def" ]; then
+    for b in origin/main origin/master main master; do
+      git rev-parse -q --verify "$b" >/dev/null && { def=$b; break; }
+    done
+  fi
+  cur=$(git symbolic-ref -q --short HEAD)
+  if [ -n "$def" ] && [ "$cur" != "${def#origin/}" ] && base=$(git merge-base "$def" HEAD 2>/dev/null); then
+    what="changes since $def (uncommitted included)"
+    a=$(_tf_changed "$base")
+  else
+    what="uncommitted changes"
+    a=$(_tf_changed HEAD)
+    if [ -z "$a" ]; then
+      what="the last commit"
+      base=$(git rev-parse -q --verify HEAD~1) || base=$(git hash-object -t tree /dev/null)
+      a=$(_tf_changed "$base")
+    fi
+  fi
+  a=$(printf '%s\n' "$a" | awk 'NF && !s[$0]++')
+  [ -n "$a" ] || { echo "no resource or module changed in $what" >&2; return 1; }
+  echo "From $what" >&2
+  printf '%s\n' "$a"
+}
+
+# tftargets [query] | -f <file.tf ...> | -g: -target=… flags, for any
+# command (tft is oh-my-zsh's terraform test): picked (fzf, the query
+# typed), everything the files declare, or what git says changed
+# (_tf_git).
+#   tfa $(tftargets auth service)
+unalias tftargets tfat tfpt 2>/dev/null
+tftargets() {
   local a
   if [ "$1" = -f ]; then
     shift
     a=$(_tf_decl "$@")
-    [ -n "$a" ] || { echo "tft: no resource or module in $*" >&2; return 1; }
+    [ -n "$a" ] || { echo "tftargets: no resource or module in $*" >&2; return 1; }
+  elif [ "$1" = -g ]; then
+    a=$(_tf_git) || return
   else
     a=$(_tf_pick "$*") || return
   fi
   printf '%s\n' "$a" | sed 's/^/-target=/' | paste -sd' ' -
 }
 
-# tfat|tfpt <file.tf ...> [args]: apply (plan) everything the files declare,
-# the other args first (-var-file=dev.tfvars). The command it runs goes
-# into history, to run again or edit.
+# tfat|tfpt <file.tf ...> | -g [args]: apply (plan) everything the files
+# declare, or what git says changed (-g), the other args first
+# (-var-file=dev.tfvars). The command it runs goes into history, to run
+# again or edit.
 _tf_files() {
-  local a t sub=$1 files=() args=() tg=()
+  local a t sub=$1 git= files=() args=() tg=() list
   shift
-  for a; do case $a in *.tf) files+=("$a") ;; *) args+=("$a") ;; esac; done
-  [ ${#files[@]} -gt 0 ] || { echo "Usage: tf${sub%"${sub#?}"}t <file.tf ...> [args]"; return 2; }
-  for a in "${files[@]}"; do [ -f "$a" ] || { echo "$a: no such file" >&2; return 1; }; done
+  for a; do case $a in -g) git=1 ;; *.tf) files+=("$a") ;; *) args+=("$a") ;; esac; done
+  if [ -n "$git" ]; then
+    list=$(_tf_git) || return
+  else
+    [ ${#files[@]} -gt 0 ] || { echo "Usage: tf${sub%"${sub#?}"}t <file.tf ...> | -g [args]"; return 2; }
+    for a in "${files[@]}"; do [ -f "$a" ] || { echo "$a: no such file" >&2; return 1; }; done
+    list=$(_tf_decl "${files[@]}")
+    [ -n "$list" ] || { echo "no resource or module in ${files[*]}" >&2; return 1; }
+  fi
   while IFS= read -r t; do [ -n "$t" ] && tg+=("-target=$t"); done <<EOF
-$(_tf_decl "${files[@]}")
+$list
 EOF
-  [ ${#tg[@]} -gt 0 ] || { echo "no resource or module in ${files[*]}" >&2; return 1; }
-  set -- terraform "$sub" "${args[@]}" "${tg[@]}"
-  t=$(printf '%q ' "$@")
-  if [ -n "$ZSH_VERSION" ]; then print -rs -- "${t% }"; else history -s -- "${t% }"; fi
+  t=$(_tf_vars "${args[@]}") || return
+  set -- terraform "$sub" ${t:+"$t"} "${args[@]}" "${tg[@]}"
+  _tf_history "$@"
+  [ -z "$t" ] || echo "$t"
   printf 'Targets:\n'; printf '  %s\n' "${tg[@]#-target=}"
   "$@"
 }
 tfat() { _tf_files apply "$@"; }
 tfpt() { _tf_files plan "$@"; }
+
+# _tf_vars [args]: -var-file=<the .tfvars here>, when args have none: the
+# one there is, or one picked (fzf, the workspace's first: dev.tfvars for
+# dev). None with a -var-file given, a plan file to apply (tfa tfplan), or
+# no .tfvars; terraform.tfvars and *.auto.tfvars load by themselves.
+_tf_vars() {
+  local a ws f files=
+  for a; do case $a in -var-file|-var-file=*|[!-]*) return 0 ;; esac; done
+  files=$(_tf_here tfvars | grep -vx -e terraform.tfvars -e '.*\.auto\.tfvars')
+  [ -n "$files" ] || return 0
+  if [ "$(printf '%s\n' "$files" | wc -l)" -gt 1 ]; then
+    ws=$TF_WORKSPACE
+    [ -n "$ws" ] || ws=$(cat .terraform/environment 2>/dev/null)
+    ws=${ws:-default}
+    files=$({ printf '%s\n' "$files" | grep -x "$ws.tfvars"; printf '%s\n' "$files" | grep -vx "$ws.tfvars"; } |
+      fzf --prompt='Var file: ' --header="workspace: $ws") || return 1
+  fi
+  echo "-var-file=$files"
+}
+
+# _tf_history CMD...: CMD into the shell's history, as it would be typed.
+_tf_history() {
+  local t
+  t=$(printf '%q ' "$@")
+  if [ -n "$ZSH_VERSION" ]; then print -rs -- "${t% }"; else history -s -- "${t% }"; fi
+}
+
+# tfa, tfp, tfd: terraform apply, plan, destroy (oh-my-zsh's aliases, as
+# functions), with the .tfvars here when no -var-file is given (_tf_vars);
+# what ran, with it, goes into history.
+_tf_run() {
+  local sub=$1 vf
+  shift
+  vf=$(_tf_vars "$@") || return
+  set -- terraform "$sub" ${vf:+"$vf"} "$@"
+  [ -z "$vf" ] || { echo "$vf" >&2; _tf_history "$@"; }
+  "$@"
+}
+unalias tfa tfp tfd 2>/dev/null
+tfa() { _tf_run apply "$@"; }
+tfp() { _tf_run plan "$@"; }
+tfd() { _tf_run destroy "$@"; }
 
 # zsh: Tab on a -target word of a Terraform command line (tfa -target,
 # terraform plan -target=auth) picks addresses with fzf, the word after
