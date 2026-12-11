@@ -345,16 +345,16 @@ _tf_modsrc() {
 
 # _tf_links: "<file> <target>" for each .tf here that is a link to a file
 # elsewhere in the repository (target: from its top), whose changes git
-# records there.
+# records there. All resolved at once (readlink -f): one by one, a
+# directory of a hundred links took half a second.
 _tf_links() {
-  local root f t d
-  root=$(cd "$(git rev-parse --show-toplevel)" && pwd -P) || return
-  _tf_here tf | while IFS= read -r f; do
-    [ -L "$f" ] || continue
-    t=$(readlink "$f")
-    d=$(cd "$(dirname "$t")" 2>/dev/null && pwd -P) || continue
-    case $d/ in "$root"/*) echo "$f ${d#"$root"}/${t##*/}" | sed 's| /| |' ;; esac
-  done
+  local root
+  root=$(git rev-parse --show-toplevel) && root=$(cd "$root" && pwd -P) || return
+  set -- $(find . -maxdepth 1 -type l -name '*.tf' | sed 's|^\./||' | sort)
+  [ $# -gt 0 ] || return 0
+  readlink -f -- "$@" 2>/dev/null | awk -v r="$root/" -v names="$*" '
+    BEGIN { split(names, f, " ") }
+    index($0, r) == 1 { print f[NR], substr($0, length(r) + 1) }'
 }
 
 # _tf_file_changes BASE TIP PATH FILE: the blocks with a changed line in
@@ -365,6 +365,7 @@ _tf_file_changes() {
   # @@ -old[,count] +new[,count] @@: a count of 0 is a removal (new) or
   # an insertion (old) at that line.
   while read -r a b c d; do
+    [ -n "$d" ] || continue
     [ "$b" -gt 0 ] && o="$o $a-$((a + b - 1))"
     [ "$d" -gt 0 ] && n="$n $c-$((c + d - 1))" || n="$n $c-$c"
   done <<EOF
@@ -381,41 +382,44 @@ EOF
 # in this directory's .tf files (those linked to a file elsewhere: in it),
 # as they were (one removed is destroyed only when targeted) and as they
 # are; and module.<name> for each module whose source has a file changed.
+# Only the files git names are read. _tf_git passes the links in _tf_lk.
 _tf_changed() {
-  local base=$1 tip=$2 root pre f t changed m src abs
-  root=$(cd "$(git rev-parse --show-toplevel)" && pwd -P) || return
-  pre=$(git rev-parse --show-prefix)
-  { git diff --name-only --relative "$base" ${tip:+"$tip"} -- '*.tf' | grep -v / | while IFS= read -r f; do echo "$f $pre$f"; done
-    _tf_links
-  } | while read -r f t; do _tf_file_changes "$base" "$tip" "$t" "$f"; done
-  if [ -z "$tip" ]; then
-    git ls-files -o --exclude-standard -- '*.tf' | grep -v / | while IFS= read -r f; do _tf_decl "$f"; done
-  fi
-  changed=$(git -C "$root" diff --name-only "$base" ${tip:+"$tip"}
-            [ -n "$tip" ] || git -C "$root" ls-files -o --exclude-standard)
+  local base=$1 tip=$2 root pre changed new m src abs
+  root=$(git rev-parse --show-toplevel) && root=$(cd "$root" && pwd -P) && pre=$(git rev-parse --show-prefix) || return
+  changed=$(git diff --name-only "$base" ${tip:+"$tip"})
+  [ -n "$tip" ] || new=$(git ls-files -o --exclude-standard --full-name -- :/)
+  { printf '%s\n' "$changed" | sed 's/^/C /'
+    printf '%s\n' "${_tf_lk-$(_tf_links)}" | sed 's/^/L /'
+  } | awk -v p="$pre" '
+      $1 == "C" { c[$2]; r = substr($2, length(p) + 1)
+                  if (index($2, p) == 1 && r !~ /\// && r ~ /\.tf$/) print r, $2; next }
+      $1 == "L" && ($3 in c) { print $2, $3 }' |
+    while read -r m src; do _tf_file_changes "$base" "$tip" "$src" "$m"; done
+  printf '%s\n' "$new" | awk -v p="$pre" 'index($0, p) == 1 { r = substr($0, length(p) + 1); if (r !~ /\// && r ~ /\.tf$/) print r }' |
+    while IFS= read -r m; do _tf_decl "$m"; done
   _tf_modsrc | while read -r m src; do
     abs=$(cd "$src" 2>/dev/null && pwd -P) || continue
     case $abs in "$root"/*) ;; *) continue ;; esac
-    printf '%s\n' "$changed" | awk -v p="${abs#"$root"/}/" 'index($0, p) == 1 { f = 1 } END { exit !f }' &&
+    printf '%s\n' "$changed" "$new" | awk -v p="${abs#"$root"/}/" 'index($0, p) == 1 { f = 1 } END { exit !f }' &&
       echo "module.$m"
   done
 }
 
 # _tf_commits: the changes picked (fzf, Tab marks several) from the last
 # 10 commits that touched this directory, the files its .tf links point
-# to, or its modules' sources, the uncommitted ones first: their ids,
-# "uncommitted" for those. Only one: that one.
+# to, or its modules' sources, the uncommitted ones first: "<id> <what>"
+# ("uncommitted" for those). Only one: that one.
 _tf_commits() {
   local l
-  set -- . $(_tf_modsrc | awk '{ print $2 }') $(_tf_links | awk '{ print ":/" $2 }')
+  set -- . $({ _tf_modsrc | awk '{ print $2 }'; printf '%s\n' "${_tf_lk-$(_tf_links)}" | awk 'NF { print ":/" $2 }'; } | sort -u)
   l=$([ -z "$(git status --porcelain -- "$@")" ] || echo "uncommitted  your changes, not committed yet"
-      git log -10 --format='%h  %ad  %s' --date=short -- "$@")
+      git log -10 --format='%h  %ad  %<(16,trunc)%an  %s' --date=short -- "$@")
   [ -n "$l" ] || { echo "no commit changed this directory" >&2; return 1; }
   [ "$(printf '%s\n' "$l" | wc -l)" -eq 1 ] ||
     l=$(printf '%s\n' "$l" | fzf -m --prompt='Changes: ' --header='Enter: pick · Tab: mark several' \
           --preview 'git show --stat --format="%h %an, %ad%n%s%n" --date=short {1} -- . 2>/dev/null || git diff HEAD --stat -- .') ||
     return 1
-  printf '%s\n' "$l" | awk '{ print $1 }'
+  printf '%s\n' "$l"
 }
 
 # _tf_git: on a branch, _tf_changed since it left the default branch
@@ -423,8 +427,9 @@ _tf_commits() {
 # branch, or with nothing here changed on the branch, the changes picked
 # (_tf_commits). Says which on stderr.
 _tf_git() {
-  local def b cur base a p c what
+  local def b cur base a p c what _tf_lk
   git rev-parse --git-dir >/dev/null 2>&1 || { echo "not in a git repository" >&2; return 1; }
+  _tf_lk=$(_tf_links)
   def=$(git rev-parse -q --verify --abbrev-ref origin/HEAD 2>/dev/null)
   if [ -z "$def" ]; then
     for b in origin/main origin/master main master; do
@@ -442,17 +447,14 @@ _tf_git() {
     echo "Nothing here changed since $def: pick the changes" >&2
   fi
   p=$(_tf_commits) || return
-  a=$(printf '%s\n' "$p" | while read -r c; do
+  a=$(printf '%s\n' "$p" | while read -r c what; do
         if [ "$c" = uncommitted ]; then _tf_changed HEAD
         else
           base=$(git rev-parse -q --verify "$c^") || base=$(git hash-object -t tree /dev/null)
           _tf_changed "$base" "$c"
         fi
       done | awk 'NF && !s[$0]++')
-  what=$(printf '%s\n' "$p" | while read -r c; do
-    if [ "$c" = uncommitted ]; then echo "the uncommitted changes"
-    else git log -1 --format='%h %s' "$c"; fi
-  done | paste -sd';' - | sed 's/;/, /g')
+  what=$(printf '%s\n' "$p" | sed 's/^uncommitted .*/the uncommitted changes/; s/   */  /g' | paste -sd';' - | sed 's/;/; /g')
   [ -n "$a" ] || { echo "no resource or module changed in $what" >&2; return 1; }
   echo "From $what" >&2
   printf '%s\n' "$a"
