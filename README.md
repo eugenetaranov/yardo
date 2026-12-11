@@ -575,7 +575,9 @@ installed by hand.
    the workspaces of the `*.tfvars` here), `tftargets`, `tfat`, `tfpt` (`-target`s picked
    with fzf, Tab on `tfa -target`, or every resource and module a file declares:
    `tfat network.tf -var-file=dev.tfvars`; `tfatg`, `tfptg`: what the branch changed,
-   or commits picked from the last 10 that touched the directory or its modules);
+   or commits picked from the last 10 that touched the directory or its modules;
+   a changed `.yaml`, `.tpl`, `.json`, … here targets the blocks that name it, directly
+   or through a local or data source);
    `tfa`, `tfp`, `tfd`, `tfat`, `tfpt`, `tfatg`, `tfptg` add the `.tfvars` here when
    no `-var-file` is given (several: picked, the workspace's first),
    `tf-format`, `tfl`; `aws-list-rds`, `aws-ec2-list`, `ec2ctl`; `openssl_connect`, `openssl_info_text`.

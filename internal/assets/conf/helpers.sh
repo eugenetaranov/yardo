@@ -377,14 +377,57 @@ EOF
   elif [ -f "$4" ]; then _tf_blocks "$n" < "$4"; fi
 }
 
+# _tf_refs: the resources and modules here whose blocks name a file on
+# stdin (a path from here: config.yaml, templates/user_data.tpl), or a
+# local or data source that does (file("${path.module}/config.yaml") in
+# locals, local.cfg in a resource). A file none names: said on stderr.
+_tf_refs() {
+  awk '
+    function has(s, t,   i, b, a) {
+      while ((i = index(s, t)) > 0) {
+        b = substr(s, i - 1, 1); a = substr(s, i + length(t), 1)
+        if (b !~ /[A-Za-z0-9_.]/ && a !~ /[A-Za-z0-9_]/) return 1
+        s = substr(s, i + length(t))
+      }
+      return 0
+    }
+    NR == FNR { if (NF) { tok[$0]; path[$0] }; next }
+    /^[a-z]/ { n = split($0, f, "\""); o = ""; k = ""
+               if ($1 == "resource" && n >= 5) o = f[2] "." f[4]
+               else if ($1 == "module" && n >= 3) o = "module." f[2]
+               else if ($1 == "data" && n >= 5) k = "data." f[2] "." f[4]
+               else if ($1 == "locals") k = "locals"; lk = "" }
+    /^}/ { o = ""; k = ""; next }
+    k == "locals" && /^  [A-Za-z_][A-Za-z0-9_-]*[[:space:]]*=/ { split($0, f, /[[:space:]=]+/); lk = "local." f[2] }
+    { L++; line[L] = $0
+      who[L] = o != "" ? "o" o : k == "locals" ? (lk != "" ? "t" lk : "") : k != "" ? "t" k : ""
+      if (k != "locals") lk = "" }
+    END {
+      do { more = 0
+        for (l = 1; l <= L; l++) {
+          if (who[l] == "") continue
+          for (t in tok) if (has(line[l], t)) {
+            used[t]; w = substr(who[l], 2)
+            if (who[l] ~ /^o/) { if (!(w in out)) { out[w]; print w } }
+            else if (!(w in tok)) nt[w]
+          }
+        }
+        for (w in nt) { tok[w]; more = 1; delete nt[w] }
+      } while (more)
+      for (p in path) if (!(p in used)) print p ": changed, but no block here names it" > "/dev/stderr"
+    }' - /dev/null $(_tf_here tf)
+}
+
 # _tf_changed BASE [TIP]: what changed from BASE to TIP (none: the working
 # tree, uncommitted and new files included): the blocks with a changed line
 # in this directory's .tf files (those linked to a file elsewhere: in it),
 # as they were (one removed is destroyed only when targeted) and as they
-# are; and module.<name> for each module whose source has a file changed.
-# Only the files git names are read. _tf_git passes the links in _tf_lk.
+# are; those that name a changed file here of another kind (yaml, tpl,
+# json, …: _tf_refs); and module.<name> for each module whose source has a
+# file changed. Only the files git names are read. _tf_git passes the
+# links in _tf_lk.
 _tf_changed() {
-  local base=$1 tip=$2 root pre changed new m src abs
+  local base=$1 tip=$2 root pre changed new m src abs other
   root=$(git rev-parse --show-toplevel) && root=$(cd "$root" && pwd -P) && pre=$(git rev-parse --show-prefix) || return
   changed=$(git diff --name-only "$base" ${tip:+"$tip"})
   [ -n "$tip" ] || new=$(git ls-files -o --exclude-standard --full-name -- :/)
@@ -397,6 +440,16 @@ _tf_changed() {
     while read -r m src; do _tf_file_changes "$base" "$tip" "$src" "$m"; done
   printf '%s\n' "$new" | awk -v p="$pre" 'index($0, p) == 1 { r = substr($0, length(p) + 1); if (r !~ /\// && r ~ /\.tf$/) print r }' |
     while IFS= read -r m; do _tf_decl "$m"; done
+  # Other files here, at any depth, but for the .tfvars (all of it changes)
+  # and those in a module's source here (that module is targeted below).
+  other=$(printf '%s\n' "$changed" "$new" |
+    awk -v p="$pre" -v mods="$(_tf_modsrc | awk '$2 ~ /^\.\// { print substr($2, 3) }')" '
+      BEGIN { n = split(mods, md, "\n") }
+      NF && index($0, p) == 1 { r = substr($0, length(p) + 1)
+        if (r ~ /\.(tf|tfvars)$/ || r ~ /(^|\/)\.terraform/ || r ~ /^\.|\/\./) next
+        for (i = 1; i <= n; i++) if (md[i] != "" && index(r, md[i] "/") == 1) next
+        if (!s[r]++) print r }')
+  [ -z "$other" ] || printf '%s\n' "$other" | _tf_refs
   _tf_modsrc | while read -r m src; do
     abs=$(cd "$src" 2>/dev/null && pwd -P) || continue
     case $abs in "$root"/*) ;; *) continue ;; esac
