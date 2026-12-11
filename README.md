@@ -579,7 +579,8 @@ installed by hand.
    a changed `.yaml`, `.tpl`, `.json`, … here targets the blocks that name it, directly
    or through a local or data source);
    `tfa`, `tfp`, `tfd`, `tfat`, `tfpt`, `tfatg`, `tfptg` add the `.tfvars` here when
-   no `-var-file` is given (several: picked, the workspace's first),
+   no `-var-file` is given (several: picked, the workspace's first), and Tab completes
+   them as the terraform command they run (`tfa -var-file=<Tab>`),
    `tf-format`, `tfl`; `aws-list-rds`, `aws-ec2-list`, `ec2ctl`; `openssl_connect`, `openssl_info_text`.
 9. **System → System (root):** etckeeper, admin and debug tools (dig, mtr, tcpdump,
    iperf3, nmap, strace, htop, btop, ncdu, …), NFS/SMB clients.

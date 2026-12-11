@@ -606,6 +606,24 @@ tfa() { _tf_run apply "$@"; }
 tfp() { _tf_run plan "$@"; }
 tfd() { _tf_run destroy "$@"; }
 
+# zsh: Tab completes tfa, tfp, tfd, tfat, tfpt, tfatg and tfptg as the
+# terraform command they run (-var-file=, -target=, …), as it did when
+# they were oh-my-zsh's aliases.
+if [ -n "$ZSH_VERSION" ]; then
+  _tf_comp() {
+    local sub
+    case $words[1] in
+      tfa|tfat|tfatg) sub=apply ;;
+      tfp|tfpt|tfptg) sub=plan ;;
+      *) sub=destroy ;;
+    esac
+    words=(terraform $sub "${(@)words[2,-1]}")
+    (( CURRENT++ ))
+    _normal
+  }
+  (( $+functions[compdef] )) && compdef _tf_comp tfa tfp tfd tfat tfpt tfatg tfptg
+fi
+
 # zsh: Tab on a -target word of a Terraform command line (tfa -target,
 # terraform plan -target=auth) picks addresses with fzf, the word after
 # -target= the query; the word becomes -target=… for each. Tab anywhere
