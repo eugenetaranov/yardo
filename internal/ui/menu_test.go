@@ -194,17 +194,22 @@ func TestMenuNeedsYou(t *testing.T) {
 	}
 }
 
-// Typing on the home searches the tools; / opens the search empty.
+// Typing on the home opens the search with it; / opens it empty, with
+// the actions; esc closes it.
 func TestMenuTyping(t *testing.T) {
 	m := testMenu(true)
 	mk(m, "k9s")
-	if m.result.Kind != MenuTools || m.result.Search == nil || *m.result.Search != "k9s" {
-		t.Errorf("typed: %+v", m.result)
+	if m.screen != "search" || string(m.query) != "k9s" || m.result.Kind != MenuQuit {
+		t.Errorf("typed: on %s, %q, %+v", m.screen, string(m.query), m.result)
 	}
 	m = testMenu(true)
 	mk(m, "/")
-	if m.result.Kind != MenuTools || m.result.Search == nil || *m.result.Search != "" {
-		t.Errorf("/: %+v", m.result)
+	if v := ansi.Strip(m.View()); m.screen != "search" || len(m.query) != 0 || !strings.Contains(v, "Actions") || !strings.Contains(v, "Install tools") {
+		t.Errorf("/: on %s\n%s", m.screen, v)
+	}
+	mk(m, "esc")
+	if m.screen != "home" {
+		t.Errorf("esc: on %s", m.screen)
 	}
 }
 
@@ -1456,8 +1461,8 @@ func TestMenuHomeKeys(t *testing.T) {
 	for _, k := range []string{"h", "j", "k", "l", "g"} {
 		m = testMenu(false)
 		mk(m, k)
-		if m.result.Kind != MenuTools || m.result.Search == nil || *m.result.Search != k {
-			t.Errorf("%s: %+v", k, m.result)
+		if m.screen != "search" || string(m.query) != k {
+			t.Errorf("%s: on %s, %q", k, m.screen, string(m.query))
 		}
 	}
 }

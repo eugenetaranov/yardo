@@ -153,6 +153,7 @@ type Menu struct {
 	// addQuery filters the catalog; specFor is the spec whose servers
 	// mcp:spec shows; serverFrom, the screen a server's goes back to.
 	addQuery   []rune
+	query      []rune // the search's (screen search)
 	specFor    string
 	serverFrom string
 	name       []rune
@@ -727,11 +728,13 @@ func (m *Menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = m.nameKey(v)
 		case m.screen == "mcp:add":
 			cmd = m.addKey(v)
+		case m.screen == "search":
+			cmd = m.searchKey(v)
 		case m.screen == "review" && m.rv != nil:
 			cmd = m.reviewed(m.rv.key(v.String()))
 		case m.screen == "home" && v.Type == tea.KeyRunes && !homeKey(string(v.Runes)):
-			q := strings.TrimPrefix(string(v.Runes), "/")
-			cmd = m.quit(MenuResult{Kind: MenuTools, Search: &q})
+			// Typing searches everything.
+			m.openSearch(strings.TrimPrefix(string(v.Runes), "/"))
 		default:
 			cmd = m.key(v.String())
 		}
@@ -759,7 +762,7 @@ func (m *Menu) move(n int) {
 		if m.need >= 0 {
 			m.need = clamp(m.need+n, 0, len(m.homeList())-1)
 		}
-	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "mcp:spec", "lastrun", "history", "skills:skill":
+	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "mcp:spec", "lastrun", "history", "skills:skill", "search":
 		m.sel = clamp(m.sel+n, -toEnd, toEnd)
 	case "skills":
 		m.sel = clamp(m.sel+n, -1, len(m.info.Skills)-1)
@@ -828,6 +831,8 @@ func (m *Menu) normalize() {
 		m.sel = clamp(m.sel, 0, len(m.addChoices())-1) // Custom last
 	case "mcp:spec":
 		m.sel = clamp(m.sel, 0, len(m.using(m.specFor))) // then Add another
+	case "search":
+		m.sel = clamp(m.sel, 0, len(m.results())-1)
 	case "skills":
 		top := -1 // All skills, above the skills
 		if len(m.info.Skills) == 0 {
@@ -1066,7 +1071,7 @@ func (m *Menu) Typing() bool {
 	if m.screen == "history" {
 		return m.history.editing
 	}
-	return (m.screen == "mcp:name" || m.screen == "mcp:add") && m.dialog == nil || m.screen == "review" && m.rv != nil && m.rv.typing()
+	return (m.screen == "mcp:name" || m.screen == "mcp:add" || m.screen == "search") && m.dialog == nil || m.screen == "review" && m.rv != nil && m.rv.typing()
 }
 
 // asking: the screen has a question open, or a review is running a
@@ -1102,6 +1107,8 @@ func (m *Menu) Path() string {
 		return "Home › Settings › Shell"
 	case "lastrun":
 		return "Home › Last run"
+	case "search":
+		return "Home › Search"
 	case "history":
 		return "Home › History"
 	case "git":
@@ -1125,7 +1132,7 @@ func (m *Menu) Back() string {
 		return "quit"
 	case m.screen == "review" && m.rv != nil:
 		return m.rv.Back()
-	case m.screen == "mcp:name", m.screen == "mcp:add":
+	case m.screen == "mcp:name", m.screen == "mcp:add", m.screen == "search":
 		return ""
 	case m.screen == "mcp" && m.fromBoard:
 		return "back to Tools"
@@ -1139,6 +1146,8 @@ func (m *Menu) Keys() []Key {
 		return dialogKeys(m.dialog)
 	}
 	switch m.screen {
+	case "search":
+		return []Key{{Key: "type", What: "search", Keep: true}, {Key: "↑↓", What: "choose"}, {Key: "enter", What: "open", Keep: true}, {Key: "esc", What: "close", Keep: true}}
 	case "home":
 		if m.need >= 0 {
 			return []Key{{Key: "↑↓", What: "choose", Keep: true}, {Key: "enter", What: "go there", Keep: true}, {Key: "u", What: "updates"}, {Key: "/", What: "search", Keep: true}}
@@ -1174,7 +1183,7 @@ func (m *Menu) Help() []Key {
 		return []Key{{Key: "←→", What: "along the tabs at the top"},
 			{Key: "↓ tab", What: "into Needs you, then Quick actions (↑ back to the tabs, esc too)"},
 			{Key: "enter", What: "open the tab, or go where the thing that needs you is done"},
-			{Key: "u", What: "Tools' Updates tab; with nothing there, check for updates"}, {Key: "a letter, /", What: "search the tools"}, {Key: "q", What: "quit"}}
+			{Key: "u", What: "Tools' Updates tab; with nothing there, check for updates"}, {Key: "a letter, /", What: "search everything: actions, MCP servers, skills, tools, settings"}, {Key: "q", What: "quit"}}
 	case "review":
 		if m.rv != nil {
 			return m.rv.Help()
@@ -1267,6 +1276,8 @@ func (m *Menu) Body(w, h int) string {
 		add(ls[start:min(len(ls), start+room)]...)
 	case "mcp", "mcp:server", "mcp:add", "mcp:spec", "mcp:name":
 		add(m.mcpView(w, h-len(b))...)
+	case "search":
+		add(m.searchView(w, h-len(b))...)
 	case "skills", "skills:skill":
 		add(m.skillsView(w, h-len(b))...)
 	}

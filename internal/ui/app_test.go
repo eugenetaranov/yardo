@@ -199,7 +199,9 @@ func TestAppArrows(t *testing.T) {
 		t.Errorf("→ on look: on %s, %q, %q", a.Menu.screen, a.Menu.pick["accent"], foot())
 	}
 	// A search on the board, typed or done: ←→ stay.
-	ak(a, "esc", "esc", "n", "right")
+	ak(a, "esc", "esc")
+	goTo(a, "tools")
+	ak(a, "/", "n", "right")
 	if !a.onBoard || a.Board.search == nil || !a.Board.typing {
 		t.Fatalf("→ typing a search: board %v", a.onBoard)
 	}
@@ -338,16 +340,24 @@ func TestAppReload(t *testing.T) {
 	}
 }
 
-// Typing on the home is the board's filter, live.
+// Typing on the home searches everything, live; its last row is the
+// tools' own search, the board's filter.
 func TestAppTypeOnHome(t *testing.T) {
 	a := testApp()
-	ak(a, "n")
-	if !a.onBoard || a.Board.search == nil || *a.Board.search != "n" {
-		t.Fatalf("n: %v", a.Board.search)
+	ak(a, "d")
+	if a.onBoard || a.Menu.screen != "search" || string(a.Menu.query) != "d" {
+		t.Fatalf("d: on %s, %q", a.Menu.screen, string(a.Menu.query))
 	}
-	ak(a, "e")
-	if *a.Board.search != "ne" || !strings.Contains(a.View(), "Search  ne") {
-		t.Errorf("ne:\n%s", a.View())
+	ak(a, "o")
+	if v := ansi.Strip(a.View()); string(a.Menu.query) != "do" || !strings.Contains(v, "Search › do") || !strings.Contains(v, "Docker Engine") {
+		t.Errorf("do:\n%s", v)
+	}
+	for range len(a.Menu.results()) - 1 {
+		ak(a, "down")
+	}
+	ak(a, "enter")
+	if !a.onBoard || a.Board.search == nil || *a.Board.search != "do" {
+		t.Errorf("the tools' search: board %v, %v", a.onBoard, a.Board.search)
 	}
 }
 

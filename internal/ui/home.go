@@ -667,7 +667,7 @@ func (m *Menu) navTabs() ([]tabItem, []string) {
 // tabOf is the tab along the top the screen is under.
 func (m *Menu) tabOf() string {
 	switch m.screen {
-	case "home":
+	case "home", "search":
 		return ""
 	case "access":
 		return NetTab

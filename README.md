@@ -191,8 +191,15 @@ The tabs:
 - **Last run**, marked while it failed.
 
 **u** opens the updates from any screen, or checks for newer versions
-when there are none. Typing on the home searches the tools, live on the
-Tools screen.
+when there are none.
+
+**Search**: typing on the home (or `/`) searches everything at once, in
+groups: **Actions** (Add AWS profile, Manage Git accounts, Turn all MCP
+servers off, Install 3 updates…), your **MCP servers** (by name, kind or
+state: `token` finds the ones that need one), **Add an MCP server**,
+**Skills**, **Tools** and **Settings**. Each word you type starts a word
+of what it finds (`add git`). Enter goes where it's done; the last row
+searches all tools, mise's registry too, on Tools. Esc closes it.
 
 yardo looks for newer versions (apt and mise) in the background while
 the home is up, once a day; a run waits for it, as both use apt.
@@ -324,7 +331,7 @@ yardo (this one ships newer files; Fix applies them), `○` needs a value,
 - **a** applies the queue: it asks first (see [Removing
   tools](#removing-tools)), uninstalls, then asks what the new items
   need (git name, prompt, MCP servers, keys) and installs.
-- **Typing**, here or on the home, filters every tab as you type;
+- **Typing** (or `/`) filters every tab as you type;
   **enter** goes into the list with the filter kept, **esc** clears it
   while you type, **q** after. For a tool the catalog
   doesn't have, ctrl-a adds it as an extra mise tool.
