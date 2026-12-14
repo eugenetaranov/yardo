@@ -144,6 +144,7 @@ func (k *asker) firstRun(ctx context.Context) (c *choices, adds []string, pick s
 		}
 		k.a.Prompt, k.promptSet = r.prompt, true
 		c = k.boardChoices(ui.BoardResult{Adds: r.adds})
+		fmt.Fprintln(k.out, "2 of 3 · Configure this machine")
 		ui.AllowBack(true)
 		err = k.questions(ctx, c, true, nil)
 		ui.AllowBack(false)
@@ -153,6 +154,7 @@ func (k *asker) firstRun(ctx context.Context) (c *choices, adds []string, pick s
 		if err != nil {
 			return nil, nil, "", err
 		}
+		fmt.Fprintln(k.out, "3 of 3 · Review installation")
 		return c, r.adds, k.reviewer(c, "Install", "Customize…", "Quit"), nil
 	}
 }

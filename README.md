@@ -234,8 +234,14 @@ next: each step's result, the last lines of a failing step's output, the
 notes and hints, and the log's path. While a run is on, its line counts
 the steps: `12 of 43 · Docker Engine (1m20s)`.
 
-**The first run** asks everything before it installs anything: the
-choices (one screen: the zsh prompt, Powerlevel10k or Starship, then):
+**The first run** has three steps. Choose a setup, answer its configuration
+questions, then review everything before installing.
+
+- **Recommended** includes the base tools and Docker, without a Git host or MCP gateway.
+- **AI development** adds Claude Code, the MCP gateway and GitHub to Recommended.
+- **Base tools** installs the base described below, without Docker.
+- **Custom** opens the checklist below and lets you choose a zsh prompt.
+  Escape returns to the presets.
 
 | Choice | What it installs | Starts |
 |---|---|---|
@@ -345,11 +351,8 @@ border, and `$YARDO_ACCENT` for your own scripts. yardo only rewrites a
 prompt config it wrote (its first line says so); after `p10k configure`,
 or once you take that line off your `starship.toml`, the file is yours.
 
-The first run comes with the usual stack queued: zsh, Neovim, tmux,
-zellij, the shell helpers (the git and kubectl pickers, …), the linters, the dev CLIs, the database clients, the admin and
-debug tools, Docker and its tools, Claude Code with OpenSpec, the
-MCPJungle gateway, git (name and email, defaults, lazygit, GitHub) and
-the two agent items. Space takes off what you don't want; a installs.
+On a first run, **Customize…** opens Tools with your selections queued.
+Space takes off what you don't want and **a** continues to review.
 Later runs show what's installed ticked and checked, and ask only about
 what's new. `sudo yardo --ui board` opens on this screen instead of the
 home (q goes to the home, the queue kept).

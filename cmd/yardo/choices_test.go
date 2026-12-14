@@ -9,6 +9,7 @@ import (
 
 	"github.com/eugenetaranov/yardo/internal/answers"
 	"github.com/eugenetaranov/yardo/internal/catalog"
+	"github.com/eugenetaranov/yardo/internal/plan"
 	"github.com/eugenetaranov/yardo/internal/ui"
 )
 
@@ -96,5 +97,35 @@ func TestBaseChangeFrom1(t *testing.T) {
 	a = &answers.Answers{Picks: []string{"zsh"}}
 	if add := baseChange(cat, a, &w); slices.Contains(add, "netfs") || !slices.Contains(add, "mosh") || slices.Contains(add, "zsh") {
 		t.Errorf("add %v", add)
+	}
+}
+
+func TestSetupPresets(t *testing.T) {
+	all, err := catalog.Load(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, os := range []string{"linux", "darwin"} {
+		cat := all.For(os)
+		for _, preset := range []string{recommendedSetup, aiSetup, baseSetup} {
+			r := presetChoices(cat, &answers.Answers{}, preset)
+			items, err := plan.Resolve(cat, r.adds, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if planHas(items)("mcpjungle-install") != (preset == aiSetup) {
+				t.Fatalf("%s %s gateway dependency", os, preset)
+			}
+			for _, id := range cat.Base() {
+				if !slices.Contains(r.adds, id) {
+					t.Fatalf("%s %s missing %s", os, preset, id)
+				}
+			}
+			for id, want := range map[string]bool{"docker": preset != baseSetup, "docker-ports": os == "linux" && preset != baseSetup, "mcpjungle": preset == aiSetup, "github": preset == aiSetup, "claude": preset == aiSetup} {
+				if slices.Contains(r.adds, id) != want {
+					t.Errorf("%s %s: %s want %v, got %v", os, preset, id, want, r.adds)
+				}
+			}
+		}
 	}
 }

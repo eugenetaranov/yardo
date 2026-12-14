@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
@@ -20,10 +21,7 @@ const (
 // choiceQuestions are the first run's questions: the prompt, then the
 // catalog's choices, each starting from its on.
 func choiceQuestions(cat *catalog.Catalog, a *answers.Answers) []*ui.Question {
-	prompt := a.Prompt
-	if prompt == "" {
-		prompt = "p10k"
-	}
+	prompt := cmp.Or(a.Prompt, "p10k")
 	qs := []*ui.Question{{Title: "zsh prompt", Kind: "pick", Options: [][2]string{{"p10k", promptP10k}, {"starship", promptStarship}}, Picked: []string{prompt}}}
 	for _, ch := range cat.Choices {
 		q := &ui.Question{Title: ch.Title, Note: ch.Note, Kind: ch.Kind, Picked: slices.Clone(ch.On)}
@@ -70,21 +68,54 @@ type choiceRun struct {
 	adds   []string
 }
 
-// askChoices asks the first run's choices, qs (choiceQuestions): asked
-// again, they keep what was ticked.
-func askChoices(cat *catalog.Catalog, a *answers.Answers, qs []*ui.Question) (*choiceRun, error) {
-	if err := ui.Ask(qs); err != nil {
-		return nil, err
+const (
+	recommendedSetup = "Recommended · Base tools and Docker"
+	aiSetup          = "AI development · Recommended plus Claude Code, MCP and GitHub"
+	baseSetup        = "Base tools · Shell, Git, editors and developer utilities"
+	customSetup      = "Custom · Choose tools, languages and integrations"
+)
+
+// Presets use the same base and platform-filtered catalog as Custom.
+// Only the AI preset includes the gateway and a Git host.
+func presetChoices(cat *catalog.Catalog, a *answers.Answers, preset string) *choiceRun {
+	var ids []string
+	if preset == recommendedSetup || preset == aiSetup {
+		ids = append(ids, "docker", "docker-ports")
 	}
-	return choiceChange(cat, a, qs), nil
+	if preset == aiSetup {
+		ids = append(ids, "mcpjungle-install", "mcpjungle", "claude", "github")
+	}
+	return setupChoices(cat, a, cmp.Or(a.Prompt, "p10k"), ids)
+}
+
+func askChoices(cat *catalog.Catalog, a *answers.Answers, qs []*ui.Question) (*choiceRun, error) {
+	for {
+		pick, err := ui.Choose("1 of 3 · Set up this machine for "+a.User, []string{recommendedSetup, aiSetup, baseSetup, customSetup}, recommendedSetup)
+		if err != nil {
+			return nil, err
+		}
+		if pick != customSetup {
+			return presetChoices(cat, a, pick), nil
+		}
+		if err := ui.Ask(qs); err == ui.ErrQuit {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		return choiceChange(cat, a, qs), nil
+	}
 }
 
 // choiceChange is what answered qs add for a: the base, then what they
 // turn on, but what a has already.
 func choiceChange(cat *catalog.Catalog, a *answers.Answers, qs []*ui.Question) *choiceRun {
-	r := &choiceRun{prompt: qs[0].Picked[0]}
-	for _, id := range append(cat.Base(), chosen(cat, qs)...) {
-		if !slices.Contains(a.Picks, id) && !slices.Contains(r.adds, id) {
+	return setupChoices(cat, a, qs[0].Picked[0], chosen(cat, qs))
+}
+
+func setupChoices(cat *catalog.Catalog, a *answers.Answers, prompt string, ids []string) *choiceRun {
+	r := &choiceRun{prompt: prompt}
+	for _, id := range append(cat.Base(), ids...) {
+		if cat.Item(id) != nil && !slices.Contains(a.Picks, id) && !slices.Contains(r.adds, id) {
 			r.adds = append(r.adds, id)
 		}
 	}
