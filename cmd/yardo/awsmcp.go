@@ -110,6 +110,46 @@ func awsMode(readOnly bool) string {
 	return "Calls AWS APIs in your account: whatever its profile's role allows, the agent can do."
 }
 
+const createAWSProfile = "+ Create AWS profile"
+
+// Reload after creation. SSO can create several profiles, so let the user
+// confirm the account before granting the server access to it.
+func chooseMCPProfile(name string, load func() []awsProfile, create func() error, choose func(string, []string, string) (string, error)) (awsProfile, bool, error) {
+	ps := load()
+	preferred := ""
+	for {
+		var opts []string
+		for _, p := range ps {
+			opts = append(opts, p.label())
+		}
+		opts = append(opts, createAWSProfile, awsOwnKeys)
+		if preferred == "" {
+			preferred = opts[0]
+		}
+		pick, err := choose(name+": choose an AWS profile", opts, preferred)
+		if err != nil || pick == awsOwnKeys {
+			return awsProfile{}, false, err
+		}
+		if pick != createAWSProfile {
+			return ps[slices.Index(opts, pick)], true, nil
+		}
+		if err := create(); err != nil {
+			return awsProfile{}, false, fmt.Errorf("AWS profile setup incomplete: %w", err)
+		}
+		ps = load()
+		preferred = ""
+		for _, p := range ps {
+			if !slices.Contains(opts, p.label()) {
+				preferred = p.label()
+				break
+			}
+		}
+		if len(ps) == 0 {
+			return awsProfile{}, false, fmt.Errorf("no usable AWS profile found after setup")
+		}
+	}
+}
+
 // askAWS picks the profile the AWS server signs with, its region, and
 // whether the agent may call AWS APIs; ok is false for keys of its own
 // (or no profiles to pick from): its settings open instead.
@@ -117,21 +157,12 @@ func (k *asker) askAWS(ctx context.Context, name string) (awsChoice, bool, error
 	if k.awsPick != nil {
 		return k.awsPick(name)
 	}
-	ps := awsProfiles(homeOf(k.a.User))
-	if len(ps) == 0 {
-		fmt.Fprintf(k.out, "%s: no AWS CLI profiles in ~/.aws (aws configure sso makes one); its settings open instead.\n", name)
-		return awsChoice{}, false, nil
-	}
-	opts := make([]string, 0, len(ps)+1)
-	for _, p := range ps {
-		opts = append(opts, p.label())
-	}
-	opts = append(opts, awsOwnKeys)
-	pick, err := ui.Choose(name+": the AWS CLI profile it signs with (from ~/.aws)", opts, opts[0])
-	if err != nil || pick == awsOwnKeys {
+	p, ok, err := chooseMCPProfile(name, func() []awsProfile { return awsProfiles(homeOf(k.a.User)) }, func() error {
+		return userAWS(ctx, k.a.User, "profile", "add")
+	}, ui.Choose)
+	if err != nil || !ok {
 		return awsChoice{}, false, err
 	}
-	p := ps[slices.Index(opts, pick)]
 	who, err := k.awsSignIn(ctx, p)
 	if err != nil {
 		return awsChoice{}, false, err

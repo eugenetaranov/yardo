@@ -146,3 +146,30 @@ func TestAWSMode(t *testing.T) {
 		t.Errorf("read-only choice: %q %v", c.says("aws-prod"), c.env())
 	}
 }
+
+func TestMCPCreateProfile(t *testing.T) {
+	var profiles []awsProfile
+	for _, existing := range []bool{false, true} {
+		profiles = nil
+		if existing {
+			profiles = []awsProfile{{name: "old"}}
+		}
+		created := false
+		p, ok, err := chooseMCPProfile("aws", func() []awsProfile { return profiles }, func() error {
+			created = true
+			profiles = append(profiles, awsProfile{name: "new", kind: "SSO"})
+			return nil
+		}, func(_ string, opts []string, def string) (string, error) {
+			if !created {
+				if !existing && def != createAWSProfile {
+					t.Fatal(opts)
+				}
+				return createAWSProfile, nil
+			}
+			return def, nil
+		})
+		if err != nil || !ok || p.name != "new" {
+			t.Fatalf("%v %v %v", p, ok, err)
+		}
+	}
+}
