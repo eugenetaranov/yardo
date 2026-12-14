@@ -752,6 +752,12 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 						// machine read again, the list saying so.
 						d, open, toast = nil, res.ID, res.Toast
 						continue
+					case ui.MenuAWS:
+						if err := userAWS(ctx, a.User); err != nil {
+							toast = "✗ " + err.Error()
+						}
+						d = nil
+						continue
 					case ui.MenuGit:
 						if r, err := o.gitSession(cat, st, stdout); err != nil {
 							toast = "✗ " + err.Error()

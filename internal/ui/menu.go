@@ -70,6 +70,7 @@ const (
 	MenuReviewed
 	// MenuGit opens the Git accounts screen.
 	MenuGit
+	MenuAWS
 )
 
 // MCPAct is what to do to an MCP server: Do (add, edit, on, rename,
@@ -567,7 +568,7 @@ func (m *Menu) rows() []menuRow {
 	if len(m.setups) > 0 {
 		out = append(out, tab(LocalTab, "Local settings", "to use this machine from your computer: SSH, Docker, Claude Code, Codex, pages · c copies"))
 	}
-	out = append(out, tab("settings", "Settings", "git, prompt, look"))
+	out = append(out, tab("settings", "Settings", "AWS profiles, git, prompt, look"))
 	if l := m.info.LastRun; l != nil {
 		out = append(out, tab("lastrun", "Last run", fmt.Sprintf("%s · %s", l.When, l.say())))
 	}
@@ -620,7 +621,7 @@ func (m *Menu) settingsRows() []menuRow {
 			}
 		}
 	}
-	return out
+	return append(out, menuRow{id: "aws", label: "AWS profiles", note: "add, edit, delete or log in"})
 }
 
 // Short is a label without its details: what's in parentheses, or after
@@ -924,6 +925,8 @@ func (m *Menu) key(k string) tea.Cmd {
 			m.sel--
 		case down:
 			m.sel++
+		case k == "enter" && r.id == "aws":
+			return m.quit(MenuResult{Kind: MenuAWS})
 		case k == "enter" && strings.HasPrefix(r.id, "change:"):
 			return m.quit(MenuResult{Kind: MenuChange, ID: r.item.ID, Change: strings.TrimPrefix(r.id, "change:")})
 		case k == "enter":

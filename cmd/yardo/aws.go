@@ -131,6 +131,17 @@ func (e *awsEnv) say(format string, a ...any) { fmt.Fprintf(e.out, format+"\n", 
 
 func (e *awsEnv) load() (*awsconf.Config, error) { return awsconf.Load(e.home) }
 
+// userAWS runs the profile UI with the target account's home and CLI shims.
+func userAWS(ctx context.Context, user string, args ...string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := asUser(ctx, user, append([]string{self, "aws"}, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
 // awsCmd is yardo aws.
 func awsCmd(args []string, stdout, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -144,7 +155,7 @@ func awsCmd(args []string, stdout, stderr io.Writer) error {
 
 func (e *awsEnv) run(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("aws: profile, sso or whoami (yardo aws --help)")
+		return e.profileList(ctx, "", stdout, true)
 	}
 	switch args[0] {
 	case "profile":
@@ -202,7 +213,7 @@ func (e *awsEnv) profileCmd(ctx context.Context, args []string, stdout io.Writer
 	}
 	switch sub {
 	case "", "list":
-		return e.profileList(ctx, f["out"], stdout)
+		return e.profileList(ctx, f["out"], stdout, false)
 	case "use":
 		return e.profileUse(arg(0), f["out"], stdout)
 	case "add":
@@ -287,7 +298,11 @@ var profileActions = []ui.Action{{Key: "enter", Label: "switch"}, {Key: "n", Lab
 
 // profileList is the list of profiles to act on; switching writes the
 // profile picked for the shell (to out, else stdout).
-func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer) error {
+func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer, manage bool) error {
+	actions := profileActions
+	if manage {
+		actions = []ui.Action{{Key: "enter", Label: "identity"}, {Key: "n", Label: "new"}, {Key: "e", Label: "edit"}, {Key: "d", Label: "delete"}, {Key: "l", Label: "log in"}}
+	}
 	if !e.tty {
 		c, err := e.load()
 		if err != nil {
@@ -312,13 +327,16 @@ func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer) 
 		if len(ps) == 0 {
 			note = "No profiles yet: n adds one."
 		}
-		key, row, err := e.list("AWS profiles", note, rows, profileActions)
+		key, row, err := e.list("AWS profiles", note, rows, actions)
 		if err != nil || key == "" {
 			return err
 		}
 		name := ""
 		if row >= 0 && row < len(ps) {
 			name = ps[row].Name
+		}
+		if manage && key == "enter" {
+			key = "w"
 		}
 		switch key {
 		case "enter":

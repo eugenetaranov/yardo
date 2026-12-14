@@ -422,3 +422,18 @@ func TestAWSWhoamiLogsIn(t *testing.T) {
 		t.Errorf("logins %d, said %q", calls, w.String())
 	}
 }
+
+func TestAWSManagerEmpty(t *testing.T) {
+	e, _, _, _ := awsTestEnv(t, "", "")
+	opened := false
+	e.list = func(_, note string, rows []string, actions []ui.Action) (string, int, error) {
+		opened = true
+		if len(rows) != 0 || !strings.Contains(note, "n adds") || actions[0].Label == "switch" {
+			t.Fatalf("%s %v %v", note, rows, actions)
+		}
+		return "", -1, nil
+	}
+	if err := e.run(context.Background(), nil, &bytes.Buffer{}); err != nil || !opened {
+		t.Fatalf("opened=%v err=%v", opened, err)
+	}
+}
