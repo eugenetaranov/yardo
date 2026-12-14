@@ -797,7 +797,7 @@ func TestNeededBy(t *testing.T) {
 // --theme takes one of the looks.
 func TestThemeFlag(t *testing.T) {
 	var out, errb bytes.Buffer
-	if err := cli([]string{"--theme", "neon", "--dry-run"}, &out, &errb); err == nil || !strings.Contains(err.Error(), "classic, bridge, covert or tactical") {
+	if err := cli([]string{"--theme", "neon", "--dry-run"}, &out, &errb); err == nil || !strings.Contains(err.Error(), "classic, nord, gruvbox, rosepine, bridge or tactical") {
 		t.Errorf("--theme neon: %v", err)
 	}
 }

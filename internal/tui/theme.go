@@ -16,19 +16,27 @@ var (
 	warn   = lipgloss.Color("#E5484D") // warm red — errors/warnings on stderr
 )
 
-// A Look is one of yardo's themes: its colours, its marks, and how its
-// name and titles read. A terminal's background and plain text stay its
-// own, so a look is the colours yardo paints with.
+// A Palette is a look's colours for one kind of terminal background.
+// Accent "" is the user's accent colour (Classic). Border draws panels,
+// Field is a text box's background, Ink is text on the accent.
+type Palette struct {
+	Accent, Muted, Border, Field, OK, Warn, Bad, Info, Ink lipgloss.Color
+}
+
+// A Look is one of yardo's themes: its colours on a dark terminal and on
+// a light one, its marks, and how its name and titles read. A terminal's
+// background and plain text stay its own, so a look is the colours yardo
+// paints with.
 type Look struct {
 	Key, Name, About string
-	// Accent is "" for the user's accent colour (Classic); the others
-	// bring their own. Ink is text on an accent background.
-	Accent, Muted, OK, Warn, Bad, Info, Ink lipgloss.Color
+	Dark, Light      Palette
 	// Brand is the name in the header; Caps puts titles in capitals; Sep
-	// goes between a title's parts (Settings › Look).
+	// goes between a title's parts (Settings › Look); Round gives panels
+	// and dialogs round corners.
 	Brand string
 	Caps  bool
 	Sep   string
+	Round bool
 	Mark  Marks
 }
 
@@ -36,24 +44,45 @@ type Look struct {
 // broken (held, refused, changed since checked).
 type Marks struct{ OK, Down, Partial, Need, Update, Unchecked, Warn string }
 
+var calm = Marks{"✓", "✗", "~", "○", "↑", "·", "▲"}
+
 // Looks are the themes, Classic first (the default).
 var Looks = []Look{
 	{Key: "classic", Name: "Classic", About: "calm; your accent colour",
-		Muted: "#8A8A8A", OK: "2", Warn: "3", Bad: "1", Info: "12", Ink: "#1A1A1A",
-		Brand: "yardo", Sep: "›", Mark: Marks{"✓", "✗", "~", "○", "↑", "·", "▲"}},
+		Dark:  Palette{Muted: "#8A8A8A", Border: "#3A3A3A", Field: "#2B2D33", OK: "2", Warn: "3", Bad: "1", Info: "12", Ink: "#1A1A1A"},
+		Light: Palette{Muted: "#6E6E6E", Border: "#D0D0D0", Field: "#E8E8EC", OK: "2", Warn: "3", Bad: "1", Info: "4", Ink: "#1A1A1A"},
+		Brand: "yardo", Sep: "›", Round: true, Mark: calm},
+	{Key: "nord", Name: "Nord", About: "arctic frost: calm blues",
+		Dark:  Palette{Accent: "#88C0D0", Muted: "#616E88", Border: "#434C5E", Field: "#3B4252", OK: "#A3BE8C", Warn: "#EBCB8B", Bad: "#BF616A", Info: "#81A1C1", Ink: "#2E3440"},
+		Light: Palette{Accent: "#5E81AC", Muted: "#7B88A1", Border: "#D8DEE9", Field: "#E5E9F0", OK: "#5F7F45", Warn: "#A9782A", Bad: "#BF616A", Info: "#4C6A8F", Ink: "#ECEFF4"},
+		Brand: "yardo", Sep: "›", Round: true, Mark: calm},
+	{Key: "gruvbox", Name: "Gruvbox", About: "retro groove: warm orange on earthy browns",
+		Dark:  Palette{Accent: "#FE8019", Muted: "#928374", Border: "#504945", Field: "#3C3836", OK: "#B8BB26", Warn: "#FABD2F", Bad: "#FB4934", Info: "#83A598", Ink: "#282828"},
+		Light: Palette{Accent: "#AF3A03", Muted: "#928374", Border: "#D5C4A1", Field: "#EBDBB2", OK: "#79740E", Warn: "#B57614", Bad: "#9D0006", Info: "#076678", Ink: "#FBF1C7"},
+		Brand: "yardo", Sep: "›", Round: true, Mark: calm},
+	{Key: "rosepine", Name: "Rosé Pine", About: "rose and gold on deep pine",
+		Dark:  Palette{Accent: "#EBBCBA", Muted: "#6E6A86", Border: "#403D52", Field: "#26233A", OK: "#9CCFD8", Warn: "#F6C177", Bad: "#EB6F92", Info: "#C4A7E7", Ink: "#191724"},
+		Light: Palette{Accent: "#D7827E", Muted: "#9893A5", Border: "#DFDAD9", Field: "#F2E9E1", OK: "#286983", Warn: "#EA9D34", Bad: "#B4637A", Info: "#907AA9", Ink: "#FAF4ED"},
+		Brand: "yardo", Sep: "›", Round: true, Mark: calm},
 	{Key: "bridge", Name: "Bridge", About: "a starship console: navy, cyan, amber",
-		Accent: "#4FE3F0", Muted: "#5F7E95", OK: "#5BE3A6", Warn: "#FFB547", Bad: "#FF4D6A", Info: "#8FA8FF", Ink: "#070D1A",
+		Dark:  Palette{Accent: "#4FE3F0", Muted: "#5F7E95", Border: "#1F3550", Field: "#0F1B30", OK: "#5BE3A6", Warn: "#FFB547", Bad: "#FF4D6A", Info: "#8FA8FF", Ink: "#070D1A"},
+		Light: Palette{Accent: "#0A7C8C", Muted: "#5F7E95", Border: "#C5D3E0", Field: "#E2EAF2", OK: "#1E8F5E", Warn: "#B26B00", Bad: "#D21F3C", Info: "#3D5AFE", Ink: "#FFFFFF"},
 		Brand: "◢◤ YARDO ◥◣", Caps: true, Sep: "▸", Mark: Marks{"●", "✕", "◧", "◇", "↑", "·", "▲"}},
-	{Key: "covert", Name: "Covert", About: "a night-ops dossier: phosphor green, signal orange",
-		Accent: "#FF9F1C", Muted: "#5A8A63", OK: "#6DFF8C", Warn: "#FFD84D", Bad: "#FF3B3B", Info: "#7FD4FF", Ink: "#050B07",
-		Brand: "⌖ YARDO //", Caps: true, Sep: "//", Mark: Marks{"■", "!", "▣", "?", "↑", "□", "△"}},
 	{Key: "tactical", Name: "Tactical", About: "a shooter HUD: graphite, white, orange",
-		Accent: "#FF8A00", Muted: "#7D858F", OK: "#8BD450", Warn: "#FFD000", Bad: "#FF3B30", Info: "#4FA3FF", Ink: "#101215",
+		Dark:  Palette{Accent: "#FF8A00", Muted: "#7D858F", Border: "#2C3138", Field: "#1C2026", OK: "#8BD450", Warn: "#FFD000", Bad: "#FF3B30", Info: "#4FA3FF", Ink: "#101215"},
+		Light: Palette{Accent: "#D46A00", Muted: "#5E656D", Border: "#D3D7DC", Field: "#E6E8EB", OK: "#4C8A1E", Warn: "#9A7B00", Bad: "#D32F2F", Info: "#1F6FD1", Ink: "#FFFFFF"},
 		Brand: "▌YARDO▐", Caps: true, Sep: "▸", Mark: Marks{"●", "✕", "◧", "◇", "↑", "·", "▲"}},
 }
 
-// Cur is the look in use.
-var Cur = Looks[0]
+// Cur is the look in use, Pal its colours on this terminal.
+var (
+	Cur = Looks[0]
+	Pal = Looks[0].Dark
+)
+
+// Dark says the terminal's background is dark (DetectBackground); the
+// looks' Light colours are used when it isn't.
+var Dark = true
 
 // LookOf is the look key names, and whether there's one.
 func LookOf(key string) (Look, bool) {
@@ -69,14 +98,26 @@ func LookOf(key string) (Look, bool) {
 // accent as Classic's accent colour.
 func Use(key string, accent lipgloss.Color) {
 	Cur, _ = LookOf(key)
-	Accent = Cur.Accent
-	if Accent == "" {
-		Accent = accent
+	Pal = Cur.Dark
+	if !Dark {
+		Pal = Cur.Light
 	}
-	subtle, invert, warn = lipgloss.Color("#6C6C6C"), InkOn(Accent, Cur.Ink), lipgloss.Color("#E5484D")
+	if Pal.Accent == "" {
+		Pal.Accent = accent
+	}
+	Accent = Pal.Accent
+	subtle, invert, warn = Pal.Muted, InkOn(Accent, Pal.Ink), lipgloss.Color("#E5484D")
 	if Cur.Key != "classic" {
-		subtle, warn = Cur.Muted, Cur.Bad
+		warn = Pal.Bad
 	}
+}
+
+// Corners are a panel's: round in a look that has them.
+func Corners() (tl, tr, bl, br string) {
+	if Cur.Round {
+		return "╭", "╮", "╰", "╯"
+	}
+	return "┌", "┐", "└", "┘"
 }
 
 // Ink is text on the accent colour: the look's, or white on an accent

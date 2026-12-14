@@ -32,6 +32,7 @@ var (
 	accent   = lipgloss.NewStyle().Foreground(tui.Accent)
 	bold     = lipgloss.NewStyle().Bold(true)
 	muted    = lipgloss.NewStyle().Foreground(lipgloss.Color("#8A8A8A"))
+	border   = lipgloss.NewStyle().Foreground(lipgloss.Color("#3A3A3A"))
 	green    = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
 	tabOn    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#1A1A1A")).Background(tui.Accent)
 	accentBd = accent.Bold(true)

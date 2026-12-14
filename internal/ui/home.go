@@ -143,17 +143,18 @@ func (m *Menu) homeView(w, h int) string {
 // box is a panel w wide: title in its top border (and right at its end),
 // lines inside it, h of them; on, its border is in the accent colour.
 func box(title, right string, lines []string, w, h int, on bool) []string {
-	st := muted
+	st := border
 	if on {
 		st = accent
 	}
+	tl, tr, bl, br := tui.Corners()
 	iw := max(4, w-4)
 	r := ""
 	if right != "" {
 		r = fmt.Sprintf(" %s ", right)
 	}
 	fill := max(1, w-5-lipgloss.Width(title)-lipgloss.Width(r))
-	head := st.Render("┌─ ") + bold.Render(title) + st.Render(fmt.Sprintf(" %s%s┐", strings.Repeat("─", fill), r))
+	head := st.Render(tl+"─ ") + bold.Render(title) + st.Render(" "+strings.Repeat("─", fill)) + muted.Render(r) + st.Render(tr)
 	out := []string{head}
 	for n := 0; n < h; n++ {
 		l := ""
@@ -165,7 +166,7 @@ func box(title, right string, lines []string, w, h int, on bool) []string {
 		}
 		out = append(out, fmt.Sprintf("%s %s%s %s", st.Render("│"), l, strings.Repeat(" ", iw-lipgloss.Width(l)), st.Render("│")))
 	}
-	return append(out, st.Render(fmt.Sprintf("└%s┘", strings.Repeat("─", w-2))))
+	return append(out, st.Render(bl+strings.Repeat("─", w-2)+br))
 }
 
 // beside2 puts two boxes of the same height side by side.

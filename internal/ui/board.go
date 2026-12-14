@@ -135,8 +135,10 @@ var (
 // names (tui.Looks), hex being the user's accent colour, Classic's.
 func SetLook(key, hex string) {
 	tui.Use(key, lipgloss.Color(hex))
-	l := tui.Cur
+	l := tui.Pal
 	accent = lipgloss.NewStyle().Foreground(tui.Accent)
+	border = lipgloss.NewStyle().Foreground(l.Border)
+	field = lipgloss.NewStyle().Background(l.Field)
 	accentBd = accent.Bold(true)
 	muted = lipgloss.NewStyle().Foreground(l.Muted)
 	green = lipgloss.NewStyle().Foreground(l.OK).Bold(true)

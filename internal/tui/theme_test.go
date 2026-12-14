@@ -17,7 +17,15 @@ func TestLooks(t *testing.T) {
 		}
 		seen[l.Key] = true
 	}
-	if Looks[0].Key != "classic" || Looks[0].Accent != "" {
+	for _, l := range Looks {
+		for _, p := range []Palette{l.Dark, l.Light} {
+			if p.Muted == "" || p.Border == "" || p.Field == "" || p.OK == "" || p.Warn == "" || p.Bad == "" || p.Info == "" || p.Ink == "" ||
+				(p.Accent == "") != (l.Key == "classic") {
+				t.Errorf("%s: palette %+v", l.Key, p)
+			}
+		}
+	}
+	if Looks[0].Key != "classic" || Looks[0].Dark.Accent != "" {
 		t.Errorf("Classic isn't first, on the user's accent")
 	}
 }
@@ -27,12 +35,12 @@ func TestTitle(t *testing.T) {
 	if got := Title("Settings  ›  Look"); got != "Settings  ›  Look" {
 		t.Errorf("classic: %q", got)
 	}
-	Use("covert", "#D97757")
-	if got := Title("Settings  ›  Look"); got != "SETTINGS  //  LOOK" {
-		t.Errorf("covert: %q", got)
+	Use("bridge", "#D97757")
+	if got := Title("Settings  ›  Look"); got != "SETTINGS  ▸  LOOK" {
+		t.Errorf("bridge: %q", got)
 	}
-	if Accent != "#FF9F1C" {
-		t.Errorf("covert's accent is %q", Accent)
+	if Accent != "#4FE3F0" {
+		t.Errorf("bridge's accent is %q", Accent)
 	}
 	Use("classic", "#2BB3C0")
 	if Accent != "#2BB3C0" {
@@ -52,4 +60,57 @@ func TestInkOn(t *testing.T) {
 	if Ink() != "#FFFFFF" {
 		t.Errorf("dark accent: ink %s", Ink())
 	}
+}
+
+// A light terminal gets a look's light colours; Classic keeps the user's
+// accent; a theme gone (covert) is Classic.
+func TestLightAndGone(t *testing.T) {
+	t.Cleanup(func() { Dark = true; Use("classic", "#D97757") })
+	Dark = false
+	Use("gruvbox", "#D97757")
+	if Accent != "#AF3A03" || Pal.Border != "#D5C4A1" {
+		t.Errorf("gruvbox light: %s %s", Accent, Pal.Border)
+	}
+	Use("classic", "#2BB3C0")
+	if Accent != "#2BB3C0" || Pal.Muted != "#6E6E6E" {
+		t.Errorf("classic light: %s %s", Accent, Pal.Muted)
+	}
+	Dark = true
+	Use("covert", "#D97757")
+	if Cur.Key != "classic" {
+		t.Errorf("covert: %s", Cur.Key)
+	}
+	if tl, _, _, br := Corners(); tl != "╭" || br != "╯" {
+		t.Errorf("classic corners %s %s", tl, br)
+	}
+}
+
+func TestBackground(t *testing.T) {
+	for in, want := range map[string][4]int{
+		"\x1b]11;rgb:1e1e/1e1e/2e2e\x07\x1b[?62;c": {30, 30, 46, 1},
+		"\x1b]11;rgb:ff/fb/eb\x1b\\":               {255, 251, 235, 1},
+		"\x1b[?1;2c":                               {0, 0, 0, 0},
+	} {
+		r, g, b, ok := parseOSC11(in)
+		if [4]int{r, g, b, map[bool]int{true: 1}[ok]} != want {
+			t.Errorf("%q: %d %d %d %v", in, r, g, b, ok)
+		}
+	}
+	if !isDark(30, 30, 46) || isDark(255, 251, 235) {
+		t.Error("isDark")
+	}
+	for v, dark := range map[string]bool{"light": false, "dark": true} {
+		t.Setenv("YARDO_BACKGROUND", v)
+		DetectBackground()
+		if Dark != dark {
+			t.Errorf("YARDO_BACKGROUND=%s: dark %v", v, Dark)
+		}
+	}
+	t.Setenv("YARDO_BACKGROUND", "")
+	t.Setenv("COLORFGBG", "0;15")
+	DetectBackground()
+	if Dark {
+		t.Error("COLORFGBG 0;15 is light")
+	}
+	Dark = true
 }

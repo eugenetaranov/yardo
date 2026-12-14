@@ -444,7 +444,11 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 	theme := &ui.BoardSetting{Key: "theme", Label: "Theme", Section: ui.LookSection, Value: cmp.Or(a.Theme, "classic"), Swatches: map[string]string{}}
 	for _, l := range tui.Looks {
 		theme.Choices = append(theme.Choices, [2]string{l.Key, l.Name})
-		theme.Swatches[l.Key] = cmp.Or(string(l.Accent), steps.AccentHex(a.Accent))
+		pal := l.Dark
+		if !tui.Dark {
+			pal = l.Light
+		}
+		theme.Swatches[l.Key] = cmp.Or(string(pal.Accent), steps.AccentHex(a.Accent))
 	}
 	settings = append(settings, theme)
 	// The accent colour: yardo's, the prompt's, tmux's.

@@ -389,7 +389,7 @@ func TestAppDialog(t *testing.T) {
 	goTo(a, "tools")
 	ak(a, "tab", "tab", "d") // DevOps: Docker
 	v := a.View()
-	if !strings.Contains(v, "┌ Uninstall 1 tool?") || !strings.Contains(v, "y yes") || !strings.Contains(v, "n no") {
+	if !strings.Contains(v, "╭ Uninstall 1 tool?") || !strings.Contains(v, "y yes") || !strings.Contains(v, "n no") {
 		t.Fatalf("uninstall:\n%s", v)
 	}
 	ak(a, "q")
@@ -400,7 +400,7 @@ func TestAppDialog(t *testing.T) {
 	m.openTab("mcp")
 	mk(m, "d")
 	v2 := m.View()
-	if !strings.Contains(v2, "┌ Delete github?") || !strings.Contains(v2, "y yes") || !strings.Contains(v2, "n no") {
+	if !strings.Contains(v2, "╭ Delete github?") || !strings.Contains(v2, "y yes") || !strings.Contains(v2, "n no") {
 		t.Errorf("delete:\n%s", v2)
 	}
 }

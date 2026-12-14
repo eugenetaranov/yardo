@@ -167,7 +167,8 @@ func dialogLines(d *Dialog, w, y int, hits *[]Hit) []string {
 		return fmt.Sprintf(" %s %s%s %s", accentBd.Render("│"), s, strings.Repeat(" ", iw-lipgloss.Width(s)), accentBd.Render("│"))
 	}
 	title := runewidth.Truncate(d.Title, iw-1, "…")
-	out := []string{" " + accentBd.Render(fmt.Sprintf("┌ %s %s┐", title, strings.Repeat("─", max(0, iw-runewidth.StringWidth(title)))))}
+	tl, tr, bl, br := tui.Corners()
+	out := []string{" " + accentBd.Render(fmt.Sprintf("%s %s %s%s", tl, title, strings.Repeat("─", max(0, iw-runewidth.StringWidth(title))), tr))}
 	for _, l := range d.Lines {
 		// An indented line stays indented, wrapped.
 		body := strings.TrimLeft(l, " ")
@@ -201,7 +202,7 @@ func dialogLines(d *Dialog, w, y int, hits *[]Hit) []string {
 		}
 		out = append(out, edge(line))
 	}
-	return append(out, " "+accentBd.Render(fmt.Sprintf("└%s┘", strings.Repeat("─", iw+2))))
+	return append(out, " "+accentBd.Render(fmt.Sprintf("%s%s%s", bl, strings.Repeat("─", iw+2), br)))
 }
 
 // dialogKeys are a dialog's footer keys: what its keys do (no ? or q

@@ -353,13 +353,17 @@ home says how many tools came from it, the Tools screen notes each, and
 unticking one warns that applying the profile again adds it back.
 
 **Theme.** Settings → Look → Theme, or `--theme` for one run:
-**Classic** (the default: calm, in your accent colour), **Bridge** (a
+**Classic** (the default: calm, in your accent colour, rounded panels),
+**Nord** (arctic frost: calm blues), **Gruvbox** (warm orange on earthy
+browns), **Rosé Pine** (rose and gold on deep pine), **Bridge** (a
 starship console: navy, cyan and amber, ● ✕ ◧ marks, titles in
-capitals), **Covert** (a night-ops dossier: phosphor green with signal
-orange, ■ ! ▣ marks) or **Tactical** (a shooter HUD: graphite, white
-and orange). A theme is yardo's own screens only; it's kept at once,
-without a run. Your terminal's background and font stay yours, so it
-works over SSH anywhere.
+capitals) or **Tactical** (a shooter HUD: graphite, white and orange).
+Each has colours for a dark terminal and for a light one: yardo asks the
+terminal its background when it starts (waiting 300 ms at most; else
+dark), and `YARDO_BACKGROUND=light` or `dark` says it instead. A theme
+is yardo's own screens only; it's kept at once, without a run. Your
+terminal's background and font stay yours, so it works over SSH
+anywhere. Covert is gone: a machine that had it shows Classic.
 
 **Editor theme.** Settings → Look → Editor theme: Vim's and Neovim's
 colours. Tokyo Night (the default), Catppuccin, Kanagawa, Rose Pine,

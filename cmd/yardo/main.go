@@ -201,7 +201,7 @@ func cli(args []string, stdout, stderr io.Writer) error {
 	fs.Var(&o.profiles, "profile", "apply a profile (file or https URL; repeatable, later ones win)")
 	fs.StringVar(&o.user, "user", "", "the account to set up, created if missing (wins over profiles)")
 	fs.StringVar(&o.ui, "ui", "menu", "the screen sudo yardo opens on: menu (the home) or board (Tools, the tabbed checklist)")
-	fs.StringVar(&o.theme, "theme", "", "the look of yardo's screens for this run: classic, bridge, covert or tactical (Settings › Look keeps one)")
+	fs.StringVar(&o.theme, "theme", "", "the look of yardo's screens for this run: "+lookKeys()+" (Settings › Look keeps one)")
 	o.legacy = envOr("YARDO_LEGACY", defaultLegacy)
 	fs.Usage = func() { fmt.Fprintln(stderr, "Run 'yardo --help' for the commands and flags.") }
 	if err := fs.Parse(args); err != nil {
@@ -215,7 +215,7 @@ func cli(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("--ui %q: want menu or board", o.ui)
 	}
 	if _, ok := tui.LookOf(o.theme); o.theme != "" && !ok {
-		return fmt.Errorf("--theme %q: classic, bridge, covert or tactical", o.theme)
+		return fmt.Errorf("--theme %q: %s", o.theme, lookKeys())
 	}
 	if o.showVersion {
 		fmt.Fprintln(stdout, version)
@@ -555,6 +555,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 		based = baseChange(cat, a, stderr)
 		changed = true
 	}
+	tui.DetectBackground() // a light terminal gets the looks' light colours
 	ui.SetLook(cmp.Or(o.theme, a.Theme), steps.AccentHex(a.Accent))
 	// stay: the menu (or the board) comes back after each run, until q;
 	// lastErr is the last run's, returned then.
@@ -1894,4 +1895,13 @@ func newShellHint(changed []string) string {
 		return "New tools are on PATH in new shells: log in again, or run: exec bash -l"
 	}
 	return ""
+}
+
+// lookKeys are the themes --theme takes: "classic, nord, … or tactical".
+func lookKeys() string {
+	var ks []string
+	for _, l := range tui.Looks {
+		ks = append(ks, l.Key)
+	}
+	return strings.Join(ks[:len(ks)-1], ", ") + " or " + ks[len(ks)-1]
 }

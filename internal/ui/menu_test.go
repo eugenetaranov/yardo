@@ -662,7 +662,7 @@ func TestMenuMCPServer(t *testing.T) {
 	if v := m.View(); !strings.Contains(v, "Delete jira-work?") || !strings.Contains(v, "can't be undone") {
 		t.Fatalf("delete:\n%s", v)
 	}
-	if v := m.View(); !strings.Contains(v, "y yes") || !strings.Contains(v, "┌ Delete jira-work?") {
+	if v := m.View(); !strings.Contains(v, "y yes") || !strings.Contains(v, "╭ Delete jira-work?") {
 		t.Errorf("not the dialog:\n%s", v)
 	}
 	mk(m, "enter") // Keep it
@@ -1494,7 +1494,7 @@ func TestMenuHomeLayout(t *testing.T) {
 				mach = n
 			}
 		}
-		if mach < 0 || !strings.HasPrefix(strings.TrimSpace(ls[mach+3]), "└") {
+		if mach < 0 || !strings.HasPrefix(strings.TrimSpace(ls[mach+3]), "╰") {
 			t.Errorf("%d: Machine isn't two lines:\n%s", w, v)
 		}
 		if !strings.Contains(ls[1], "Tools 3 ✗") || !strings.Contains(ls[1], "Network") || strings.Contains(v, "─ Go to ") {
