@@ -341,6 +341,7 @@ func (a *App) Reload(d AppData) {
 		}
 	}
 	nb, nm := a.Board, a.Menu
+	nb.excluded = b.excluded
 	nb.tabID, nb.tab, nb.cursor, nb.search, nb.typing = b.tabID, b.tab, b.cursor, b.search, false
 	nm.screen, nm.sel, nm.need, nm.mcpSel, nm.addSel, nm.fromBoard, nm.skSel = m.screen, m.sel, m.need, m.mcpSel, m.addSel, m.fromBoard, m.skSel
 	a.Conn.tab, a.Conn.sel, a.Conn.at = c.tab, c.sel, c.at
@@ -412,8 +413,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// The menu's ticks and checks, whichever view is up; the board shares
 	// its items, so a check's updates reach the Updates tab too.
 	_, cmd := a.Menu.Update(msg)
-	if _, ok := msg.(UpdatesMsg); ok && a.onBoard {
-		a.toast, a.Menu.toast = a.Menu.toast, ""
+	if _, ok := msg.(UpdatesMsg); ok {
+		if a.onBoard {
+			a.toast, a.Menu.toast = a.Menu.toast, ""
+		}
 		for _, i := range a.Board.items {
 			if i.Pending == "update" && !newer(i) {
 				i.Pending = ""
@@ -445,6 +448,10 @@ func (a *App) key(v tea.KeyMsg) tea.Cmd {
 	}
 	cur := a.view()
 	if !cur.Typing() && !a.dialogUp() {
+		// On Home, printable letters start a query, including Vim movement keys.
+		if !a.onBoard && !a.onConn && a.Menu.screen == "home" && v.Type == tea.KeyRunes && strings.Contains("hjklgG", k) {
+			return a.send(v)
+		}
 		switch k {
 		case "?":
 			a.keys = true
@@ -563,8 +570,7 @@ func (a *App) toUpdates() tea.Cmd {
 		m.toast = "Apply first (a), or turn back what you changed."
 		return nil
 	}
-	b.search, b.typing = nil, false
-	b.Open(UpdatesTab)
+	b.QueueUpdates()
 	a.onBoard, a.onConn = true, false
 	return nil
 }
@@ -642,8 +648,6 @@ func (a *App) after(cmd tea.Cmd) tea.Cmd {
 		return a.after(c)
 	case m.ended && m.result.Kind == MenuUpdatesTab:
 		m.ended = false
-		b.search, b.typing = nil, false
-		b.Open(UpdatesTab)
 		b.QueueUpdates()
 		a.onBoard = true
 	case m.ended && m.result.Kind == MenuFixes:
@@ -653,8 +657,8 @@ func (a *App) after(cmd tea.Cmd) tea.Cmd {
 		a.onBoard = true
 	case m.ended && m.result.Kind == MenuTools:
 		m.ended = false
-		if m.result.Search != "" {
-			b.Search(m.result.Search)
+		if m.result.Search != nil {
+			b.Search(*m.result.Search)
 		}
 		a.onBoard = true
 	case m.ended:

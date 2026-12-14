@@ -82,7 +82,7 @@ type MenuResult struct {
 	Kind     MenuKind
 	ID       string
 	Change   string
-	Search   string
+	Search   *string // nil opens Tools without starting a search
 	IDs      []string
 	Inputs   []string
 	Settings map[string]string
@@ -107,7 +107,7 @@ type UpdatesMsg struct {
 
 // Menu is the screen; see NewMenu.
 type Menu struct {
-	history historyView
+	history  historyView
 	info     HomeInfo
 	sub      string // the line under the title: the OS, the address
 	items    []*BoardItem
@@ -722,9 +722,9 @@ func (m *Menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = m.nameKey(v)
 		case m.screen == "review" && m.rv != nil:
 			cmd = m.reviewed(m.rv.key(v.String()))
-		case m.screen == "home" && v.Type == tea.KeyRunes && !homeKey(string(v.Runes)) || m.screen == "home" && v.String() == "/":
-			// Typing searches the tools.
-			cmd = m.quit(MenuResult{Kind: MenuTools, Search: strings.TrimPrefix(string(v.Runes), "/")})
+		case m.screen == "home" && v.Type == tea.KeyRunes && !homeKey(string(v.Runes)):
+			q := strings.TrimPrefix(string(v.Runes), "/")
+			cmd = m.quit(MenuResult{Kind: MenuTools, Search: &q})
 		default:
 			cmd = m.key(v.String())
 		}
@@ -737,7 +737,7 @@ func (m *Menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // homeKey: k is one of the home's keys, not the start of a search.
 func homeKey(k string) bool {
 	switch k {
-	case "q", "h", "j", "k", "l", "g", "G", "u", "?":
+	case "q", "u", "?":
 		return true
 	}
 	return false
@@ -1130,12 +1130,12 @@ func (m *Menu) Keys() []Key {
 	switch m.screen {
 	case "home":
 		if m.need >= 0 {
-			return []Key{{Key: "↑↓", What: "choose", Keep: true}, {Key: "enter", What: "go there", Keep: true}, {Key: "u", What: "updates"}, {Key: "type", What: "search", Keep: true}}
+			return []Key{{Key: "↑↓", What: "choose", Keep: true}, {Key: "enter", What: "go there", Keep: true}, {Key: "u", What: "updates"}, {Key: "/", What: "search", Keep: true}}
 		}
 		if len(m.needList()) > 0 {
-			return []Key{{Key: "↓", What: "needs you", Keep: true}, {Key: "u", What: "updates"}, {Key: "type", What: "search", Keep: true}}
+			return []Key{{Key: "↓", What: "needs you", Keep: true}, {Key: "u", What: "updates"}, {Key: "/", What: "search", Keep: true}}
 		}
-		return []Key{{Key: "u", What: "updates"}, {Key: "type", What: "search", Keep: true}}
+		return []Key{{Key: "u", What: "updates"}, {Key: "/", What: "search", Keep: true}}
 	case "settings":
 		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "open"}}
 	case "access", "look", "shell":
@@ -1160,8 +1160,8 @@ func (m *Menu) Keys() []Key {
 func (m *Menu) Help() []Key {
 	switch m.screen {
 	case "home":
-		return []Key{{Key: "←→ h l", What: "along the tabs at the top"},
-			{Key: "↓ j tab", What: "into Needs you (↑ back to the tabs, esc too)"},
+		return []Key{{Key: "←→", What: "along the tabs at the top"},
+			{Key: "↓ tab", What: "into Needs you (↑ back to the tabs, esc too)"},
 			{Key: "enter", What: "open the tab, or go where the thing that needs you is done"},
 			{Key: "u", What: "Tools' Updates tab; with nothing there, check for updates"}, {Key: "a letter, /", What: "search the tools"}, {Key: "q", What: "quit"}}
 	case "review":

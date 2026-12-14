@@ -92,7 +92,7 @@ type MCPServer struct {
 	State string
 	// Off is "own" for a server turned off by itself, "all" for one off
 	// only because all are.
-	Off string
+	Off   string
 	Keys  []string
 	Yardo bool // on yardo's list (else found in ~/.mcp)
 	// Instead is what replaces it, when its maker retired it (State
@@ -264,6 +264,7 @@ type Board struct {
 	height    int
 	result    BoardResult
 	quitAsked bool
+	excluded  map[string]bool // fixes and updates explicitly skipped this session
 	// ended: the board was left, with result; hits are where the last
 	// Body drew what a click selects.
 	ended bool
@@ -280,11 +281,19 @@ type Board struct {
 // reports a check running.
 func (b *Board) SetChecking(f func() bool) { b.checking = f }
 
-// QueueUpdates queues every fix, and every update that isn't pinned.
+// QueueUpdates opens Updates with eligible fixes and updates selected, respecting earlier exclusions.
 func (b *Board) QueueUpdates() {
+	b.search, b.typing = nil, false
+	b.Open(UpdatesTab)
+	b.preselect()
+}
+
+// preselect queues every fix, and every update that isn't pinned, but
+// those skipped this session.
+func (b *Board) preselect() {
 	for _, i := range b.items {
 		switch {
-		case b.inRow(i) || i.Pending != "":
+		case b.inRow(i) || i.Pending != "" || b.excluded[i.ID]:
 		case fixable(i):
 			i.Pending = "fix"
 		case newer(i) && !i.Pinned:
@@ -337,7 +346,10 @@ func NewBoard(info HomeInfo, first bool, tabs []Tab, items []*BoardItem) *Board 
 func (b *Board) Items() []*BoardItem { return b.items }
 
 // Search opens the board filtered by q, typing it, as typing does.
-func (b *Board) Search(q string) { b.search, b.typing = &q, true }
+func (b *Board) Search(q string) {
+	b.search, b.typing = &q, true
+	delete(b.cursor, "?search")
+}
 
 // Open shows the tab with id; nothing when there's no such tab.
 func (b *Board) Open(tabID string) {
@@ -648,11 +660,20 @@ func (b *Board) toggle(i *BoardItem) {
 	case b.onUpdates() && i.Pending == "" && newer(i):
 		i.Pending = "update"
 	case i.Pending != "":
+		if i.Pending == "update" || i.Pending == "fix" {
+			if b.excluded == nil {
+				b.excluded = make(map[string]bool)
+			}
+			b.excluded[i.ID] = true
+		}
 		i.Pending = ""
 	case i.Picked:
 		b.untick(i)
 	default:
 		i.Pending = "add"
+	}
+	if i.Pending == "update" || i.Pending == "fix" {
+		delete(b.excluded, i.ID)
 	}
 }
 
@@ -740,15 +761,9 @@ func (b *Board) listKey(m tea.KeyMsg) tea.Cmd {
 			}
 			return nil
 		}
-		// Only fixes and updates: nothing to ask, the run starts.
-		if b.count(func(i *BoardItem) bool { return i.Pending == "update" || i.Pending == "fix" }) == b.queued() {
-			return b.done(BoardApply, "")
-		}
 		b.confirm(false)
 	case "/":
-		s := ""
-		b.search, b.typing = &s, true
-		delete(b.cursor, "?search")
+		b.Search("")
 	case "esc", "q", "ctrl+c":
 		if m.String() != "ctrl+c" && b.search != nil {
 			b.search = nil // the filter goes first
@@ -1322,7 +1337,7 @@ func (b *Board) Keys() []Key {
 		return dialogKeys(b.dialog)
 	}
 	if b.search != nil && b.typing {
-		return []Key{{Key: "enter", What: "into the list"}, {Key: "space", What: "add/uninstall"}, {Key: "esc", What: "clear"}}
+		return []Key{{Key: "enter", What: "results"}, {Key: "space", What: "add/uninstall"}, {Key: "esc", What: "clear"}}
 	}
 	_, r := b.selected(b.rows())
 	var keys []Key

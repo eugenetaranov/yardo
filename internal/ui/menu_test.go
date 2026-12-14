@@ -70,7 +70,7 @@ func TestMenuHome(t *testing.T) {
 	m := testMenu(false)
 	v := ansi.Strip(m.View())
 	for _, want := range []string{"2 things need you  ·  Start Docker", "─ Needs you ", "Machine", "[Home]",
-		"Tools 3 ✗", "Settings", "type search", "Home"} {
+		"Tools 3 ✗", "Settings", "/ search", "Home"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("home lacks %q:\n%s", want, v)
 		}
@@ -198,12 +198,12 @@ func TestMenuNeedsYou(t *testing.T) {
 func TestMenuTyping(t *testing.T) {
 	m := testMenu(true)
 	mk(m, "k9s")
-	if m.result.Kind != MenuTools || m.result.Search != "k9s" {
+	if m.result.Kind != MenuTools || m.result.Search == nil || *m.result.Search != "k9s" {
 		t.Errorf("typed: %+v", m.result)
 	}
 	m = testMenu(true)
 	mk(m, "/")
-	if m.result.Kind != MenuTools || m.result.Search != "" {
+	if m.result.Kind != MenuTools || m.result.Search == nil || *m.result.Search != "" {
 		t.Errorf("/: %+v", m.result)
 	}
 }
@@ -1370,18 +1370,25 @@ func TestMenuLastRun(t *testing.T) {
 	}
 }
 
-// On the home, ←→ (h l) aren't the menu's (the app's tabs), nor a
-// search; k stays, j goes down into Needs you.
+// On the home, ←→ aren't the menu's (the app's tabs), nor a search; ↑
+// stays, ↓ goes down into Needs you. Letters, Vim's too, search.
 func TestMenuHomeKeys(t *testing.T) {
 	m := testMenu(false)
 	onRow(m, "tools")
-	mk(m, "right", "l", "left", "h", "k")
+	mk(m, "right", "left", "up")
 	if id := m.rows()[m.sel].id; id != "tools" || m.need != -1 || m.screen != "home" || m.ended {
-		t.Errorf("←→ h l k: on %s, need %d, ended %v", id, m.need, m.ended)
+		t.Errorf("←→ ↑: on %s, need %d, ended %v", id, m.need, m.ended)
 	}
-	mk(m, "j")
+	mk(m, "down")
 	if m.need != 0 || m.ended {
-		t.Errorf("j: on %d (ended %v)", m.need, m.ended)
+		t.Errorf("↓: on %d (ended %v)", m.need, m.ended)
+	}
+	for _, k := range []string{"h", "j", "k", "l", "g"} {
+		m = testMenu(false)
+		mk(m, k)
+		if m.result.Kind != MenuTools || m.result.Search == nil || *m.result.Search != k {
+			t.Errorf("%s: %+v", k, m.result)
+		}
 	}
 }
 

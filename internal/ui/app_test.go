@@ -525,14 +525,14 @@ func TestAppUpdates(t *testing.T) {
 			t.Errorf("tab lacks %q:\n%s", want, v)
 		}
 	}
-	if cmd := ak(a, "a"); !isQuit(cmd) || a.result.Board == nil || a.result.Board.Kind != BoardApply ||
+	if cmd := ak(a, "a", "y"); !isQuit(cmd) || a.result.Board == nil || a.result.Board.Kind != BoardApply ||
 		strings.Join(a.result.Board.Updates, " ") != "docker terraform keys" || len(a.result.Board.Uninstalls) != 0 {
 		t.Fatalf("result %+v", a.result.Board)
 	}
 	// Leave one out.
 	a = testUpdates(false)
 	onNeedA(a, "updates")
-	ak(a, "enter", "space", "a")
+	ak(a, "enter", "space", "a", "y")
 	if got := strings.Join(a.result.Board.Updates, " "); got != "terraform keys" {
 		t.Errorf("updates %q", got)
 	}
@@ -543,14 +543,23 @@ func TestAppUpdates(t *testing.T) {
 	if a.onBoard || a.Board.queued() != 3 {
 		t.Errorf("q: on board %v, queued %d", a.onBoard, a.Board.queued())
 	}
-	// u, from the home or Network: the Updates tab, nothing queued.
+	// u, from the home or Network: the same selection as Enter.
 	for _, from := range []string{"home", "network"} {
 		a = testUpdates(false)
 		a.Open(from)
 		ak(a, "u")
-		if !a.onBoard || a.Board.tabID != UpdatesTab || a.Board.queued() != 0 {
+		if !a.onBoard || a.Board.tabID != UpdatesTab || a.Board.queued() != 3 {
 			t.Errorf("u from %s: board %v, tab %s, queued %d", from, a.onBoard, a.Board.tabID, a.Board.queued())
 		}
+	}
+	// One left out stays out when Updates opens again.
+	a = testUpdates(false)
+	onNeedA(a, "updates")
+	ak(a, "enter", "space", "q")
+	a.Open("home")
+	ak(a, "u")
+	if a.Board.queued() != 2 || a.Board.items[0].Pending != "" {
+		t.Errorf("reopened: queued %d, docker %q", a.Board.queued(), a.Board.items[0].Pending)
 	}
 }
 
@@ -650,7 +659,7 @@ func TestAppUpdatesCheck(t *testing.T) {
 }
 
 // Updates holds the fixes too, all queued from the home: a applies them
-// with the updates, in one run, without asking.
+// with the updates, in one run, after review.
 func TestAppFixes(t *testing.T) {
 	a := testUpdates(false)
 	a.Board.items[0].State = "drifted"
@@ -662,7 +671,7 @@ func TestAppFixes(t *testing.T) {
 	if v := ansi.Strip(a.View()); !strings.Contains(v, "[~]") || !strings.Contains(v, "will fix: edited by hand") {
 		t.Errorf("the fix:\n%s", v)
 	}
-	ak(a, "a")
+	ak(a, "a", "y")
 	r := a.result.Board
 	if r == nil || r.Kind != BoardApply || strings.Join(r.Fixes, " ") != "docker" || len(r.Updates) == 0 {
 		t.Errorf("a: %+v", r)
