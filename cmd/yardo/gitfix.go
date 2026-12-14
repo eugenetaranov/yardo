@@ -165,7 +165,7 @@ func (r *gitRun) editConfig(ctx context.Context, line int) error {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		c := steps.UserCommand(ctx, r.a.User, "sh", "-c", `mkdir -p -m 700 "$(dirname "$1")" && touch "$1" && chmod 600 "$1"`, "_", path)
 		if out, err := c.CombinedOutput(); err != nil {
-			return fmt.Errorf("making %s: %v: %s", path, err, out)
+			return fmt.Errorf("making %s: %w: %s", path, err, out)
 		}
 	}
 	args := editorFor(ctx, r.a.User, homeOf(r.a.User))
