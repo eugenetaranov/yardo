@@ -292,3 +292,31 @@ func TestMCPSyncCmdCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistrationResult(t *testing.T) {
+	for _, tc := range []struct {
+		state  string
+		down   bool
+		err    error
+		failed bool
+		want   string
+	}{
+		{"ok", false, nil, false, "registered"},
+		{"off", false, nil, false, "off"},
+		{"ok", true, nil, true, "gateway stopped"},
+		{"ok", false, ui.ErrQuit, true, "cancelled"},
+		{"ok", false, errors.New("editor failed"), true, "editor failed"},
+		{"", false, nil, true, "verified"},
+		{"failed", false, nil, true, "didn't register"},
+		{"waiting", false, nil, true, "TOKEN"},
+	} {
+		st := map[string]syncState{}
+		if tc.state != "" {
+			st["jira"] = syncState{state: tc.state, detail: "TOKEN"}
+		}
+		msg, failed := registrationResult("jira", "jira", st, tc.down, tc.err)
+		if failed != tc.failed || !strings.Contains(msg, tc.want) {
+			t.Errorf("%+v: %s, failed=%v", tc, msg, failed)
+		}
+	}
+}

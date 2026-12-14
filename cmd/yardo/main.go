@@ -585,6 +585,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 		// made their env files; updates: what the board queued to update,
 		// done last in the run.
 		var mcpEdit, updates []string
+		var addedServer, serverNotice string
 		if based != nil && interactive {
 			fix, based = based, nil // installed now, not left to fix
 		}
@@ -802,15 +803,18 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 								return err
 							}
 							fmt.Fprintf(stdout, "Registering %s…\n", out.sync)
-							_ = o.mcpSyncNow(ctx, a, io.Discard)
-							s, _ := o.mcpStatus(ctx, a)
-							v, ok := s[out.sync]
-							toast, d = mcpSays(out.sync, mcpSpecOf(a.MCPServers, out.sync), v, ok), nil
+							syncErr := o.mcpSyncNow(ctx, a, io.Discard)
+							states, down := o.mcpStatus(ctx, a)
+							toast, _ = registrationResult(out.sync, mcpSpecOf(a.MCPServers, out.sync), states, down, syncErr)
+							d = nil
 							continue
 						}
 						if out.apply {
 							// The gateway's install too: this version's catalog
 							// and mcp-sync, and the gateway started.
+							if res.MCP.Do == "add" {
+								_, addedServer, _ = mcp.Instance(res.MCP.Entry)
+							}
 							fix, changed, mcpEdit = []string{"mcpjungle-install", "mcpjungle"}, true, out.edit
 							break loop
 						}
@@ -1114,9 +1118,21 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 					fmt.Fprintf(stderr, "yardo: %s/yardo.txt: %v\n", env.Home, err)
 				}
 			}
-			if len(mcpEdit) > 0 && !slices.Contains(res.Failed, "mcpjungle") {
-				if err := o.fillMCP(ctx, r, a, items, mcpEdit, stdout); err != nil {
-					fmt.Fprintf(stderr, "yardo: %v\n", err)
+			if (addedServer != "" || len(mcpEdit) > 0) && !slices.Contains(res.Failed, "mcpjungle") && !slices.Contains(res.Skipped, "mcpjungle") {
+				configureErr := o.fillMCP(ctx, r, a, items, mcpEdit, stdout)
+				name := addedServer
+				if name == "" {
+					name = mcpEdit[0]
+				}
+				states, down := o.mcpStatus(ctx, a)
+				var failed bool
+				serverNotice, failed = registrationResult(name, mcpSpecOf(a.MCPServers, name), states, down, configureErr)
+				fmt.Fprintln(stdout, serverNotice)
+				if failed {
+					res.Failed = append(res.Failed, "mcpjungle")
+					res.Errors["mcpjungle"] = serverNotice
+					last.OK, last.Failed = false, res.Failed
+					rec.Lines = append(rec.Lines, run.Line{Status: "fail", Text: serverNotice})
 				}
 			}
 			fmt.Fprintf(stdout, "How each tool was installed and how to update it: %s/yardo.txt\nLog: %s\n", env.Home, o.log)
@@ -1167,6 +1183,10 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 		// Back to the menu (or the board), saying how it went; what's set up
 		// now is checked again.
 		toast, lastErr = ranSays(cat, fix, updates, err), err
+		var failedRun *runFailed
+		if serverNotice != "" && (err == nil || errors.As(err, &failedRun) && slices.Equal(failedRun.ids, []string{"mcpjungle"})) {
+			toast = serverNotice
+		}
 		if errors.Is(err, errCancelled) {
 			lastErr = nil
 		}
@@ -1725,16 +1745,30 @@ func (o *options) fillMCP(ctx context.Context, r *run.Runner, a *answers.Answers
 			return err
 		}
 	}
-	mcpItems := slices.DeleteFunc(slices.Clone(items), func(it *catalog.Item) bool { return it.ID != "mcpjungle" })
-	if len(mcpItems) > 0 {
-		_ = r.Run(ctx, mcpItems, nil) // how each went is said below
-	}
-	s, _ := o.mcpStatus(ctx, a)
-	for _, n := range names {
-		v, ok := s[n]
-		fmt.Fprintln(stdout, mcpSays(n, mcpSpecOf(a.MCPServers, n), v, ok))
+	if len(names) > 0 {
+		mcpItems := slices.DeleteFunc(slices.Clone(items), func(it *catalog.Item) bool { return it.ID != "mcpjungle" })
+		if result := r.Run(ctx, mcpItems, nil); !result.OK() {
+			return errors.New(result.Errors[result.Failed[0]])
+		}
 	}
 	return nil
+}
+
+// A successful installation alone does not mean the gateway registered the server.
+func registrationResult(name, spec string, states map[string]syncState, down bool, err error) (string, bool) {
+	switch {
+	case errors.Is(err, ui.ErrQuit):
+		return "○ " + name + ": setup cancelled. Edit settings to finish.", true
+	case err != nil:
+		return fmt.Sprintf("✗ %s: %v", name, err), true
+	case down:
+		return "✗ " + name + ": gateway stopped. Start it from Home.", true
+	}
+	state, ok := states[name]
+	if !ok {
+		return "✗ " + name + ": registration could not be verified. Check MCP servers.", true
+	}
+	return mcpSays(name, spec, state, true), state.state != "ok" && state.state != "off"
 }
 
 // ghLogin reports whether this run logs gh in: GitHub or commit signing
