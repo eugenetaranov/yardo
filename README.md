@@ -696,10 +696,14 @@ installed by hand.
    back on). Enter on one edits its settings (its
    `~/.mcp/<name>/env` in your editor, then it registers), renames it (its
    settings move with it) or deletes it (off the gateway, with its
-   settings). **Add a server** shows the catalog; then its name, the
-   server's own (`jira`) unless you give another (`work` makes it
-   `jira-work`: a second Jira, another AWS account), and once the run has
-   made its env, that opens in your editor: its keys, the options
+   settings). **Add a server** shows the catalog, the popular ones first,
+   each with how many you have (`✓ 2`); type to search it (`aws`,
+   `search`), Esc clears. The first server of a kind is named after it
+   (`github`) and added at once. One you have already shows yours first,
+   then **+ Add another**, named after an AWS profile or Kubernetes context
+   no server uses yet (`aws-production`, `k8s-staging`; type over it, or
+   `work` makes it `jira-work`), and that profile or context is chosen
+   for it next. Once the run has made its env, that opens in your editor: its keys, the options
    commented out and how to get each value. Adding tools doesn't ask about
    MCP servers. Whatever you change through yardo registers right after,
    and it says how that went (or why not, on the server's screen, with Try

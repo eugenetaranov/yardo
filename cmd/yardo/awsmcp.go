@@ -125,6 +125,12 @@ func chooseMCPProfile(name string, load func() []awsProfile, create func() error
 		opts = append(opts, createAWSProfile, awsOwnKeys)
 		if preferred == "" {
 			preferred = opts[0]
+			// The profile the server was named after (aws-production).
+			for _, p := range ps {
+				if namedAfter(name, "aws", p.name) {
+					preferred = p.label()
+				}
+			}
 		}
 		pick, err := choose(name+": choose an AWS profile", opts, preferred)
 		if err != nil || pick == awsOwnKeys {
@@ -244,6 +250,30 @@ func setMCPEnv(ctx context.Context, user, name string, kv [][2]string) error {
 		return fmt.Errorf("writing ~/.mcp/%s/env: %w: %s", name, err, out)
 	}
 	return nil
+}
+
+// namedAfter says whether server name is spec's named after account, as
+// the menu suggests another one's name (aws-production, k8s-staging).
+func namedAfter(name, spec, account string) bool {
+	l := mcp.Label(account)
+	return l != "" && name == spec+"-"+l
+}
+
+// mcpAccounts are what another server of spec can be named after: an AWS
+// server's profiles, a Kubernetes one's contexts.
+func mcpAccounts(user, spec string) []string {
+	var out []string
+	switch spec {
+	case "aws":
+		for _, p := range awsProfiles(homeOf(user)) {
+			out = append(out, p.name)
+		}
+	case "k8s":
+		for _, c := range kubeContexts(homeOf(user)) {
+			out = append(out, c.name)
+		}
+	}
+	return out
 }
 
 // mcpSpecOf is the spec of the server named name among entries.

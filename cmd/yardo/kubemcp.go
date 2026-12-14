@@ -209,7 +209,13 @@ func (k *asker) askKube(ctx context.Context, name string) (kubeChoice, bool, err
 			opts = append(opts, kubeFindEKS)
 		}
 		opts = append(opts, kubeOwnFile)
-		pick, err := ui.Choose(name+": the Kubernetes context it uses (from ~/.kube)", opts, opts[0])
+		def := opts[0]
+		for n, c := range cs {
+			if namedAfter(name, "k8s", c.name) {
+				def = opts[n]
+			}
+		}
+		pick, err := ui.Choose(name+": the Kubernetes context it uses (from ~/.kube)", opts, def)
 		if err != nil || pick == kubeOwnFile {
 			return kubeChoice{}, false, err
 		}

@@ -113,8 +113,13 @@ type MCPServer struct {
 	Verdict, Held string
 }
 
-// MCPSpec is a catalog server, to add.
-type MCPSpec struct{ Name, About string }
+// MCPSpec is a catalog server, to add. Accounts are what another one of
+// it can be named after: an AWS server's profiles, a Kubernetes one's
+// contexts.
+type MCPSpec struct {
+	Name, About string
+	Accounts    []string
+}
 
 var (
 	red    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))

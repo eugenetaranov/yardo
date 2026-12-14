@@ -393,7 +393,9 @@ func mcpMenu() *Menu {
 		{Entry: "opensearch", Name: "opensearch", Spec: "opensearch", State: "failed", Detail: "Error: connection refused", Yardo: true},
 		{Entry: "grafana:test", Name: "grafana-test", Spec: "grafana", State: "unlisted"},
 	}
-	m.info.MCPSpecs = []MCPSpec{{"aws-api", "AWS: run AWS CLI commands"}, {"github", "GitHub"}, {"grafana", "Grafana"}, {"jira", "Jira and Confluence"}}
+	m.info.MCPSpecs = []MCPSpec{{Name: "aws", About: "AWS: call AWS APIs and search the docs", Accounts: []string{"development", "Production"}},
+		{Name: "github", About: "GitHub: repositories and pull requests"}, {Name: "grafana", About: "Grafana: dashboards"},
+		{Name: "jira", About: "Jira and Confluence"}, {Name: "opensearch", About: "OpenSearch: search indices"}}
 	m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
 	return m
 }
@@ -477,14 +479,21 @@ func TestMenuMCPList(t *testing.T) {
 	}
 }
 
-// Add: the catalog, then the name (the spec's when free); a name taken
-// is said so on the screen; j, k and q are letters there.
+// Add: the catalog, searched by typing (j, k and q are letters), the
+// popular first; a spec not there yet is added under its own name; one
+// there shows its servers, then names another (taken names said so).
 func TestMenuMCPAdd(t *testing.T) {
 	m := mcpMenu()
 	m.openTab("mcp")
 	mk(m, "n")
-	if v := m.View(); !strings.Contains(v, "Add a server") || strings.Contains(v, "you have") {
-		t.Fatalf("catalog:\n%s", v)
+	v := ansi.Strip(m.View())
+	for _, want := range []string{"Search ›", "Popular", "› GitHub", "Repositories and pull requests  ✓ 1", "More integrations", "jira", "+ Custom server"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("catalog lacks %q:\n%s", want, v)
+		}
+	}
+	if strings.Index(v, "AWS") > strings.Index(v, "More integrations") || strings.Index(v, "OpenSearch") < strings.Index(v, "More integrations") {
+		t.Errorf("not popular first:\n%s", v)
 	}
 	// A long description stays on its line, chosen or not: the rows
 	// below don't move as the choice does.
@@ -494,8 +503,54 @@ func TestMenuMCPAdd(t *testing.T) {
 	if after := strings.Count(m.View(), "\n"); after != before {
 		t.Errorf("on the long one: %d lines, %d before:\n%s", after, before, m.View())
 	}
-	mk(m, "up")
-	mk(m, "down", "down", "down", "enter") // jira: one there, no name given
+	// Typing filters, best first; esc clears, then goes back.
+	m = mcpMenu()
+	m.openTab("mcp")
+	mk(m, "n", "jkq")
+	if v := ansi.Strip(m.View()); m.screen != "mcp:add" || !strings.Contains(v, "Search › jkq") || !strings.Contains(v, `No integration matches "jkq"`) {
+		t.Fatalf("j, k, q aren't text:\n%s", v)
+	}
+	mk(m, "esc")
+	if m.screen != "mcp:add" || len(m.addQuery) != 0 {
+		t.Errorf("esc: on %s, query %q", m.screen, string(m.addQuery))
+	}
+	mk(m, "search")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "2 matches") || !strings.Contains(v, "› OpenSearch") || !strings.Contains(v, "AWS") || strings.Contains(v, "GitHub") {
+		t.Errorf("search:\n%s", v)
+	}
+	for range 6 {
+		key(m, "backspace")
+	}
+	mk(m, "open")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "› OpenSearch") {
+		t.Errorf("open: OpenSearch not first:\n%s", v)
+	}
+	// A spec not there yet: enter adds it, named after it.
+	m = mcpMenu()
+	m.openTab("mcp")
+	mk(m, "n", "aws", "enter")
+	if r := m.result; r.Kind != MenuMCP || r.MCP != (MCPAct{Do: "add", Entry: "aws"}) {
+		t.Errorf("add aws: %+v", r)
+	}
+	// One there: its servers, then Add another.
+	m = mcpMenu()
+	m.openTab("mcp")
+	mk(m, "n", "jira", "enter")
+	v = ansi.Strip(m.View())
+	for _, want := range []string{"Add a server › jira", "Your jira servers", "jira-work", "needs JIRA_API_TOKEN", "› + Add another"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("spec screen lacks %q:\n%s", want, v)
+		}
+	}
+	mk(m, "up", "enter") // jira-work's own screen; esc comes back here
+	if m.screen != "mcp:server" || m.mcpServer().Name != "jira-work" {
+		t.Fatalf("open: on %s", m.screen)
+	}
+	mk(m, "esc")
+	if m.screen != "mcp:spec" || m.sel != 1 {
+		t.Errorf("esc from the server: on %s, row %d", m.screen, m.sel)
+	}
+	mk(m, "n")
 	if v := m.View(); !strings.Contains(v, "Add jira") || !strings.Contains(v, "There's a jira already") {
 		t.Fatalf("name:\n%s", v)
 	}
@@ -504,13 +559,6 @@ func TestMenuMCPAdd(t *testing.T) {
 		t.Errorf("taken: result %+v\n%s", m.result, m.View())
 	}
 	for range 4 {
-		key(m, "backspace")
-	}
-	mk(m, "jkq")
-	if !strings.Contains(m.View(), "› jkq") || m.screen != "mcp:name" {
-		t.Errorf("j, k, q aren't text:\n%s", m.View())
-	}
-	for range 3 {
 		key(m, "backspace")
 	}
 	mk(m, "work", "enter") // jira-work is there too
@@ -528,12 +576,27 @@ func TestMenuMCPAdd(t *testing.T) {
 	if r := m.result; r.Kind != MenuMCP || r.MCP != (MCPAct{Do: "add", Entry: "jira:team"}) {
 		t.Errorf("add: %+v", r)
 	}
-	// A spec not there yet is named after it: enter adds it.
-	m = mcpMenu()
+}
+
+// Another AWS server is named after a profile no server is named after
+// yet: the name is put in, to keep or type over.
+func TestMenuMCPAddSuggests(t *testing.T) {
+	m := mcpMenu()
+	m.info.MCP = append(m.info.MCP, MCPServer{Entry: "aws", Name: "aws", Spec: "aws", State: "ok", Yardo: true},
+		MCPServer{Entry: "aws:development", Name: "aws-development", Spec: "aws", State: "ok", Yardo: true})
+	m.sortMCP()
 	m.openTab("mcp")
-	mk(m, "n", "enter", "enter")
-	if r := m.result; r.Kind != MenuMCP || r.MCP != (MCPAct{Do: "add", Entry: "aws-api"}) {
-		t.Errorf("add aws-api: %+v", r)
+	mk(m, "n", "aws", "enter")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "aws-development") || !strings.Contains(v, "› + Add another       as aws-production") {
+		t.Errorf("spec screen:\n%s", v)
+	}
+	mk(m, "enter")
+	if v := m.View(); string(m.name) != "production" || !strings.Contains(v, "Named after production, which no aws server uses yet") {
+		t.Fatalf("name %q:\n%s", string(m.name), v)
+	}
+	mk(m, "enter")
+	if r := m.result; r.MCP != (MCPAct{Do: "add", Entry: "aws:production"}) {
+		t.Errorf("add: %+v", r)
 	}
 }
 
@@ -641,7 +704,7 @@ func TestMenuMCPScroll(t *testing.T) {
 	}
 	// Last, Custom.
 	mk(m, "down", "down")
-	if v := m.View(); !strings.Contains(v, "› Custom") {
+	if v := m.View(); !strings.Contains(v, "› + Custom server") {
 		t.Errorf("Custom:\n%s", v)
 	}
 	mk(m, "enter")
@@ -1295,7 +1358,7 @@ func TestMenuMCPSwitchImmediately(t *testing.T) {
 		if !reflect.DeepEqual(*ran, [][]MCPAct{{{Do: "off", Entry: "github"}}}) || m.switching || !strings.Contains(m.View(), "✓ saved") {
 			t.Fatal(*ran, m.View())
 		}
-		mk(m, "n", "enter", "enter")
+		mk(m, "n", "aws", "enter")
 		if m.result.Kind != MenuMCP || m.result.MCP.Do != "add" {
 			t.Fatal(m.View())
 		}

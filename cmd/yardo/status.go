@@ -498,7 +498,7 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 			if retiredMCP[n] != "" {
 				continue
 			}
-			info.MCPSpecs = append(info.MCPSpecs, ui.MCPSpec{Name: n, About: specs[n].Description})
+			info.MCPSpecs = append(info.MCPSpecs, ui.MCPSpec{Name: n, About: specs[n].Description, Accounts: mcpAccounts(a.User, n)})
 		}
 		// Servers from elsewhere: approved ones say so, with their pin.
 		if as, err := addon.Approvals(a.User); err == nil {

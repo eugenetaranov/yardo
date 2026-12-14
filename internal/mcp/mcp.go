@@ -194,6 +194,36 @@ func ValidLabel(l string) bool {
 	return true
 }
 
+// Label is an account's name (an AWS profile, a Kubernetes context) as a
+// server's label: lowercase, '-' for the rest, an EKS context's cluster
+// alone (arn:…:cluster/staging is staging); "" when nothing is left.
+func Label(account string) string {
+	if i := strings.LastIndex(account, "/"); i >= 0 {
+		account = account[i+1:]
+	}
+	var b strings.Builder
+	dash := false
+	for _, c := range strings.ToLower(account) {
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(c)
+			dash = false
+			continue
+		}
+		dash = true
+	}
+	l := b.String()
+	if len(l) > 24 {
+		l = strings.TrimRight(l[:24], "-")
+	}
+	if !ValidLabel(l) {
+		return ""
+	}
+	return l
+}
+
 // ValidName says whether n is a server's name, as mcp-sync takes them: a
 // directory in ~/.mcp, never a path.
 func ValidName(n string) bool {

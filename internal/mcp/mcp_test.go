@@ -72,6 +72,17 @@ func TestInstance(t *testing.T) {
 	}
 }
 
+func TestLabel(t *testing.T) {
+	for in, want := range map[string]string{
+		"development": "development", "Prod_Admin": "prod-admin", "arn:aws:eks:us-east-1:123456789012:cluster/staging": "staging",
+		"kind-kind": "kind-kind", "  --x--  ": "x", "default": "default", "!!!": "", strings.Repeat("a", 30): strings.Repeat("a", 24),
+	} {
+		if got := Label(in); got != want {
+			t.Errorf("Label(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestEntryFor(t *testing.T) {
 	isSpec := func(n string) bool { return n == "jira" || n == "aws" || n == "aws-api" }
 	for _, c := range []struct {

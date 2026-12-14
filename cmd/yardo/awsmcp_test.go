@@ -173,3 +173,16 @@ func TestMCPCreateProfile(t *testing.T) {
 		}
 	}
 }
+
+// A server named after a profile has it chosen first.
+func TestMCPProfileNamedAfter(t *testing.T) {
+	ps := []awsProfile{{name: "development", kind: "SSO"}, {name: "Production", kind: "SSO"}}
+	p, ok, err := chooseMCPProfile("aws-production", func() []awsProfile { return ps }, func() error { return nil },
+		func(_ string, _ []string, def string) (string, error) { return def, nil })
+	if err != nil || !ok || p.name != "Production" {
+		t.Errorf("got %+v, %v, %v", p, ok, err)
+	}
+	if !namedAfter("k8s-staging", "k8s", "arn:aws:eks:us-east-1:1:cluster/staging") || namedAfter("aws", "aws", "default") {
+		t.Error("namedAfter")
+	}
+}

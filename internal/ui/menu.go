@@ -150,12 +150,17 @@ type Menu struct {
 	// (for nameFor: a spec to add, or an entry to rename), its error;
 	// fromBoard: q on the list goes back to the board.
 	mcpSel, addSel int
-	name           []rune
-	nameFor        string
-	renaming       bool
-	nameErr        string
-	fromBoard      bool
-	pick           map[string]string
+	// addQuery filters the catalog; specFor is the spec whose servers
+	// mcp:spec shows; serverFrom, the screen a server's goes back to.
+	addQuery   []rune
+	specFor    string
+	serverFrom string
+	name       []rune
+	nameFor    string
+	renaming   bool
+	nameErr    string
+	fromBoard  bool
+	pick       map[string]string
 	// dialog is the question open over the screen (deleting a server).
 	dialog *Dialog
 	toast  string
@@ -720,6 +725,8 @@ func (m *Menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = dialogKey(&m.dialog, v.String())
 		case m.screen == "mcp:name":
 			cmd = m.nameKey(v)
+		case m.screen == "mcp:add":
+			cmd = m.addKey(v)
 		case m.screen == "review" && m.rv != nil:
 			cmd = m.reviewed(m.rv.key(v.String()))
 		case m.screen == "home" && v.Type == tea.KeyRunes && !homeKey(string(v.Runes)):
@@ -752,7 +759,7 @@ func (m *Menu) move(n int) {
 		if m.need >= 0 {
 			m.need = clamp(m.need+n, 0, len(m.needList())-1)
 		}
-	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "lastrun", "history", "skills:skill":
+	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "mcp:spec", "lastrun", "history", "skills:skill":
 		m.sel = clamp(m.sel+n, -toEnd, toEnd)
 	case "skills":
 		m.sel = clamp(m.sel+n, -1, len(m.info.Skills)-1)
@@ -818,7 +825,9 @@ func (m *Menu) normalize() {
 	case "mcp:server":
 		m.sel = clamp(m.sel, 0, len(m.mcpActions(m.mcpServer()))-1)
 	case "mcp:add":
-		m.sel = clamp(m.sel, 0, len(m.info.MCPSpecs)) // then Custom
+		m.sel = clamp(m.sel, 0, len(m.addChoices())-1) // Custom last
+	case "mcp:spec":
+		m.sel = clamp(m.sel, 0, len(m.using(m.specFor))) // then Add another
 	case "skills":
 		top := -1 // All skills, above the skills
 		if len(m.info.Skills) == 0 {
@@ -973,7 +982,7 @@ func (m *Menu) key(k string) tea.Cmd {
 			}
 			return m.quit(MenuResult{Kind: MenuApply, Settings: set})
 		}
-	case "mcp", "mcp:server", "mcp:add":
+	case "mcp", "mcp:server", "mcp:spec":
 		return m.mcpKey(k, up, down, left, right)
 	case "skills", "skills:skill":
 		return m.skillsKey(k, up, down)
@@ -1055,7 +1064,7 @@ func (m *Menu) Typing() bool {
 	if m.screen == "history" {
 		return m.history.editing
 	}
-	return m.screen == "mcp:name" && m.dialog == nil || m.screen == "review" && m.rv != nil && m.rv.typing()
+	return (m.screen == "mcp:name" || m.screen == "mcp:add") && m.dialog == nil || m.screen == "review" && m.rv != nil && m.rv.typing()
 }
 
 // asking: the screen has a question open, or a review is running a
@@ -1114,7 +1123,7 @@ func (m *Menu) Back() string {
 		return "quit"
 	case m.screen == "review" && m.rv != nil:
 		return m.rv.Back()
-	case m.screen == "mcp:name":
+	case m.screen == "mcp:name", m.screen == "mcp:add":
 		return ""
 	case m.screen == "mcp" && m.fromBoard:
 		return "back to Tools"
@@ -1254,7 +1263,7 @@ func (m *Menu) Body(w, h int) string {
 		room := h - len(b)
 		start := clamp(m.sel, 0, max(0, len(ls)-room))
 		add(ls[start:min(len(ls), start+room)]...)
-	case "mcp", "mcp:server", "mcp:add", "mcp:name":
+	case "mcp", "mcp:server", "mcp:add", "mcp:spec", "mcp:name":
 		add(m.mcpView(w, h-len(b))...)
 	case "skills", "skills:skill":
 		add(m.skillsView(w, h-len(b))...)

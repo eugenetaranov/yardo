@@ -394,13 +394,13 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 			m.askDelete(m.mcpServers()[m.sel])
 		case k == "n" || (k == "enter" && m.sel == n):
 			m.mcpSel = n
-			m.screen, m.sel = "mcp:add", m.addSel
+			m.screen, m.sel, m.addQuery = "mcp:add", m.addSel, nil
 		case k == "enter" && m.mcpServers()[m.sel].State == "held":
 			m.mcpSel = m.sel
 			return m.openReview("mcp", m.mcpServers()[m.sel].Name)
 		case k == "enter":
 			m.mcpSel = m.sel
-			m.screen, m.sel = "mcp:server", 0
+			m.screen, m.sel, m.serverFrom = "mcp:server", 0, ""
 		}
 	case "mcp:server":
 		s := m.mcpServer()
@@ -411,7 +411,7 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 		as := m.mcpActions(s)
 		switch {
 		case k == "esc" || k == "q":
-			m.screen, m.sel = "mcp", m.mcpSel
+			m.leaveServer()
 		case up:
 			m.sel = max(0, m.sel-1)
 		case down:
@@ -419,7 +419,7 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 		case k == "enter":
 			switch as[m.sel].id {
 			case "back":
-				m.screen, m.sel = "mcp", m.mcpSel
+				m.leaveServer()
 			case "rename":
 				m.screen, m.nameFor, m.renaming, m.name, m.nameErr = "mcp:name", s.Entry, true, []rune(s.Name), ""
 			case "delete":
@@ -432,30 +432,20 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 				return m.quit(MenuResult{Kind: MenuMCP, MCP: MCPAct{Do: as[m.sel].id, Entry: s.Entry}})
 			}
 		}
-	case "mcp:add":
-		specs := m.info.MCPSpecs
-		switch {
-		case k == "esc" || k == "q":
-			m.addSel = m.sel
-			m.screen, m.sel = "mcp", m.lastRow()
-		case up:
-			m.sel = max(0, m.sel-1)
-		case down:
-			m.sel = min(len(specs), m.sel+1)
-		case k == "enter" && m.sel == len(specs):
-			m.addSel = m.sel
-			return m.quit(MenuResult{Kind: MenuMCP, MCP: MCPAct{Do: "elsewhere"}})
-		case k == "enter" && len(specs) > 0:
-			m.addSel = m.sel
-			spec := specs[m.sel].Name
-			m.screen, m.nameFor, m.renaming, m.nameErr = "mcp:name", spec, false, ""
-			m.name = nil
-			if len(m.using(spec)) == 0 && !slices.Contains(m.taken(), spec) {
-				m.name = []rune(spec)
-			}
-		}
+	case "mcp:spec":
+		return m.specKey(k, up, down)
 	}
 	return nil
+}
+
+// leaveServer goes back from a server's screen to where it was opened
+// from: its spec's screen, or the list.
+func (m *Menu) leaveServer() {
+	if m.serverFrom == "mcp:spec" && len(m.using(m.specFor)) > 0 {
+		m.screen, m.sel = "mcp:spec", max(0, slices.Index(m.using(m.specFor), m.mcpServer().Name))
+		return
+	}
+	m.screen, m.sel = "mcp", m.mcpSel
 }
 
 // askDelete asks before deleting s (Keep it chosen first).
@@ -478,9 +468,12 @@ func (m *Menu) nameKey(msg tea.KeyMsg) tea.Cmd {
 	case tea.KeyCtrlC:
 		return m.quit(MenuResult{Kind: MenuQuit})
 	case tea.KeyEsc:
-		if m.renaming {
+		switch {
+		case m.renaming:
 			m.screen = "mcp:server"
-		} else {
+		case len(m.using(m.nameFor)) > 0:
+			m.screen, m.specFor, m.sel = "mcp:spec", m.nameFor, len(m.using(m.nameFor))
+		default:
 			m.screen, m.sel = "mcp:add", m.addSel
 		}
 	case tea.KeyBackspace, tea.KeyCtrlH:
@@ -570,6 +563,8 @@ func (m *Menu) mcpPath() string {
 		}
 	case "mcp:add":
 		return "MCP servers › Add a server"
+	case "mcp:spec":
+		return "MCP servers › Add a server › " + m.specTitleOf(m.specFor)
 	case "mcp:name":
 		if m.renaming {
 			_, n, _ := mcp.Instance(m.nameFor)
@@ -586,7 +581,13 @@ func (m *Menu) mcpKeys() []Key {
 	case "mcp:server":
 		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "do it"}}
 	case "mcp:add":
-		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "next"}}
+		esc := "back"
+		if len(m.addQuery) > 0 {
+			esc = "clear"
+		}
+		return []Key{{Key: "type", What: "search", Keep: true}, {Key: "↑↓", What: "choose"}, {Key: "enter", What: "next", Keep: true}, {Key: "esc", What: esc, Keep: true}}
+	case "mcp:spec":
+		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "open"}, {Key: "n", What: "add another"}}
 	case "mcp:name":
 		return []Key{{Key: "enter", What: map[bool]string{true: "rename", false: "add"}[m.renaming]}, {Key: "esc", What: "back"}}
 	}
@@ -771,34 +772,9 @@ func (m *Menu) mcpView(w, room int) []string {
 		}
 		return b
 	case "mcp:add":
-		specs := m.info.MCPSpecs
-		var lines []string
-		for n, s := range specs {
-			// One line each, the chosen one too: a long description
-			// wrapped would move the rows below as the choice moves.
-			about := muted.Render(runewidth.Truncate(s.About, max(10, w-27), "…"))
-			if n == m.sel {
-				lines = append(lines, fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › "+s.Name, 21)), about))
-			} else {
-				lines = append(lines, fmt.Sprintf("     %s  %s", padTo(s.Name, 18), about))
-			}
-		}
-		// Last, Custom: one from elsewhere, checked before it's installed.
-		elsewhere := muted.Render("a Docker image (yours built here too), an https URL or a spec file: held and checked first")
-		if m.sel == len(specs) {
-			lines = append(lines, fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › Custom", 21)), elsewhere))
-		} else {
-			lines = append(lines, fmt.Sprintf("     %s  %s", padTo("Custom", 18), elsewhere))
-		}
-		shown, at := window(lines, m.sel, room-3)
-		for c, l := range shown {
-			if at[c] >= 0 {
-				m.hit(top+len(b), 0, 0, m.selects(at[c]))
-			}
-			add(l)
-		}
-		add("", "  "+muted.Render("Adding one again makes another: a second Jira, another AWS account."))
-		return b
+		return m.addView(w, room, top)
+	case "mcp:spec":
+		return m.specView()
 	case "mcp:name":
 		add("  "+bold.Render("Name it"), fmt.Sprintf("  %s%s%s", accentBd.Render("› "), string(m.name), accent.Render("_")))
 		if entry, err := m.nameEntry(); err == nil {
@@ -810,6 +786,8 @@ func (m *Menu) mcpView(w, room int) []string {
 		add("")
 		if m.nameErr != "" {
 			add("  " + yellow.Render(m.nameErr))
+		} else if s := m.suggest(m.nameFor); !m.renaming && s != "" && string(m.name) == s {
+			add("  " + muted.Render(fmt.Sprintf("Named after %s, which no %s server uses yet: keep it, or type another name.", s, m.nameFor)))
 		} else if !m.renaming && len(m.using(m.nameFor)) > 0 {
 			add("  " + muted.Render(fmt.Sprintf("There's a %s already: give this one a name such as work or prod.", m.nameFor)))
 		} else if !m.renaming {
