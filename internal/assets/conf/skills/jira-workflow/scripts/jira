@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# jira METHOD PATH [JSON] — call the Jira Cloud REST API.
+#   jira GET  "/rest/api/3/issue/ABC-1?fields=status"
+#   jira POST /rest/api/3/issue/ABC-1/transitions '{"transition":{"id":"3"}}'
+# JIRA_URL, JIRA_USERNAME (the account's email) and JIRA_API_TOKEN: from
+# the environment, else ~/.config/jira-workflow/env, else the Jira MCP
+# server's ~/.mcp/jira/env (KEY=value lines, as yardo writes them).
+# Prints the response body; exits 1 on an HTTP status of 400 or more. The
+# token never reaches argv or the output.
+set -euo pipefail
+
+[ $# -ge 2 ] || { echo "usage: jira METHOD PATH [JSON]" >&2; exit 2; }
+method=$1 path=$2 body=${3:-}
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}/jira-workflow/env
+
+# get KEY FILE: KEY's value in an env file ("" none; quotes dropped).
+get() {
+  [ -r "$2" ] || return 0
+  sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?$1=[\"']?([^\"']*)[\"']?[[:space:]]*$/\2/p" "$2" | tail -1
+}
+
+url=${JIRA_URL:-} user=${JIRA_USERNAME:-} token=${JIRA_API_TOKEN:-}
+for f in "$cfg" "$HOME/.mcp/jira/env"; do
+  [ -n "$url" ] || url=$(get JIRA_URL "$f")
+  [ -n "$user" ] || user=$(get JIRA_USERNAME "$f")
+  [ -n "$token" ] || token=$(get JIRA_API_TOKEN "$f")
+done
+if [ -z "$url" ] || [ -z "$user" ] || [ -z "$token" ]; then
+  cat >&2 <<EOF
+jira: missing JIRA_URL, JIRA_USERNAME or JIRA_API_TOKEN. Put them in
+$cfg (mode 0600):
+  JIRA_URL=https://your-site.atlassian.net
+  JIRA_USERNAME=you@example.com
+  JIRA_API_TOKEN=<from https://id.atlassian.com/manage-profile/security/api-tokens>
+EOF
+  exit 2
+fi
+
+# The credentials go to curl on stdin (a config line), never in argv.
+args=(-sS -X "$method" -H "Accept: application/json" -w $'\n%{http_code}' --config -)
+[ -n "$body" ] && args+=(-H "Content-Type: application/json" --data "$body")
+out=$(printf 'user = "%s:%s"\n' "$user" "$token" | curl "${args[@]}" "${url%/}$path")
+code=${out##*$'\n'}
+resp=${out%$'\n'*}
+[ -n "$resp" ] && printf '%s\n' "$resp"
+if [ "$code" -ge 400 ]; then
+  echo "jira: HTTP $code from $method $path" >&2
+  if [ "$code" = 401 ]; then
+    echo "jira: credentials rejected: make a new API token at https://id.atlassian.com/manage-profile/security/api-tokens" >&2
+  fi
+  exit 1
+fi

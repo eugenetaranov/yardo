@@ -784,7 +784,7 @@ installed by hand.
    token you put in yourself is never replaced: gh's token reaches all you
    can, so put a fine-grained one there to narrow it.
    **Agent skills** (on by default): yardo's `git-commits`,
-   `git-branches`, `pr-descriptions` and `jira-tickets` skills, in `~/.agents/skills`
+   `git-branches`, `pr-descriptions`, `jira-tickets` and `jira-workflow` skills, in `~/.agents/skills`
    (Codex, Gemini CLI, OpenCode, Goose, pi, omp) and `~/.claude/skills`
    (Claude Code): short commit messages that say why, branches named
    `DEVOPS-142-short-description` (the Jira key first, when there's one;
@@ -793,7 +793,18 @@ installed by hand.
    `--global`; `git-make-branch` names them the same), a PR description
    that's a note to the reviewer, and tickets a teammate would write: a
    title, one to three plain sentences, and three to five acceptance
-   criteria, each checkable (required), under a hundred words. yardo
+   criteria, each checkable (required), under a hundred words.
+   `jira-workflow` moves your issues along: a new one gets the title
+   prefix the project uses (`[Devops]`, `[AWS]`, `[Alice/AWS]`, learned
+   from its recent issues; asked when unsure) and is shown before it's
+   made; starting one puts it in the active sprint, assigns it to you,
+   asks for an estimate when it has none and takes it In Progress;
+   finishing one checks its pull requests are merged and moves it to
+   review or testing (Done only when you say). It uses the agent's Jira
+   MCP tools, or Jira's API with `JIRA_URL`, `JIRA_USERNAME` and
+   `JIRA_API_TOKEN` (the environment, `~/.config/jira-workflow/env`, or
+   the Jira MCP server's settings), and keeps what it learns of your Jira
+   (boards, fields, transitions) in `~/.config/jira-workflow/notes.md`. yardo
    updates only the copies it wrote; one you edit stays yours. **No
    agent's name on commits** (on every machine, not something to untick):
    Claude Code's `attribution` setting is off, the agents' notes say so,

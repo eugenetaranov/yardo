@@ -195,13 +195,13 @@ id = "agentskills"
 os = ["linux", "darwin"]
 tab = "agents"
 after = ["agentcfg"]
-label = "Agent skills: git commits and branches, PR descriptions, Jira tickets"
+label = "Agent skills: git commits and branches, PR descriptions, Jira tickets and workflow"
 default = true
 source = "~/.agents/skills, ~/.claude/skills (Claude Code, Codex, Gemini CLI, OpenCode, Goose, omp)"
 
 [[item.step]]
 type = "go:skills"
-skills = ["git-commits", "git-branches", "pr-descriptions", "jira-tickets"]
+skills = ["git-commits", "git-branches", "pr-descriptions", "jira-tickets", "jira-workflow"]
 
 # No coding agent's name on a commit, on every machine: not offered, so
 # not unticked or removed.
