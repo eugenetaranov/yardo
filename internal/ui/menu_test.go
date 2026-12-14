@@ -1279,111 +1279,60 @@ func runCmd(m *Menu, cmd tea.Cmd) {
 	}
 }
 
-// Space marks a server, or all of them, off or on: the screen shows it
-// at once, "not saved", and nothing runs until a; marking one back
-// unmarks it; s is no key.
-func TestMenuMCPSpaceMarks(t *testing.T) {
-	m, ran := switchMenu(nil)
-	mk(m, "down", " ") // jira
-	v := ansi.Strip(m.View())
-	if m.result.Kind == MenuMCP || len(*ran) != 0 || m.info.MCP[1].State != "off" || !strings.Contains(v, "not saved") || !strings.Contains(v, "a applies 1 change") || !strings.Contains(v, "a apply 1") {
-		t.Fatalf("marked jira off:\n%s", v)
+func TestMenuMCPSwitchImmediately(t *testing.T) {
+	for _, detail := range []bool{false, true} {
+		m, ran := switchMenu(nil)
+		key := tea.KeyMsg{Type: tea.KeySpace}
+		if detail {
+			mk(m, "enter")
+			key = tea.KeyMsg{Type: tea.KeyEnter}
+		}
+		_, cmd := m.Update(key)
+		if !m.switching || cmd == nil || m.screen != "mcp" {
+			t.Fatal(m.View())
+		}
+		runCmd(m, cmd)
+		if !reflect.DeepEqual(*ran, [][]MCPAct{{{Do: "off", Entry: "github"}}}) || m.switching || !strings.Contains(m.View(), "✓ saved") {
+			t.Fatal(*ran, m.View())
+		}
+		mk(m, "n", "enter", "enter")
+		if m.result.Kind != MenuMCP || m.result.MCP.Do != "add" {
+			t.Fatal(m.View())
+		}
 	}
-	mk(m, "s")
-	if len(*ran) != 0 || m.ended {
-		t.Errorf("s did something: ran %v", *ran)
+}
+
+func TestMenuMCPSwitchFailure(t *testing.T) {
+	fail := errors.New("gateway said no")
+	m, _ := switchMenu(&fail)
+	mk(m, "down")
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	runCmd(m, cmd)
+	if m.info.MCP[1].State != "secret" || !strings.Contains(m.View(), fail.Error()) {
+		t.Fatal(m.View())
+	}
+	mk(m, "d", "y")
+	if m.result.MCP.Do != "delete" {
+		t.Fatal(m.result)
+	}
+}
+
+func TestMenuMCPConfirmAll(t *testing.T) {
+	m, ran := switchMenu(nil)
+	mk(m, "up", " ", "enter")
+	if m.switching || m.dialog != nil {
+		t.Fatal("cancel should be the default")
 	}
 	mk(m, " ")
-	if v := ansi.Strip(m.View()); strings.Contains(v, "not saved") || strings.Contains(v, "a applies") || m.info.MCP[1].State != "secret" {
-		t.Errorf("marked back:\n%s", v)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+	runCmd(m, cmd)
+	if !reflect.DeepEqual(*ran, [][]MCPAct{{{Do: "off"}}}) {
+		t.Fatal(*ran)
 	}
-	// All servers: every one of yardo's off, the found one left be.
-	mk(m, "up", "up", " ")
-	if !m.info.MCPAllOff || m.info.MCP[0].Off != "all" || m.info.MCP[4].State == "off" {
-		t.Errorf("all off: %+v", m.info.MCP)
-	}
+	m.info.MCPAllOff = true
 	mk(m, "down", " ")
 	if !strings.Contains(m.View(), "turn them on first") {
-		t.Errorf("a server while all are off:\n%s", m.View())
-	}
-	// A found server: nothing to mark.
-	m, _ = switchMenu(nil)
-	mk(m, "down", "down", "down", "down", " ")
-	if strings.Contains(m.View(), "not saved") {
-		t.Errorf("a found server was marked:\n%s", m.View())
-	}
-}
-
-// a runs what's marked in one go, in the background; its servers replace
-// the rows. Failing, the rows are back as they were.
-func TestMenuMCPSave(t *testing.T) {
-	m, ran := switchMenu(nil)
-	mk(m, "down", " ", "down", "down", " ") // jira, opensearch off
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
-	if cmd == nil || !strings.Contains(m.View(), "Saving") {
-		t.Fatalf("a:\n%s", m.View())
-	}
-	runCmd(m, cmd)
-	want := [][]MCPAct{{{Do: "off", Entry: "jira"}, {Do: "off", Entry: "opensearch"}}}
-	if !reflect.DeepEqual(*ran, want) || strings.Contains(m.View(), "not saved") || !strings.Contains(m.View(), "✓ saved") {
-		t.Errorf("saved: ran %v\n%s", *ran, m.View())
-	}
-	// All on first, then each server.
-	m, ran = switchMenu(nil)
-	m.info.MCPAllOff = true
-	mk(m, "up", " ")
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
-	runCmd(m, cmd)
-	if !reflect.DeepEqual(*ran, [][]MCPAct{{{Do: "on"}}}) {
-		t.Errorf("all on: ran %v", *ran)
-	}
-	// It fails: back as saved, saying why.
-	fail := errors.New("couldn't turn jira off: the gateway said no")
-	m, _ = switchMenu(&fail)
-	mk(m, "down", " ")
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
-	runCmd(m, cmd)
-	if m.info.MCP[1].State != "secret" || !strings.Contains(m.View(), "the gateway said no") || strings.Contains(m.View(), "not saved") {
-		t.Errorf("failed:\n%s", m.View())
-	}
-}
-
-// Leaving with changes not saved asks once; q again leaves without them.
-// Edit, delete and the rest wait for a save.
-func TestMenuMCPUnsaved(t *testing.T) {
-	m, _ := switchMenu(nil)
-	mk(m, " ", "q")
-	if m.screen != "mcp" || !strings.Contains(m.View(), "1 change isn't applied") {
-		t.Fatalf("q once:\n%s", m.View())
-	}
-	mk(m, "q")
-	if m.screen != "home" || m.info.MCP[0].State != "ok" {
-		t.Errorf("q again: on %s, github %s", m.screen, m.info.MCP[0].State)
-	}
-	m, _ = switchMenu(nil)
-	mk(m, " ", "e")
-	if m.result.Kind == MenuMCP || !strings.Contains(m.View(), "Apply first") {
-		t.Errorf("e with a change marked: %+v\n%s", m.result, m.View())
-	}
-}
-
-// A server's screen marks it off or on, and goes back to the list; while
-// all are off, it offers neither.
-func TestMenuMCPServerMarks(t *testing.T) {
-	m, ran := switchMenu(nil)
-	mk(m, "enter") // github
-	if !strings.Contains(m.View(), "› Turn it off") {
-		t.Fatalf("server:\n%s", m.View())
-	}
-	mk(m, "enter")
-	if m.screen != "mcp" || m.info.MCP[0].State != "off" || !strings.Contains(m.View(), "not saved") || len(*ran) != 0 {
-		t.Errorf("Turn it off: on %s\n%s", m.screen, m.View())
-	}
-	m, _ = switchMenu(nil)
-	m.info.MCPAllOff, m.info.MCP[0].State, m.info.MCP[0].Off = true, "off", "all"
-	mk(m, "enter")
-	if v := m.View(); strings.Contains(v, "Turn it") || !strings.Contains(v, "› Edit its settings") {
-		t.Errorf("all off:\n%s", v)
+		t.Fatal(m.View())
 	}
 }
 

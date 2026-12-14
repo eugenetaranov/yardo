@@ -163,8 +163,8 @@ The tabs:
 
 - **Tools** (the full screen, below); its note says how many tools work,
   how many changes are queued there, and when updates were last checked.
-- **MCP servers** (the gateway's list: **space** marks one, or All
-  servers, off or on, **a** applies what's marked, **n** adds one, or
+- **MCP servers** (the gateway's list: **space** turns one off or on immediately,
+  All servers asks for confirmation, **n** adds one, or
   another instance of one, **e** edits its settings, **d** deletes one,
   asking first), marked when one needs a value or didn't register.
 - **Skills**, marked when one changed or is held.
@@ -206,7 +206,7 @@ same everywhere:
 | tab | Tools' next list, the next section (Network, Local settings), into Needs you (the home) |
 | enter | open the row, or do what it says |
 | space | tick: queue a tool, turn a server off or on |
-| `a` | apply what's queued or changed (Tools, Network access, Look, MCP servers) |
+| `a` | apply what's queued or changed (Tools, Network access, Look, Skills) |
 | `n` | add (an MCP server) |
 | `d` | delete or uninstall, asked first |
 | `e` | edit (an MCP server's settings) |

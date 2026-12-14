@@ -1406,7 +1406,7 @@ func (m *Menu) openReview(kind, name string) tea.Cmd {
 		}
 		return m.quit(MenuResult{Kind: k, MCP: MCPAct{Do: "review", Entry: name}})
 	}
-	if len(m.pend)+len(m.skPend) > 0 {
+	if len(m.skPend) > 0 {
 		m.toast = "Apply first (a), or turn back what you changed."
 		return nil
 	}

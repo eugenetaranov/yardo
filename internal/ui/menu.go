@@ -120,13 +120,8 @@ type Menu struct {
 	asked bool
 	// switcher saves the MCP servers turned off and on, in the
 	// background; switching: a save is running.
-	// pend are the servers marked off or on, not saved yet (entry: off
-	// or on; "": all of them); before, the servers as they're saved;
-	// leaving: q was pressed once with pend.
 	switcher  Switcher
 	switching bool
-	pend      map[string]string
-	before    HomeInfo
 	leaving   bool
 	// The same for the skills (skBefore, skBeforeAll: as they're saved),
 	// and the skill chosen.
@@ -833,7 +828,7 @@ func (m *Menu) normalize() {
 func (m *Menu) listRoom() int { return max(4, m.height-8) }
 
 func (m *Menu) quit(r MenuResult) tea.Cmd {
-	if r.Kind != MenuQuit && r.Kind != MenuTools && len(m.pend)+len(m.skPend) > 0 {
+	if r.Kind != MenuQuit && r.Kind != MenuTools && len(m.skPend) > 0 {
 		// It leaves the menu: what's marked would be lost.
 		m.toast = "Apply first (a), or turn back what you changed."
 		return nil

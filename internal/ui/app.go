@@ -426,6 +426,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (a *App) key(v tea.KeyMsg) tea.Cmd {
 	k := v.String()
 	a.toast = ""
+	if a.Menu.switching && k != "ctrl+c" {
+		a.Menu.toast = "Saving MCP changes…"
+		return nil
+	}
 	if k == "ctrl+c" {
 		a.result = AppResult{Quit: true}
 		return tea.Quit
@@ -555,7 +559,7 @@ func (a *App) toUpdates() tea.Cmd {
 		}
 		return a.after(cmd)
 	}
-	if !a.onConn && !a.onBoard && len(m.pend)+len(m.skPend) > 0 {
+	if !a.onConn && !a.onBoard && len(m.skPend) > 0 {
 		m.toast = "Apply first (a), or turn back what you changed."
 		return nil
 	}
@@ -567,7 +571,7 @@ func (a *App) toUpdates() tea.Cmd {
 
 // goTab opens the tab along the top with id, from any view: as enter on
 // it on the home does. The board stays as it is for Tools, Connection
-// for its other tab; MCP servers or Skills with changes not applied
+// for its other tab; Skills with changes not applied
 // stay, saying so.
 func (a *App) goTab(id string) tea.Cmd {
 	m := a.Menu
@@ -577,7 +581,7 @@ func (a *App) goTab(id string) tea.Cmd {
 	case a.onConn && (id == NetTab || id == LocalTab):
 		a.Conn.Show(id)
 		return nil
-	case !a.onBoard && !a.onConn && len(m.pend)+len(m.skPend) > 0 && m.tabOf() != id:
+	case !a.onBoard && !a.onConn && len(m.skPend) > 0 && m.tabOf() != id:
 		m.toast = "Apply first (a), or turn back what you changed."
 		return nil
 	}
@@ -687,6 +691,9 @@ func (a *App) after(cmd tea.Cmd) tea.Cmd {
 // mouse: a click selects (a second one acts), on the footer presses its
 // key; the wheel moves the list.
 func (a *App) mouse(v tea.MouseMsg) tea.Cmd {
+	if a.Menu.switching {
+		return nil
+	}
 	switch {
 	case v.Button == tea.MouseButtonWheelUp:
 		return a.send(MoveMsg{N: -3})

@@ -1,9 +1,7 @@
 package ui
 
 import (
-	"cmp"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -92,100 +90,18 @@ type mcpSwitched struct {
 	err     error
 }
 
-// stage marks act to apply (a): the screen shows it at once.
-// Marking a server back as it's saved unmarks it.
-func (m *Menu) stage(act MCPAct) {
-	if m.pend == nil {
-		m.pend, m.before = map[string]string{}, m.info
-		m.before.MCP = slices.Clone(m.info.MCP)
-	}
-	m.showSwitch(act)
-	saved := m.before.MCPAllOff
-	now := m.info.MCPAllOff
-	if act.Entry != "" {
-		i := slices.IndexFunc(m.before.MCP, func(s MCPServer) bool { return s.Entry == act.Entry })
-		saved = i >= 0 && m.before.MCP[i].State == "off" && m.before.MCP[i].Off == "own"
-		now = act.Do == "off"
-	}
-	if now == saved {
-		delete(m.pend, act.Entry)
-	} else {
-		m.pend[act.Entry] = act.Do
-	}
-	if len(m.pend) == 0 {
-		m.unstage()
-	}
-}
-
-// unstage drops what's marked: the servers as they're saved.
-func (m *Menu) unstage() {
-	if m.pend != nil {
-		m.info.MCP, m.info.MCPAllOff = m.before.MCP, m.before.MCPAllOff
-	}
-	m.pend = nil
-}
-
-// staged are the marked acts, in the order to save them: all on first,
-// then each server, then all off.
-func (m *Menu) staged() []MCPAct {
-	var out []MCPAct
-	if m.pend[""] == "on" {
-		out = append(out, MCPAct{Do: "on"})
-	}
-	for _, e := range slices.Sorted(maps.Keys(m.pend)) {
-		if e != "" {
-			out = append(out, MCPAct{Do: m.pend[e], Entry: e})
-		}
-	}
-	if m.pend[""] == "off" {
-		out = append(out, MCPAct{Do: "off"})
-	}
-	return out
-}
-
-// save applies what's marked, in the background: the menu stays.
-func (m *Menu) save() tea.Cmd {
-	switch {
-	case len(m.pend) == 0:
-		m.toast = "Nothing to apply: space turns a server off or on."
-		return nil
-	case m.switching:
-		m.toast = "Saving: a moment."
-		return nil
-	case m.switcher == nil:
-		m.toast = "Can't save from here: sudo yardo mcp off|on <server>."
+// switchNow keeps the last confirmed state visible until the gateway responds.
+func (m *Menu) switchNow(act MCPAct) tea.Cmd {
+	f := m.switcher
+	if f == nil {
+		m.toast = "MCP switching unavailable."
 		return nil
 	}
 	m.switching = true
-	acts, f := m.staged(), m.switcher
-	m.toast = "Saving…"
+	m.toast = "Saving MCP changes…"
 	return func() tea.Msg {
-		servers, allOff, toast, err := f(acts)
+		servers, allOff, toast, err := f([]MCPAct{act})
 		return mcpSwitched{servers, allOff, toast, err}
-	}
-}
-
-// showSwitch is act on the screen, before it's saved.
-func (m *Menu) showSwitch(act MCPAct) {
-	set := func(s *MCPServer, off bool, how string) {
-		switch {
-		case off && s.State != "off":
-			s.was, s.State, s.Off = s.State, "off", how
-		case !off && s.State == "off" && (act.Entry != "" || s.Off == "all"):
-			s.State, s.Off = cmp.Or(s.was, "ok"), ""
-		}
-	}
-	for _, s := range m.mcpServers() {
-		switch {
-		case !s.Yardo:
-		case act.Entry == "":
-			set(s, act.Do == "off", "all")
-		case s.Entry == act.Entry:
-			set(s, act.Do == "off", "own")
-		}
-	}
-	if act.Entry == "" {
-		m.info.MCPAllOff = act.Do == "off"
 	}
 }
 
@@ -195,11 +111,8 @@ func (m *Menu) switched(v mcpSwitched) {
 	m.switching = false
 	switch {
 	case v.err != nil && v.servers == nil:
-		m.unstage()
 		m.toast = "✗ " + v.err.Error()
 	case v.err != nil:
-		// Part applied: the rows say how far.
-		m.pend = nil
 		m.info.MCP, m.info.MCPAllOff, m.toast = v.servers, v.allOff, "✗ "+v.err.Error()
 	default:
 		// Where they run from stays as it was read.
@@ -211,7 +124,7 @@ func (m *Menu) switched(v mcpSwitched) {
 			f := from[v.servers[n].Name]
 			v.servers[n].From, v.servers[n].Cached = f.From, f.Cached
 		}
-		m.pend = nil
+
 		m.info.MCP, m.info.MCPAllOff, m.toast = v.servers, v.allOff, v.toast
 	}
 	m.sortMCP()
@@ -411,20 +324,12 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 		if m.hasAll() {
 			top = -1
 		}
-		leaving := m.leaving
-		m.leaving = false
 		switch {
-		case (k == "esc" || k == "q") && len(m.pend) > 0 && !leaving:
-			m.leaving = true
-			m.toast = plural(len(m.pend), "change isn't applied", "changes aren't applied") + ": a applies, q again leaves without them."
 		case k == "esc" || k == "q":
-			m.unstage()
 			if m.fromBoard {
 				return m.quit(MenuResult{Kind: MenuTools})
 			}
 			m.back()
-		case k == "a":
-			return m.save()
 		case k == "c" && len(m.info.MCPOrphans) > 0:
 			return m.quit(MenuResult{Kind: MenuMCP, MCP: MCPAct{Do: "cleanup"}})
 		case up:
@@ -440,7 +345,17 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 				m.toast = why
 			}
 			if act.Do != "" {
-				m.stage(act)
+				if act.Entry == "" {
+					label := "Turn all servers " + act.Do
+					m.dialog = &Dialog{Title: label + "?", YN: true, Sel: 1, Opts: [][2]string{{label + " (y)", "yes"}, {"Cancel (n)", "no"}}, On: func(v string) tea.Cmd {
+						if v == "yes" {
+							return m.switchNow(act)
+						}
+						return nil
+					}}
+					return nil
+				}
+				return m.switchNow(act)
 			}
 		case k == "r" && m.sel < 0:
 			if m.info.MCPDown || m.info.MCPAllOff {
@@ -500,8 +415,9 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 			case "delete":
 				m.askDelete(s)
 			case "off", "on":
-				m.stage(MCPAct{Do: as[m.sel].id, Entry: s.Entry})
+				cmd := m.switchNow(MCPAct{Do: as[m.sel].id, Entry: s.Entry})
 				m.screen, m.sel = "mcp", m.mcpSel
+				return cmd
 			default:
 				return m.quit(MenuResult{Kind: MenuMCP, MCP: MCPAct{Do: as[m.sel].id, Entry: s.Entry}})
 			}
@@ -664,11 +580,7 @@ func (m *Menu) mcpKeys() []Key {
 	case "mcp:name":
 		return []Key{{Key: "enter", What: map[bool]string{true: "rename", false: "add"}[m.renaming]}, {Key: "esc", What: "back"}}
 	}
-	apply := "apply"
-	if n := len(m.pend); n > 0 {
-		apply = fmt.Sprintf("apply %d", n)
-	}
-	keys := []Key{{Key: "↑↓", What: "choose"}, {Key: "space", What: "on/off"}, {Key: "a", What: apply, On: len(m.pend) > 0},
+	keys := []Key{{Key: "↑↓", What: "choose"}, {Key: "space", What: "on/off"},
 		{Key: "enter", What: "open"}, {Key: "e", What: "edit its settings"}, {Key: "r", What: "restart"}, {Key: "d", What: "delete"}, {Key: "n", What: "add"}}
 	if len(m.info.MCPOrphans) > 0 {
 		// First, so a narrow footer keeps it.
@@ -721,9 +633,6 @@ func (m *Menu) mcpView(w, room int) []string {
 			if m.info.MCPAllOff {
 				word = accent.Render("○ off") + muted.Render(" · space turns them back on")
 			}
-			if _, marked := m.pend[""]; marked {
-				word += accent.Render("  · not saved")
-			}
 			if m.sel < 0 {
 				row(-1, fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › All servers", 21)), word))
 			} else {
@@ -743,9 +652,6 @@ func (m *Menu) mcpView(w, room int) []string {
 				// Dimmed: all are off; these come back with them.
 				cols, name = fmt.Sprintf("%s  %s", muted.Render(padTo(mcpType(s), 13)), mcpWord(s)), muted.Render(name)
 			}
-			if _, marked := m.pend[s.Entry]; marked {
-				cols += accent.Render("  · not saved")
-			}
 			if s.State == "held" && s.Held != "" {
 				cols += muted.Render("  " + s.Held)
 			}
@@ -762,10 +668,6 @@ func (m *Menu) mcpView(w, room int) []string {
 			row(len(ss), fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › + Add a server", 21)), muted.Render(m.examples())))
 		} else {
 			row(len(ss), fmt.Sprintf("     %s  %s", padTo("+ Add a server", 18), muted.Render(m.examples())))
-		}
-		if len(m.pend) > 0 {
-			// What's marked takes effect with a.
-			lines = append(lines, "", fmt.Sprintf("  %s  %s", accentBd.Render("a applies "+plural(len(m.pend), "change", "changes")), muted.Render("q leaves without them")))
 		}
 		for len(rowOf) < len(lines) {
 			rowOf = append(rowOf, -2)

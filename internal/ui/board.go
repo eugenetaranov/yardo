@@ -91,8 +91,6 @@ type MCPServer struct {
 	// Off is "own" for a server turned off by itself, "all" for one off
 	// only because all are.
 	Off string
-	// was is its state before the menu turned it off (back to it on).
-	was   string
 	Keys  []string
 	Yardo bool // on yardo's list (else found in ~/.mcp)
 	// Instead is what replaces it, when its maker retired it (State
