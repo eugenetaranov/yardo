@@ -27,7 +27,7 @@ func TestAWSShell(t *testing.T) {
 	yardo := `#!/bin/sh
 echo "$*" >> ` + log + `
 case "$*" in
-  "aws profile use"*) out=; while [ $# -gt 0 ]; do [ "$1" = --out ] && out=$2; shift; done; echo prod > "$out" ;;
+  "aws profile --out "*|"aws profile use "*) out=; while [ $# -gt 0 ]; do [ "$1" = --out ] && out=$2; shift; done; echo prod > "$out" ;;
   "aws sso warn") echo "AWS SSO: acme ran out: aws-sso login acme" ;;
 esac
 `
@@ -54,7 +54,7 @@ esac
 		script := ". " + src + `
 aws-profile
 echo "now=$AWS_PROFILE"
-aws_profile >/dev/null
+aws_profile prod >/dev/null
 aws-profile add sso
 aws-sso status
 aws-whoami prod
@@ -76,12 +76,12 @@ _yardo_aws_logins
 		got := strings.Split(strings.TrimSpace(string(b)), "\n")
 		var use []string
 		for _, l := range got {
-			if f := strings.Fields(l); len(f) > 3 && f[2] == "use" {
-				l = "aws profile use --out F"
+			if f := strings.Fields(l); len(f) > 3 && f[len(f)-2] == "--out" {
+				l = strings.Join(f[:len(f)-1], " ") + " F"
 			}
 			use = append(use, l)
 		}
-		want := "aws profile use --out F|aws profile use --out F|aws profile add sso|aws sso status|aws whoami prod"
+		want := "aws profile --out F|aws profile use prod --out F|aws profile add sso|aws sso status|aws whoami prod"
 		if strings.Join(use, "|") != want {
 			t.Errorf("%s: yardo ran\n%s\nwant\n%s", name, strings.Join(use, "|"), want)
 		}

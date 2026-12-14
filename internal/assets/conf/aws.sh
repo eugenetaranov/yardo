@@ -15,7 +15,8 @@ aws-profile() {
   esac
   local f p
   f=$(mktemp) || return
-  command yardo aws profile use "$@" --out "$f" || { rm -f "$f"; return 1; }
+  if [ "$#" -gt 0 ]; then set -- use "$@"; fi
+  command yardo aws profile "$@" --out "$f" || { rm -f "$f"; return 1; }
   p=$(cat "$f")
   rm -f "$f"
   [ -n "$p" ] || return 0
