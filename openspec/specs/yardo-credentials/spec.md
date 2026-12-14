@@ -6,14 +6,14 @@ How yardo asks for secrets (agent API keys, MCP server keys, tokens) and where i
 ## Requirements
 
 ### Requirement: Ask-or-skip for every credential
-Every catalog item that needs a credential SHALL ask for each value once, during the prompt step, and SHALL accept an empty answer meaning "later". Secret-looking keys SHALL be read without echo. An empty answer SHALL keep the value already in the file. Typed values SHALL be written straight to the item's config file, owned by the target user, with mode 0600. They SHALL NOT appear in saved answers, the log, argv or the dry-run output.
+Every catalog item that needs a credential SHALL ask for each value once, during the prompt step, and SHALL accept an empty answer meaning "later". Secret-looking keys SHALL be read without echo. An empty answer SHALL keep the value already in the file. Typed values SHALL be written straight to the item's config file, owned by the target user, with mode 0600. They SHALL NOT appear in SQLite, the log, argv or the dry-run output.
 
 Whether or not a value was typed, the config file SHALL exist after the run, built from the item's skeleton, with every key present and a comment saying where to get it.
 
 #### Scenario: Value typed
 - **WHEN** the user picks `npmrc`, enters scope `@acme` and a token
 - **THEN** `~/.npmrc` holds a yardo block mapping `@acme` to its registry and the token, with mode 0600 and owned by the user
-- **AND** `answers.json` contains `@acme` but not the token
+- **AND** SQLite contains `@acme` but not the token
 
 #### Scenario: Value skipped
 - **WHEN** the user picks `agentkeys` and leaves every key empty
@@ -96,7 +96,7 @@ The key SHALL live at `~/.config/sops/age/keys.txt` with mode 0600, and `shell.s
 - **THEN** yardo does not offer generate and does not change the file
 
 ### Requirement: Record of what yardo created
-yardo SHALL record what it creates in `/var/lib/yardo/created.json` (0600, root), writing each entry as it is created:
+Yardo SHALL record what it creates in private SQLite state as each creation happens:
 - uploaded GitHub keys (id, title, kind auth or signing)
 - whether it logged gh in
 - registries it logged in to
@@ -107,10 +107,10 @@ It SHALL NOT record secret values.
 
 #### Scenario: Key upload recorded
 - **WHEN** yardo uploads `~/.ssh/id_ed25519.pub` to GitHub
-- **THEN** `created.json` holds that key's id and title, and nothing secret
+- **THEN** the database holds that key's id and title, and nothing secret
 
 ### Requirement: yardo forget
-`yardo forget` SHALL list everything in `created.json` and ask for confirmation, unless `--yes` is given. It SHALL then, in this order:
+`yardo forget` SHALL list the recorded resources from SQLite, including imported entries, and ask for confirmation unless `--yes` is given. It SHALL then, in this order:
 1. delete the recorded GitHub keys while gh is still logged in
 2. log out of the recorded registries
 3. empty every value in the recorded credential files and remove recorded managed blocks, leaving the skeletons
@@ -125,9 +125,13 @@ It SHALL then print the pages where tokens it cannot revoke itself are revoked a
 - **AND** the output lists the Anthropic and OpenAI key pages for revoking at the source
 
 #### Scenario: Key uploaded before the record existed
-- **WHEN** `created.json` has no GitHub entries
+- **WHEN** the database has no GitHub entries
 - **THEN** forget deletes no GitHub key, and prints the github.com/settings/keys link for checking by hand
 
 #### Scenario: User's own files untouched
 - **WHEN** `~/.npmrc` existed before yardo added its block
 - **THEN** forget removes only the block and keeps the file
+
+#### Scenario: Legacy ownership
+- **WHEN** imported account resources lack an owner
+- **THEN** forget SHALL use the sole registered account or require an explicit registered `--user` before cleanup, even with `--yes`

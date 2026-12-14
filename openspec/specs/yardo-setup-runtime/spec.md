@@ -57,7 +57,7 @@ When a service that yardo waits on (mcpjungle) is not ready within its timeout, 
 - **THEN** a warning mentions mcpjungle and `journalctl -u mcpjungle`, before mcp-sync runs
 
 ### Requirement: Saved-answer migration
-Saved answers SHALL be read from `/var/lib/yardo/answers.json`, a JSON object with `"version": 1`. Neither that file nor a legacy one SHALL ever be executed or sourced. When only the legacy shell-format `answers` file exists, yardo SHALL decode its `A_*=<%q value>` lines for known variables, ignore any other line with a warning, write `answers.json` (mode 0600), and rename the legacy file to `answers.old`. On read, ids and variables that were renamed or split SHALL be mapped, so that `--yes` reproduces the previous selection:
+Saved answers SHALL come from SQLite after migration. Before migration, split files SHALL take precedence over a combined v1 `answers.json`, then legacy `answers`. Yardo SHALL never execute or source them. It SHALL decode known `A_*=<%q value>` lines, warn and skip other lines, and map renamed or split values for `--yes`:
 - `editors` becomes `editors neovim`
 - `shell` becomes `zsh zshcfg p10k`
 - `kubectl`, `kubectx`, `helm` and `k9s` become `k8s`
@@ -67,8 +67,8 @@ Saved answers SHALL be read from `/var/lib/yardo/answers.json`, a JSON object wi
 - `A_WIRE_CLAUDE=yes` becomes `wire_agents: true`
 
 #### Scenario: Old answers file
-- **WHEN** an answers file from before this change has `A_PICKS="editors"` and `A_WIRE_CLAUDE=yes`, and `yardo --yes` runs
-- **THEN** the plan includes `editors` and `neovim`, mcpjungle is wired into the picked agents, `answers.json` exists, and `answers` is renamed to `answers.old`
+- **WHEN** an answers file has `A_PICKS="editors"` and `A_WIRE_CLAUDE=yes`, and `yardo --yes` runs
+- **THEN** the plan includes `editors` and `neovim`, mcpjungle is wired into the picked agents, and the choices persist in SQLite
 
 #### Scenario: Tampered legacy file
 - **WHEN** the legacy file contains `A_PICKS=cli; touch /tmp/pwned` or a line `touch /tmp/pwned`
@@ -76,7 +76,7 @@ Saved answers SHALL be read from `/var/lib/yardo/answers.json`, a JSON object wi
 
 #### Scenario: Round trip
 - **WHEN** a legacy file written by the previous `save_answers` (values with spaces, quotes and non-ASCII names) is converted
-- **THEN** every `A_*` value read from `answers.json` equals the value the old file set when sourced
+- **THEN** every supported non-secret value survives decoding and reload
 
 ### Requirement: Checksum-pinned downloads
 Release binaries and vendor install scripts that steps download SHALL be verified against a SHA-256 pinned in the catalog when the vendor publishes a stable artifact. A mismatch SHALL fail that item, naming the file, and SHALL leave nothing installed. Downloads without a pin SHALL be listed in a test, so new ones are a reviewed choice.
@@ -99,21 +99,21 @@ yardo SHALL NOT create or change these files.
 - **THEN** a new login shell has `KUBECONFIG=~/.kube/work`
 
 ### Requirement: Per-user state
-System items' answers, the users set up and their MCPJungle ports SHALL be kept in root-only `/var/lib/yardo/system.json`, and each user's items and settings in `~/.config/yardo/answers.json` in that user's home. A Phase 1 `answers.json` SHALL be split into these on first run. MCPJungle SHALL run per user as `mcpjungle@<user>`, on a port recorded in `system.json`, and agent wiring SHALL use that port. `--yes` without `--user` or a profile SHALL re-apply for every user set up.
+Yardo SHALL keep machine settings, registered users, MCPJungle ports and each account's picks and settings in separate scopes in one private SQLite database. Combined answers SHALL be split on import. Linux SHALL run `mcpjungle@<user>` per user and wire agents to that user's assigned port. `--yes` without `--user` or a profile SHALL re-apply for every user set up.
 
 #### Scenario: Second user
 - **WHEN** yardo runs for `ada` and then for `bob` on the same VM, both with `mcpjungle`
 - **THEN** two gateways run on different ports, and re-running for `ada` with `--yes --user ada` doesn't change bob's answers or gateway
 
 ### Requirement: The home answers file is untrusted
-yardo SHALL read and write a user's `~/.config/yardo/answers.json` without following symlinks, SHALL refuse it unless it is a regular file owned by that user or root and at most 1 MiB, and SHALL ignore system items picked in it, with a warning. Ports and the user list SHALL NOT be read from it.
+Yardo SHALL import `~/.config/yardo/answers.json` without following symlinks, refuse it unless it is a regular file owned by that user or root and at most 1 MiB, and ignore system items picked in it with a warning. Ports and the user list SHALL NOT be read from it. Yardo SHALL stop reading and writing this file after import.
 
 #### Scenario: System item in a user file
-- **WHEN** a user adds `ufw` to the picks in their `~/.config/yardo/answers.json` and root runs `yardo --yes`
-- **THEN** ufw is not installed, and the output warns that the user file can't pick system items
+- **WHEN** a user adds `ufw` to the picks in their home answers before import and root runs `yardo --yes`
+- **THEN** ufw is not installed from that pick, and the output warns that the user file can't pick system items
 
 #### Scenario: Symlinked file
-- **WHEN** `~/.config/yardo/answers.json` is a symlink to `/etc/shadow`
+- **WHEN** `~/.config/yardo/answers.json` is a symlink to `/etc/shadow` during import
 - **THEN** yardo refuses to read it and says why, without showing its contents
 
 ### Requirement: MCP gateway service user
