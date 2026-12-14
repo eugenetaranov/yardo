@@ -271,8 +271,12 @@ type gitRun struct {
 	k   *asker
 	out io.Writer
 	tty bool
-	// applied stands in for applying (tests): the secrets and new item.
-	applied func(sec *creds.Secrets, newItem string) error
+	// applied stands in for applying (tests): the secrets and new item;
+	// editFile for editing a file at a line.
+	applied  func(sec *creds.Secrets, newItem string) error
+	editFile func(path string, line int) error
+	// asked: a test's follow-up asked what to do (nothing left to read).
+	asked bool
 }
 
 func (o *options) gitSession(cat *catalog.Catalog, st *answers.Store, out io.Writer) (*gitRun, error) {
@@ -400,7 +404,7 @@ func (r *gitRun) test(ctx context.Context, g gitAcct) gitTest {
 	t := testGit(ctx, r.a.User, g)
 	r.o.saveGitTest(r.a.User, g.id, t)
 	fmt.Fprintln(r.out, testSays(t, true))
-	if t.State == "refused" && g.key != "" {
+	if t.State == "refused" && g.key != "" && !r.tty {
 		fmt.Fprintf(r.out, "The host doesn't know this key yet. %s\n", strings.TrimSpace("Add it, then test again ("+keyPage(g)+")."))
 	}
 	return t
@@ -467,8 +471,7 @@ func (r *gitRun) addAccount(ctx context.Context) error {
 	g, _ := r.find(id)
 	fmt.Fprintf(r.out, "✓ %s added.\n", g.label)
 	r.showKey(g)
-	r.test(ctx, g)
-	return nil
+	return r.check(ctx, g)
 }
 
 var hostName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
@@ -625,8 +628,7 @@ func (r *gitRun) editAccount(ctx context.Context, g gitAcct) error {
 	}
 	g, _ = r.find(g.id)
 	fmt.Fprintf(r.out, "✓ %s saved.\n", g.label)
-	r.test(ctx, g)
-	return nil
+	return r.check(ctx, g)
 }
 
 // replaceKey asks for g's key again; a key yardo made is moved aside.
@@ -644,8 +646,7 @@ func (r *gitRun) replaceKey(ctx context.Context, g gitAcct) error {
 	g, _ = r.find(g.id)
 	fmt.Fprintf(r.out, "✓ %s's key: %s\n", g.label, cmpOr(g.key, "none here (a forwarded agent)"))
 	r.showKey(g)
-	r.test(ctx, g)
-	return nil
+	return r.check(ctx, g)
 }
 
 // deleteAccount takes g away: its SSH settings and identity; its key only
@@ -775,13 +776,14 @@ func (r *gitRun) screen(ctx context.Context) error {
 			return err
 		}
 		fmt.Fprintln(r.out)
+		r.asked = false
 		switch {
 		case key == "n":
 			err = r.addAccount(ctx)
 		case i < 0 || i >= len(gs):
 			continue
 		case key == "enter":
-			r.test(ctx, gs[i])
+			err = r.check(ctx, gs[i])
 		case key == "e":
 			err = r.editAccount(ctx, gs[i])
 		case key == "k":
@@ -792,7 +794,9 @@ func (r *gitRun) screen(ctx context.Context) error {
 		if err != nil && !errors.Is(err, ui.ErrQuit) {
 			fmt.Fprintln(r.out, "✗ "+err.Error())
 		}
-		gitPause(r.out)
+		if !r.asked || err != nil {
+			gitPause(r.out)
+		}
 	}
 }
 

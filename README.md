@@ -1109,7 +1109,13 @@ SSH key each uses, the commit name and email, and whether the key signs
 in. `n` adds one (a new key, one of yours under `~/.ssh`, a pasted one, or
 none for a forwarded agent), shows its public key with the page to add it
 on, and tests it; `e` edits, `k` gives a new key (the old one moved
-aside), `d` deletes, enter tests. Each account's name and email apply to
+aside), `d` deletes, enter tests. A test that doesn't sign in says which
+key ssh offered the host (your `~/.ssh/config` may pick another than
+yardo's, and then it says so, with the line) and asks what now: **Copy
+its public key** (shown, put on your clipboard, with the page to add it
+on), **Test again**, **Use another key** (one of yours, a pasted one or
+a new one), **Edit ~/.ssh/config** (in your editor, at the host's line)
+or go back. Each account's name and email apply to
 repositories whose remote is on its host (git 2.36+), so work and home
 commits keep their own email.
 
