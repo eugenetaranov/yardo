@@ -304,20 +304,25 @@ func (k *asker) mcpDo(ctx context.Context, act ui.MCPAct, specs map[string]*mcp.
 	case "adopt":
 		adopt()
 		return mcpOutcome{apply: true}, nil
-	case "edit":
+	case "edit", "editfile":
 		yardo := slices.Contains(k.a.MCPServers, act.Entry)
 		adopt()
-		if yardo {
-			// An AWS profile or a Kubernetes context, picked, instead of
-			// the file.
-			env, _, ok, err := k.askPick(ctx, spec, name)
+		if yardo && act.Do == "edit" {
+			// An AWS profile or a Kubernetes context, picked, or the
+			// form, instead of the file.
+			env, _, ok, err := k.configure(ctx, specs[spec], spec, name)
+			if errors.Is(err, ui.ErrQuit) {
+				return mcpOutcome{toast: name + ": nothing changed."}, nil
+			}
 			if err != nil {
 				k.a.MCPServers = before
 				return mcpOutcome{}, err
 			}
 			if ok {
-				if err := k.setEnv(ctx, name, env); err != nil {
-					return mcpOutcome{}, err
+				if len(env) > 0 {
+					if err := k.setEnv(ctx, name, env); err != nil {
+						return mcpOutcome{}, err
+					}
 				}
 				return mcpOutcome{sync: name}, nil
 			}
@@ -638,7 +643,7 @@ func mcpSays(name, spec string, s syncState, ok bool) string {
 	case !ok:
 		return name + ": yardo can't tell how it is (sudo yardo mcp status)."
 	case s.state == "ok":
-		return fmt.Sprintf("✓ %s: registered; agents see its tools as %s__<tool>.", name, name)
+		return fmt.Sprintf("✓ %s: registered; agents see its tools as %s__<tool>. Its token or login is checked on its first call.", name, name)
 	case s.state == "waiting":
 		return fmt.Sprintf("○ %s: not registered until %s is filled in (sudo yardo mcp edit %s).", name, s.detail, name)
 	case s.state == "failed":
@@ -725,17 +730,25 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 	}
 	switch args[0] {
 	case "edit":
-		if len(args) != 2 || !slices.Contains(mcpNames(a.MCPServers), args[1]) {
-			return fmt.Errorf("usage: sudo yardo mcp edit <server>; the servers: %s", strings.Join(mcpNames(a.MCPServers), ", "))
+		file := len(args) == 3 && args[2] == "--file"
+		if len(args) != 2 && !file || !slices.Contains(mcpNames(a.MCPServers), args[1]) {
+			return fmt.Errorf("usage: sudo yardo mcp edit <server> [--file]; the servers: %s", strings.Join(mcpNames(a.MCPServers), ", "))
 		}
 		k := &asker{a: a, out: stdout}
-		env, says, ok, err := k.askPick(ctx, mcpSpecOf(a.MCPServers, args[1]), args[1])
-		if err != nil {
-			return err
+		var env [][2]string
+		var says string
+		var ok bool
+		if !file {
+			spec := mcpSpecOf(a.MCPServers, args[1])
+			if env, says, ok, err = k.configure(ctx, o.mcpSpecs(ctx)[spec], spec, args[1]); err != nil {
+				return err
+			}
 		}
 		if ok {
-			if err := k.setEnv(ctx, args[1], env); err != nil {
-				return err
+			if len(env) > 0 {
+				if err := k.setEnv(ctx, args[1], env); err != nil {
+					return err
+				}
 			}
 			fmt.Fprintln(stdout, says)
 		} else if err := editMCP(ctx, a.User, args[1]); err != nil {

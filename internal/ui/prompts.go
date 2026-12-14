@@ -2,7 +2,9 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 
 	bkey "github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -137,6 +139,64 @@ func Ask(qs []*Question) error {
 		for i, q := range qs {
 			q.Picked = saved[i]
 		}
+	}
+	return err
+}
+
+// Field is one of Form's: a value to type, with how to get it. Secret
+// ones are read without echo; Kept says one is set already (empty keeps
+// it). Advanced ones show only when asked for. URL: http(s) only.
+type Field struct {
+	Key, Label, Help, Value string
+	Secret, Kept, Required  bool
+	Advanced, URL           bool
+}
+
+// Form asks for fields on one screen, the advanced ones behind a question,
+// and fills in their Value; esc returns ErrQuit with what was typed kept.
+func Form(title, intro string, fields []*Field) error {
+	var main, adv []huh.Field
+	if intro != "" {
+		main = append(main, huh.NewNote().Title(title).Description(intro))
+	}
+	for _, f := range fields {
+		in := huh.NewInput().Title(f.Label).Value(&f.Value)
+		if f.Required {
+			in = in.Title(f.Label + " (required)")
+		}
+		if f.Help != "" {
+			in = in.Description(f.Help)
+		}
+		if f.Secret {
+			in = in.EchoMode(huh.EchoModePassword)
+			if f.Kept {
+				in = in.Placeholder("•••••••• set: type to replace")
+			}
+		}
+		if f.URL {
+			in = in.Validate(func(s string) error {
+				if s != "" && !strings.HasPrefix(s, "https://") && !strings.HasPrefix(s, "http://") {
+					return errors.New("an address starting with https://")
+				}
+				return nil
+			})
+		}
+		if f.Advanced {
+			adv = append(adv, in)
+		} else {
+			main = append(main, in)
+		}
+	}
+	groups := []*huh.Group{huh.NewGroup(main...)}
+	if len(adv) > 0 {
+		show := false
+		groups = append(groups,
+			huh.NewGroup(huh.NewConfirm().Title("Advanced settings?").Description(fmt.Sprintf("%d optional: leave them as they are, or change them.", len(adv))).Affirmative("Show").Negative("Skip").Value(&show)),
+			huh.NewGroup(adv...).WithHideFunc(func() bool { return !show }))
+	}
+	err := huh.NewForm(groups...).WithTheme(tui.Theme()).WithKeyMap(keys()).Run()
+	if errors.Is(err, huh.ErrUserAborted) {
+		return ErrQuit
 	}
 	return err
 }

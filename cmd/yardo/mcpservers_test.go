@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -128,12 +129,18 @@ func TestMCPSwitch(t *testing.T) {
 func TestMCPDo(t *testing.T) {
 	specs := map[string]*mcp.Spec{"jira": {Keys: []string{"JIRA_URL"}}, "docker": {}}
 	var ran [][]string
-	var edited []string
+	var edited, set []string
 	syncErr := error(nil)
 	envThere := true
 	k := &asker{a: &answers.Answers{User: "ada", MCPServers: []string{"jira", "jira:work"}},
 		mcpSync: func(args ...string) error { ran = append(ran, args); return syncErr },
-		edit:    func(n string) (bool, error) { edited = append(edited, n); return envThere, nil }}
+		edit:    func(n string) (bool, error) { edited = append(edited, n); return envThere, nil },
+		envRead: func(string) ([]byte, error) { return []byte("JIRA_URL=\n"), nil },
+		form: func(_, _ string, fs []*ui.Field) error {
+			fs[0].Value = "https://acme.atlassian.net"
+			return nil
+		},
+		mcpEnv: func(n string, kv [][2]string) error { set = append(set, fmt.Sprint(n, kv)); return nil }}
 	ctx := context.Background()
 	do := func(act ui.MCPAct) mcpOutcome {
 		t.Helper()
@@ -163,8 +170,12 @@ func TestMCPDo(t *testing.T) {
 	if got := strings.Join(k.a.MCPServers, " "); got != "jira jira:team docker" {
 		t.Errorf("servers = %q", got)
 	}
-	if out := do(ui.MCPAct{Do: "edit", Entry: "jira"}); out.apply || out.sync != "jira" || strings.Join(edited, " ") != "jira" {
-		t.Errorf("edit (registers now): %+v, edited %v", out, edited)
+	if out := do(ui.MCPAct{Do: "edit", Entry: "jira"}); out.apply || out.sync != "jira" || len(edited) != 0 ||
+		strings.Join(set, " ") != "jira[[JIRA_URL https://acme.atlassian.net]]" {
+		t.Errorf("edit (the form, registers now): %+v, edited %v, set %v", out, edited, set)
+	}
+	if out := do(ui.MCPAct{Do: "editfile", Entry: "jira"}); out.apply || out.sync != "jira" || strings.Join(edited, " ") != "jira" {
+		t.Errorf("editfile (registers now): %+v, edited %v", out, edited)
 	}
 	if out := do(ui.MCPAct{Do: "retry", Entry: "jira"}); out.sync != "jira" {
 		t.Errorf("retry: %+v", out)

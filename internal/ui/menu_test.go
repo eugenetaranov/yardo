@@ -624,7 +624,12 @@ func TestMenuMCPServer(t *testing.T) {
 		t.Errorf("edit: %+v", r)
 	}
 	m = open(2)
-	mk(m, "down", "down", "down", "enter") // Rename
+	mk(m, "down", "down", "enter")
+	if r := m.result; r.MCP != (MCPAct{Do: "editfile", Entry: "jira:work"}) {
+		t.Errorf("open its file: %+v", r)
+	}
+	m = open(2)
+	mk(m, "down", "down", "down", "down", "enter") // Rename
 	if !strings.Contains(m.View(), "› jira-work") {
 		t.Fatalf("rename:\n%s", m.View())
 	}
@@ -636,7 +641,7 @@ func TestMenuMCPServer(t *testing.T) {
 		t.Errorf("rename: %+v", r)
 	}
 	m = open(2)
-	mk(m, "down", "down", "down", "down", "enter") // Delete
+	mk(m, "down", "down", "down", "down", "down", "enter") // Delete
 	if v := m.View(); !strings.Contains(v, "Delete jira-work?") || !strings.Contains(v, "can't be undone") {
 		t.Fatalf("delete:\n%s", v)
 	}
@@ -807,7 +812,7 @@ func TestMenuMCPRestart(t *testing.T) {
 	if e, r := strings.Index(v, "Edit its settings"), strings.Index(v, "Restart it"); e < 0 || r < e {
 		t.Fatalf("server screen:\n%s", v)
 	}
-	mk(m, "down", "down", "enter")
+	mk(m, "down", "down", "down", "enter")
 	if r := m.result; r.Kind != MenuMCP || r.MCP != (MCPAct{Do: "restart", Entry: "github"}) {
 		t.Errorf("Restart it: %+v", r)
 	}

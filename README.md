@@ -693,8 +693,9 @@ installed by hand.
    each as you left it. A server that's off doesn't ask for anything on
    the home. New agent sessions see the change. It keeps tools out of
    everyday sessions; it isn't a lock (an agent with sudo can turn one
-   back on). Enter on one edits its settings (its
-   `~/.mcp/<name>/env` in your editor, then it registers), renames it (its
+   back on). Enter on one edits its settings (a form, then it
+   registers), opens its settings file (`~/.mcp/<name>/env` in your
+   editor, every option), renames it (its
    settings move with it) or deletes it (off the gateway, with its
    settings). **Add a server** shows the catalog, the popular ones first,
    each with how many you have (`✓ 2`); type to search it (`aws`,
@@ -703,13 +704,18 @@ installed by hand.
    then **+ Add another**, named after an AWS profile or Kubernetes context
    no server uses yet (`aws-production`, `k8s-staging`; type over it, or
    `work` makes it `jira-work`), and that profile or context is chosen
-   for it next. Once the run has made its env, that opens in your editor: its keys, the options
-   commented out and how to get each value. Adding tools doesn't ask about
+   for it next. Once the run has made its env, a form asks for its
+   values, each with how to get it: tokens typed without echo (one set
+   already is kept unless you type over it), addresses checked, the
+   options behind **Advanced settings**. A required value left empty asks
+   whether to go back (what you typed is kept) or finish later; Esc leaves
+   the file as it was. Registered doesn't mean signed in: a server's token
+   or login is checked on its first call. Adding tools doesn't ask about
    MCP servers. Whatever you change through yardo registers right after,
    and it says how that went (or why not, on the server's screen, with Try
    again). yardo keeps watch: opening it registers servers whose settings
    changed since. From the shell: `sudo yardo mcp` (the screen),
-   `sudo yardo mcp edit <name>`, `sudo yardo mcp sync`,
+   `sudo yardo mcp edit <name>` (`--file`: the editor), `sudo yardo mcp sync`,
    `sudo yardo mcp update`, `sudo yardo mcp status`,
    `sudo yardo mcp off|on [<name>…]` (no name: all of them),
    `sudo yardo mcp restart [<name>…]`. **Versions**: yardo pins none, so

@@ -1794,13 +1794,16 @@ func asRoot(args []string) error {
 func (o *options) fillMCP(ctx context.Context, r *run.Runner, a *answers.Answers, items []*catalog.Item, names []string, stdout io.Writer) error {
 	k := &asker{a: a, out: stdout}
 	for _, n := range names {
-		env, says, ok, err := k.askPick(ctx, mcpSpecOf(a.MCPServers, n), n)
+		spec := mcpSpecOf(a.MCPServers, n)
+		env, says, ok, err := k.configure(ctx, o.mcpSpecs(ctx)[spec], spec, n)
 		if err != nil {
 			return err
 		}
 		if ok {
-			if err := k.setEnv(ctx, n, env); err != nil {
-				return err
+			if len(env) > 0 {
+				if err := k.setEnv(ctx, n, env); err != nil {
+					return err
+				}
 			}
 			fmt.Fprintln(stdout, says)
 			continue

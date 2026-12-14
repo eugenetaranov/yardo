@@ -219,7 +219,12 @@ func (m *Menu) mcpActions(s *MCPServer) []mcpAction {
 	case s.Yardo:
 		out = append(out, mcpAction{"off", "Turn it off", "keeps its settings; agents stop seeing its tools"})
 	}
-	out = append(out, mcpAction{"edit", "Edit its settings", fmt.Sprintf("opens ~/.mcp/%s/env, then registers it", s.Name)})
+	if s.Yardo {
+		out = append(out, mcpAction{"edit", "Edit its settings", "each value and how to get it, then registers it"},
+			mcpAction{"editfile", "Open its settings file", fmt.Sprintf("~/.mcp/%s/env in your editor, every option", s.Name)})
+	} else {
+		out = append(out, mcpAction{"edit", "Edit its settings", fmt.Sprintf("opens ~/.mcp/%s/env, then registers it", s.Name)})
+	}
 	if m.canRestart(s) {
 		out = append(out, mcpAction{"restart", "Restart it", "afresh: its Docker containers removed, then registered again"})
 	}

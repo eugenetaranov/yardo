@@ -61,6 +61,10 @@ type asker struct {
 	awsPick  func(name string) (awsChoice, bool, error)
 	kubePick func(name string) (kubeChoice, bool, error)
 	mcpEnv   func(name string, kv [][2]string) error
+	// form and envRead stand in for a server's settings form (ui.Form)
+	// and reading its env file.
+	form    func(title, intro string, fields []*ui.Field) error
+	envRead func(name string) ([]byte, error)
 	// choose, password and home are seams for the git hosts' key pages:
 	// ui.Choose, ui.Password, and the user's home (homeOf).
 	choose   func(title string, opts []string, sel string) (string, error)
