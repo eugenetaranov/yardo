@@ -757,7 +757,7 @@ func (m *Menu) move(n int) {
 		// Needs you's; out of it, no cursor to move (the tabs are the
 		// app's).
 		if m.need >= 0 {
-			m.need = clamp(m.need+n, 0, len(m.needList())-1)
+			m.need = clamp(m.need+n, 0, len(m.homeList())-1)
 		}
 	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "mcp:spec", "lastrun", "history", "skills:skill":
 		m.sel = clamp(m.sel+n, -toEnd, toEnd)
@@ -807,7 +807,7 @@ func (m *Menu) normalize() {
 	switch m.screen {
 	case "home":
 		m.sel = clamp(m.sel, 0, len(m.rows())-1)
-		m.need = clamp(m.need, -1, len(m.needList())-1)
+		m.need = clamp(m.need, -1, len(m.homeList())-1)
 	case "settings":
 		m.sel = clamp(m.sel, 0, len(m.settingsRows())-1)
 	case "access", "look", "shell":
@@ -920,10 +920,10 @@ func (m *Menu) key(k string) tea.Cmd {
 		}
 		// The tabs are the app's (←→, 1–9, a click); here, Needs you.
 		switch {
-		case (down || k == "tab") && len(m.needList()) > 0:
+		case (down || k == "tab") && len(m.homeList()) > 0:
 			m.need = 0
-		case k == "shift+tab" && len(m.needList()) > 0:
-			m.need = len(m.needList()) - 1
+		case k == "shift+tab" && len(m.homeList()) > 0:
+			m.need = len(m.homeList()) - 1
 		case k == "q":
 			return m.quit(MenuResult{Kind: MenuQuit})
 		case k == "esc":
@@ -1010,7 +1010,7 @@ func (m *Menu) key(k string) tea.Cmd {
 // (across a line's two, then down; ←→ are the tabs'), up past the first
 // out of it, tab on to the next (past the last, out), enter goes there.
 func (m *Menu) needKey(k string, up, down bool) tea.Cmd {
-	ns := m.needList()
+	ns := m.homeList()
 	switch {
 	case up:
 		m.need--
@@ -1028,6 +1028,8 @@ func (m *Menu) needKey(k string, up, down bool) tea.Cmd {
 		m.need = -1
 	case k == "u":
 		return m.checkUpdates()
+	case k == "enter" && strings.HasPrefix(ns[m.need].id, "qa:"):
+		return m.doQuick(ns[m.need].id)
 	case k == "enter":
 		return m.goNeed(ns[m.need])
 	}
@@ -1170,7 +1172,7 @@ func (m *Menu) Help() []Key {
 	switch m.screen {
 	case "home":
 		return []Key{{Key: "←→", What: "along the tabs at the top"},
-			{Key: "↓ tab", What: "into Needs you (↑ back to the tabs, esc too)"},
+			{Key: "↓ tab", What: "into Needs you, then Quick actions (↑ back to the tabs, esc too)"},
 			{Key: "enter", What: "open the tab, or go where the thing that needs you is done"},
 			{Key: "u", What: "Tools' Updates tab; with nothing there, check for updates"}, {Key: "a letter, /", What: "search the tools"}, {Key: "q", What: "quit"}}
 	case "review":

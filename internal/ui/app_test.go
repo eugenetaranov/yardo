@@ -478,11 +478,12 @@ func TestAppMouse(t *testing.T) {
 		t.Errorf("footer ? click:\n%s", a.View())
 	}
 	ak(a, "q", "q")
-	// The wheel on the home: along Needs you; out of it, no cursor to move.
+	// The wheel on the home: along Needs you and the quick actions; out
+	// of them, no cursor to move.
 	a.Menu.info.Dash = Dashboard{}
 	onNeedA(a, "fix:docker")
 	a.Update(tea.MouseMsg{X: 5, Y: 5, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
-	if a.Menu.need != len(a.Menu.needList())-1 {
+	if a.Menu.need != 3 {
 		t.Errorf("wheel didn't move: %d", a.Menu.need)
 	}
 	onHome(a, "tools")

@@ -36,10 +36,16 @@ func (m *Menu) homeView(w, h int) string {
 	status := fmt.Sprintf(" %s%s", green.Render(tui.Cur.Mark.OK+" All good"), muted.Render("  ·  nothing needs you"))
 	if n := len(ns); n > 0 {
 		say := "  ·  below: ↓ chooses one, enter goes there"
-		if m.need >= 0 && m.need < len(ns) {
+		switch {
+		case m.need >= len(ns):
+			say = "" // a quick action's, said below
+		case m.need >= 0:
 			say = fmt.Sprintf("  ·  %s: %s", ns[m.need].label, ns[m.need].note)
 		}
 		status = fmt.Sprintf(" %s%s", yellow.Render(fmt.Sprintf("%s %s", tui.Cur.Mark.Warn, plural(n, "thing needs you", "things need you"))), muted.Render(say))
+	}
+	if note := m.quickNote(); note != "" {
+		status += muted.Render("  ·  " + note)
 	}
 	if m.need < 0 {
 		if q := m.queued(); q > 0 {
@@ -66,6 +72,8 @@ func (m *Menu) homeView(w, h int) string {
 		add(m.needBox(ns, fw, h, len(b))...)
 		add("")
 	}
+	add(m.quickBox(fw, len(b))...)
+	add("")
 	add(box("Machine", "", m.machineShort(), fw, 2, false)...)
 
 	conL := m.connectLines(fw - 4)
@@ -567,7 +575,8 @@ func (m *Menu) needBox(ns []menuRow, w, h, y int) []string {
 	}
 	lines := (len(ns) + cols - 1) / cols
 	start, shown := 0, min(lines, max(2, h/4))
-	if m.need >= 0 {
+	in := m.need >= 0 && m.need < len(ns)
+	if in {
 		start = clamp(m.need/cols-shown+1, 0, lines-shown)
 	}
 	var out []string
@@ -585,10 +594,10 @@ func (m *Menu) needBox(ns []menuRow, w, h, y int) []string {
 	switch {
 	case shown < lines:
 		right = fmt.Sprintf("%d of %d", min(len(ns), (start+shown)*cols)-start*cols, len(ns))
-	case m.need >= 0:
+	case in:
 		right = "enter goes there"
 	}
-	return box("Needs you", right, out, w, shown, m.need >= 0)
+	return box("Needs you", right, out, w, shown, in)
 }
 
 // mcpSummary is the MCP servers in a line.

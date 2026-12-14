@@ -70,12 +70,12 @@ func TestMenuHome(t *testing.T) {
 	m := testMenu(false)
 	v := ansi.Strip(m.View())
 	for _, want := range []string{"2 things need you  ·  Start Docker", "─ Needs you ", "Machine", "[Home]",
-		"Tools 3 ✗", "Settings", "/ search", "Home"} {
+		"Tools 3 ✗", "Settings", "/ search", "Home", "─ Quick actions ", "+ Install tools", "Check for updates"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("home lacks %q:\n%s", want, v)
 		}
 	}
-	for _, gone := range []string{"Updates", "Network access", "Check for updates", "›Tools"} {
+	for _, gone := range []string{"Updates", "Network access", "›Tools"} {
 		if strings.Contains(v, gone) {
 			t.Errorf("home has %q:\n%s", gone, v)
 		}
@@ -178,8 +178,8 @@ func TestMenuNeedsYou(t *testing.T) {
 	}
 	onNeed(m, "held:skill:web")
 	mk(m, "tab")
-	if m.need != -1 {
-		t.Errorf("tab past the last: %d", m.need)
+	if m.need != len(m.needList()) {
+		t.Errorf("tab past the last: %d, not the first quick action", m.need)
 	}
 	// A click on a row chooses it (out of Needs you, no line above the
 	// status: its second row is the body's fifth).
@@ -1187,16 +1187,18 @@ func TestMenuTab(t *testing.T) {
 	}
 	m = testMenu(false)
 	onRow(m, "tools")
+	// Through Needs you, then the quick actions, then out.
 	var at []int
-	for range 3 {
+	n := len(m.homeList())
+	for range n + 1 {
 		mk(m, "tab")
 		at = append(at, m.need)
 	}
-	if fmt.Sprint(at) != "[0 1 -1]" || m.rows()[m.sel].id != "tools" {
+	if at[0] != 0 || at[n-1] != n-1 || at[n] != -1 || m.rows()[m.sel].id != "tools" {
 		t.Errorf("tab with Needs you: %v", at)
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
-	if m.need != 1 {
+	if m.need != n-1 {
 		t.Errorf("shift+tab: %d", m.need)
 	}
 }

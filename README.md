@@ -108,6 +108,11 @@ account is created). Once something is set up, it opens on the home:
 │  ▲ Check review again                       Skills                                              │
 └─────────────────────────────────────────────────────────────────────────────────────────────────┘
 
+┌─ Quick actions ─────────────────────────────────────────────────────────────────────────────────┐
+│   + Install tools                + Add MCP server                 + Add AWS profile             │
+│   + Add Git account                Configure network                Check for updates           │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘
+
 ┌─ Machine ───────────────────────────────────────────────────────────────────────────────────────┐
 │ CPU 3% ▁▂▁▁▃▁ now · Load 0.12 0.08 0.05 on 4 cores                                              │
 │ Mem ▰▱▱▱▱▱ 23% 1.8 GB of 7.8 GB · Disk ▰▰▱▱▱▱ 31% of 78 GB · Uptime 3d 4h                        │
@@ -129,7 +134,7 @@ account is created). Once something is set up, it opens on the home:
 │ MCP      http://vm.tail1234.ts.net:8081/mcp  token: sudo cat ~/.mcp/clients/client.token        │
 └─────────────────────────────────────────────────────────────────────────────────────────────────┘
 
- ←→ tabs   ↑↓ choose   enter go there   u updates   type search   ? keys   q quit
+ ←→ tabs   ↑↓ choose   enter go there   u updates   / search   ? keys   q quit
 ```
 
 The tabs along the top are on every screen: the one you're on a block of
@@ -148,6 +153,12 @@ Under them, the home's panels:
   them all in one run, space on one leaves it out); a fix or a value opens
   Tools on that tool's row. The cursor starts in it; ↑↓ go one row at a
   time, ↑ past the first leaves it, ↓ or tab goes back in.
+- **Quick actions**, under it on the same cursor: **Install tools**,
+  **Add MCP server** (the catalog, searching; **Set up MCP servers**
+  until the gateway is installed), **Add AWS profile** (with the AWS
+  CLI), **Add Git account**, **Configure network** and **Check for
+  updates**. Enter does it. On a short screen, the panels below fold
+  first.
 - **Machine** in two lines: CPU (the average since yardo opened, up to 15
   minutes, across all cores) and load, then memory, disk and uptime.
 - **Services & containers**: what's running or failed to start, the ports

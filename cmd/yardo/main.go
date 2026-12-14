@@ -804,7 +804,11 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 						d, open, toast = nil, res.ID, res.Toast
 						continue
 					case ui.MenuAWS:
-						if err := userAWS(ctx, a.User); err != nil {
+						var args []string
+						if res.ID == "add" {
+							args = []string{"profile", "add"} // Home's Add AWS profile
+						}
+						if err := userAWS(ctx, a.User, args...); err != nil {
 							toast = "✗ " + err.Error()
 						}
 						d = nil
