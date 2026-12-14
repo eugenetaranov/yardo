@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eugenetaranov/yardo/internal/answers"
 	"github.com/eugenetaranov/yardo/internal/awsconf"
@@ -184,5 +185,38 @@ func TestMCPProfileNamedAfter(t *testing.T) {
 	}
 	if !namedAfter("k8s-staging", "k8s", "arn:aws:eks:us-east-1:1:cluster/staging") || namedAfter("aws", "aws", "default") {
 		t.Error("namedAfter")
+	}
+}
+
+// The Accounts tab's: an SSO profile never logged in reads logged out, a
+// keys one doesn't; the kubeconfig's current context says so.
+func TestAccounts(t *testing.T) {
+	home := t.TempDir()
+	for f, body := range map[string]string{
+		".aws/config": "[profile dev]\nsso_session = corp\nsso_account_id = 111111111111\nsso_role_name = ReadOnly\nregion = eu-west-1\n\n" +
+			"[sso-session corp]\nsso_start_url = https://corp.awsapps.com/start\nsso_region = eu-west-1\n\n[profile ci]\nregion = us-east-1\n",
+		".aws/credentials": "[ci]\naws_access_key_id = AKIAEXAMPLE\naws_secret_access_key = secret\n",
+		".kube/config":     "apiVersion: v1\nkind: Config\ncurrent-context: staging\ncontexts:\n- name: staging\n  context: {cluster: s, user: s}\n- name: prod\n  context: {cluster: p, user: p}\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(home, f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, f), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aws, kube := accounts(home, time.Now())
+	got := map[string]ui.Account{}
+	for _, a := range aws {
+		got[a.Name] = a
+	}
+	if d := got["dev"]; d.State != "expired" || d.Note != "SSO · eu-west-1" {
+		t.Errorf("dev: %+v", d)
+	}
+	if c := got["ci"]; c.State != "ok" || !strings.HasPrefix(c.Note, "keys") {
+		t.Errorf("ci: %+v", c)
+	}
+	if len(kube) != 2 || kube[0].Name != "staging" || kube[0].State != "current" || kube[0].Note != "~/.kube/config" {
+		t.Errorf("kube: %+v", kube)
 	}
 }

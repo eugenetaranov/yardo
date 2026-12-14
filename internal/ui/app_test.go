@@ -174,12 +174,12 @@ func TestAppArrows(t *testing.T) {
 		t.Errorf("tab on Tools: board %v, tab %s", a.onBoard, a.Board.tabID)
 	}
 	ak(a, "l")
-	if a.onBoard || a.onConn || a.Menu.screen != "git" {
+	if a.onBoard || a.onConn || a.Menu.screen != "accounts" {
 		t.Fatalf("l from Tools: on %s", a.Menu.screen)
 	}
 	ak(a, "l")
 	if !a.onConn || a.Conn.tab != NetTab {
-		t.Fatalf("l from Git: on %s", a.Conn.tab)
+		t.Fatalf("l from Accounts: on %s", a.Conn.tab)
 	}
 	ak(a, "h", "h", "left", "left") // Network › Git › Tools › Home › the last
 	if a.onBoard || a.onConn || a.Menu.screen != ids[len(ids)-1] {

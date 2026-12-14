@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -68,9 +67,14 @@ const (
 	// Result.MCP.Entry (Do: what it did); the machine is read again and
 	// Result.ID's screen (skills, mcp, home) shown, saying Result.Toast.
 	MenuReviewed
-	// MenuGit opens the Git accounts screen.
+	// MenuGit opens the Git accounts screen (Result.ID n: adding one).
 	MenuGit
+	// MenuAWS opens the AWS profiles screen; Result.ID add adds one,
+	// login:<profile> logs that profile in.
 	MenuAWS
+	// MenuKube finds the EKS clusters in the AWS accounts (Result.ID eks),
+	// making kubeconfigs for them.
+	MenuKube
 )
 
 // MCPAct is what to do to an MCP server: Do (add, edit, on, rename,
@@ -517,6 +521,7 @@ func (m *Menu) rows() []menuRow {
 		tools = plural(n, "change", "changes") + " queued · a there applies"
 	}
 	out = append(out, tab("tools", "Tools", tools))
+	out = append(out, tab("accounts", "Accounts", m.accountsNote()))
 	if m.hasMCP() {
 		var names []string
 		off := 0
@@ -563,7 +568,6 @@ func (m *Menu) rows() []menuRow {
 		}
 		out = append(out, tab("skills", "Skills", note))
 	}
-	out = append(out, tab("git", "Git", cmp.Or(m.info.Git, "GitHub, GitLab, Bitbucket, your own: keys, name and email, a test")))
 	if !m.info.Mac {
 		out = append(out, tab(NetTab, "Network", "what this machine is on: start, stop, add, remove · who can reach what · keys to add"))
 	}
@@ -762,7 +766,7 @@ func (m *Menu) move(n int) {
 		if m.need >= 0 {
 			m.need = clamp(m.need+n, 0, len(m.homeList())-1)
 		}
-	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "mcp:spec", "lastrun", "history", "skills:skill", "search":
+	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "mcp:spec", "lastrun", "history", "skills:skill", "search", "accounts":
 		m.sel = clamp(m.sel+n, -toEnd, toEnd)
 	case "skills":
 		m.sel = clamp(m.sel+n, -1, len(m.info.Skills)-1)
@@ -833,6 +837,8 @@ func (m *Menu) normalize() {
 		m.sel = clamp(m.sel, 0, len(m.using(m.specFor))) // then Add another
 	case "search":
 		m.sel = clamp(m.sel, 0, len(m.results())-1)
+	case "accounts":
+		m.sel = clamp(m.sel, 0, len(m.accChoices())-1)
 	case "skills":
 		top := -1 // All skills, above the skills
 		if len(m.info.Skills) == 0 {
@@ -1021,13 +1027,8 @@ func (m *Menu) key(k string) tea.Cmd {
 		return m.mcpKey(k, up, down, left, right)
 	case "skills", "skills:skill":
 		return m.skillsKey(k, up, down)
-	case "git":
-		switch {
-		case back:
-			m.back()
-		case k == "enter" || k == "n":
-			return m.quit(MenuResult{Kind: MenuGit, ID: k})
-		}
+	case "accounts":
+		return m.accKey(k, up, down, back)
 	case "lastrun":
 		switch {
 		case back:
@@ -1141,8 +1142,8 @@ func (m *Menu) Path() string {
 		return "Home › Search"
 	case "history":
 		return "Home › History"
-	case "git":
-		return "Home › Git"
+	case "accounts":
+		return "Home › Accounts"
 	case "skills", "skills:skill":
 		return "Home › " + m.skillsPath()
 	case "review":
@@ -1197,8 +1198,8 @@ func (m *Menu) Keys() []Key {
 			return []Key{{Key: "enter", What: "filter"}, {Key: "esc", What: "cancel"}}
 		}
 		return []Key{{Key: "↑↓", What: "scroll"}, {Key: "/", What: "item ID"}, {Key: "] [", What: "older/newer"}, {Key: "c", What: "compare"}}
-	case "git":
-		return []Key{{Key: "enter", What: "manage: test, edit, new key, delete"}, {Key: "n", What: "add one"}}
+	case "accounts":
+		return m.accountsKeys()
 	case "skills", "skills:skill":
 		return m.skillsKeys()
 	case "review":
@@ -1298,8 +1299,8 @@ func (m *Menu) Body(w, h int) string {
 		}
 		m.hit(at(), 0, 0, m.selects(len(as)))
 		add("  " + apply)
-	case "git":
-		add(m.gitLines(w)...)
+	case "accounts":
+		add(m.accountsView(w, h-len(b))...)
 	case "history":
 		add(m.historyLines(w, h-len(b))...)
 	case "lastrun":
@@ -1361,16 +1362,4 @@ func wrapStyled(parts []string, w int) []string {
 		line += p
 	}
 	return append(out, line)
-}
-
-// gitLines are the Git tab's: its accounts, and what enter does.
-func (m *Menu) gitLines(w int) []string {
-	out := []string{"", "  " + muted.Render("Your git hosts: the SSH key each uses, the name and email its commits use, and whether the key signs in."), ""}
-	if len(m.info.GitRows) == 0 {
-		out = append(out, "  No git accounts yet: n adds one (GitHub, GitLab, Bitbucket, or a host of yours).")
-	}
-	for _, r := range m.info.GitRows {
-		out = append(out, "  "+ansi.Truncate(r, max(10, w-4), "…"))
-	}
-	return append(out, "", "  "+muted.Render("enter opens the accounts to test, edit, give a new key or delete one · n adds one"))
 }

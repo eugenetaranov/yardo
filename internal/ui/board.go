@@ -48,10 +48,13 @@ type HomeInfo struct {
 	LastRun *LastRun
 	History func(filter string, page int) ([]string, error)
 	Compare func() ([]string, error)
-	// Git is the Git tab's note: the accounts, and which need you;
-	// GitRows its accounts, a line each.
+	// Git says the Git accounts, and which need you; GitRows are the
+	// accounts, a line each. AWS and Kube are the AWS profiles and the
+	// Kubernetes contexts (the Accounts tab has all three).
 	Git     string
 	GitRows []string
+	AWS     []Account
+	Kube    []Account
 	// Mac: this is the user's own Mac, not a machine they reach: no
 	// Network tab (its networks and who reaches what are a server's).
 	Mac bool

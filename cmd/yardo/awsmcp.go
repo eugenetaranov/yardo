@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/eugenetaranov/yardo/internal/awsconf"
 	"github.com/eugenetaranov/yardo/internal/mcp"
@@ -299,4 +300,34 @@ func awsHint(spec, detail string) string {
 		return detail
 	}
 	return fmt.Sprintf("no AWS login: run aws-sso login here (as you), then Try again. (%s)", detail)
+}
+
+// accounts are the Accounts tab's AWS profiles, each with its SSO login
+// (logged out: ran out, or never logged in), and Kubernetes contexts, in
+// home at now.
+func accounts(home string, now time.Time) (aws, kube []ui.Account) {
+	if c, err := awsconf.Load(home); err == nil {
+		for _, p := range c.Profiles() {
+			if p.Kind == awsconf.KindOther {
+				continue
+			}
+			note := p.Kind
+			if p.Region != "" {
+				note += " · " + p.Region
+			}
+			state := "ok"
+			if l, ok := c.LoginOf(p.Name); ok && p.Kind == awsconf.KindSSO && !awsconf.LoginState(home, l, now).Valid {
+				state = "expired"
+			}
+			aws = append(aws, ui.Account{Name: p.Name, Note: note, State: state})
+		}
+	}
+	for _, c := range kubeContexts(home) {
+		a := ui.Account{Name: c.short(), Note: "~/.kube/" + c.file}
+		if c.current {
+			a.State = "current"
+		}
+		kube = append(kube, a)
+	}
+	return aws, kube
 }

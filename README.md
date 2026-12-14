@@ -99,7 +99,7 @@ account is created). Once something is set up, it opens on the home:
 
 ```
  yardo  ·  vm  ·  ada                                                       Ubuntu 24.04  ·  100.64.0.7
- [Home]  Tools 4   MCP servers 4 ○   Skills 9   Network   Local settings   Settings   Last run
+ [Home]  Tools 4   Accounts   MCP servers 4 ○   Skills 9   Network   Local settings   Settings   Last run
 ──────────────────────────────────────────────────────────────────────────────────────────────────
  ▲ 3 things need you  ·  Install 1 update: node 22.12 → 24.11, gh 2.80 → 2.83
 
@@ -174,6 +174,14 @@ The tabs:
 
 - **Tools** (the full screen, below); its note says how many tools work,
   how many changes are queued there, and when updates were last checked.
+- **Accounts**: what the machine signs in with, by kind. **AWS** profiles
+  (how each signs in, its region, and an SSO login that ran out: enter
+  logs in), **Git** accounts (enter opens them to test, edit, give a new
+  key or delete), **Kubernetes** contexts under `~/.kube`. Each kind has
+  its add row (**+ Add profile**, **+ Add account**, **+ Find EKS**: the
+  EKS clusters your AWS profiles reach); `n` adds one of the kind under
+  the cursor. MCP servers are named after these, and their pickers use
+  them.
 - **MCP servers** (the gateway's list: **space** turns one off or on immediately,
   All servers asks for confirmation, **n** adds one, or
   another instance of one, **e** edits its settings, **d** deletes one,
@@ -1091,7 +1099,7 @@ check is inconclusive. Old records may lack tool versions until the next
 setup. A completed comparison exits zero, even if it finds changes.
 Command errors exit nonzero. Neither history nor diff changes saved state.
 
-**Git accounts.** The menu's Git tab (or `sudo yardo git`) lists your git
+**Git accounts.** The Accounts tab's Git accounts (or `sudo yardo git`) lists your git
 accounts, GitHub, GitLab, Bitbucket and hosts of your own, one each: the
 SSH key each uses, the commit name and email, and whether the key signs
 in. `n` adds one (a new key, one of yours under `~/.ssh`, a pasted one, or

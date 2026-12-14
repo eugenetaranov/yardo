@@ -61,7 +61,7 @@ func (m *Menu) everything() []found {
 		act("Manage AWS profiles", "add, edit, delete or log in", "aws profile sso login account",
 			func() tea.Cmd { return m.quit(MenuResult{Kind: MenuAWS}) })
 	}
-	if slices.ContainsFunc(m.rows(), func(r menuRow) bool { return r.id == "git" }) {
+	if slices.ContainsFunc(m.rows(), func(r menuRow) bool { return r.id == "accounts" }) {
 		act("Manage Git accounts", "hosts, keys and identities", "git github gitlab ssh key identity account",
 			func() tea.Cmd { return m.quit(MenuResult{Kind: MenuGit}) })
 	}

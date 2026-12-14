@@ -27,7 +27,7 @@ func (m *Menu) quickActions() []menuRow {
 	if slices.ContainsFunc(m.settingsRows(), func(r menuRow) bool { return r.id == "aws" }) {
 		out = append(out, menuRow{id: "qa:aws", label: "+ Add AWS profile", note: "an SSO login, a role or keys, for the AWS CLI"})
 	}
-	if has("git") {
+	if has("accounts") {
 		out = append(out, menuRow{id: "qa:git", label: "+ Add Git account", note: "a host, its SSH key and your name on it"})
 	}
 	if has(NetTab) {

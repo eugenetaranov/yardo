@@ -1561,26 +1561,50 @@ func TestMenuMCPAWSLogin(t *testing.T) {
 	}
 }
 
-// The Git tab: its note (the accounts, or how to add one), its rows, and
-// enter on it ends the menu with MenuGit (the accounts' screen).
-func TestMenuGit(t *testing.T) {
+// The Accounts tab, after Tools: AWS profiles (an SSO one logged out
+// logs in on enter), Git accounts (enter: their screen), Kubernetes
+// contexts, each kind with its add row.
+func TestMenuAccounts(t *testing.T) {
 	m := testMenu(true)
-	i := slices.IndexFunc(m.rows(), func(r menuRow) bool { return r.id == "git" })
-	if i < 0 || !strings.Contains(m.rows()[i].note, "GitHub, GitLab, Bitbucket") {
+	i := slices.IndexFunc(m.rows(), func(r menuRow) bool { return r.id == "accounts" })
+	if i != 1 || !strings.Contains(m.rows()[i].note, "Git accounts") {
 		t.Fatalf("rows: %+v", m.rows())
 	}
-	m.info.Git = "doesn't sign in: GitHub · GitHub, git.example.com"
-	if n := m.rows()[i].note; n != m.info.Git {
+	m.info.AWS = []Account{{Name: "development", Note: "SSO · eu-west-1", State: "ok"}, {Name: "production", Note: "SSO · eu-west-1", State: "expired"}}
+	m.info.GitRows = []string{"GitHub  github.com  ·  ✗ key refused"}
+	m.info.Kube = []Account{{Name: "staging", Note: "~/.kube/config", State: "current"}}
+	if n := m.rows()[i].note; n != "2 AWS profiles (1 logged out) · 1 Git account · 1 Kubernetes context" {
 		t.Errorf("note %q", n)
 	}
-	m.info.GitRows = []string{"GitHub  github.com  ·  ✗ key refused"}
-	m.openTab("git")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "GitHub  github.com") || m.ended {
-		t.Errorf("tab:\n%s", v)
+	m.openTab("accounts")
+	v := ansi.Strip(m.View())
+	for _, want := range []string{"[Accounts]", "AWS", "2 profiles", "› development", "○ login expired", "+ Add profile",
+		"Git", "GitHub  github.com", "+ Add account", "Kubernetes", "staging", "● current", "+ Find EKS", "kubeconfigs for the EKS clusters"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("tab lacks %q:\n%s", want, v)
+		}
 	}
-	mk(m, "enter")
-	if !m.ended || m.result.Kind != MenuGit || m.result.ID != "enter" {
-		t.Errorf("enter: ended %v, %+v", m.ended, m.result)
+	mk(m, "down", "enter") // production: logged out
+	if !m.ended || m.result.Kind != MenuAWS || m.result.ID != "login:production" {
+		t.Errorf("enter on production: %+v", m.result)
+	}
+	m.ended = false
+	m.openTab("accounts")
+	mk(m, "down", "down", "down", "enter") // the Git account
+	if m.result.Kind != MenuGit || m.result.ID != "enter" {
+		t.Errorf("enter on Git: %+v", m.result)
+	}
+	m.ended = false
+	m.openTab("accounts")
+	mk(m, "down", "down", "down", "n") // add, of the kind under the cursor
+	if m.result.Kind != MenuGit || m.result.ID != "n" {
+		t.Errorf("n on Git: %+v", m.result)
+	}
+	m.ended = false
+	m.openTab("accounts")
+	mk(m, "down", "down", "down", "down", "down", "down", "enter") // Find EKS clusters
+	if m.result.Kind != MenuKube || m.result.ID != "eks" {
+		t.Errorf("Find EKS clusters: %+v", m.result)
 	}
 }
 

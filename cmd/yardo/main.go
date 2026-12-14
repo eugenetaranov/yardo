@@ -36,6 +36,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/addon"
 	"github.com/eugenetaranov/yardo/internal/answers"
 	"github.com/eugenetaranov/yardo/internal/assets"
+	"github.com/eugenetaranov/yardo/internal/awsconf"
 	"github.com/eugenetaranov/yardo/internal/catalog"
 	"github.com/eugenetaranov/yardo/internal/creds"
 	"github.com/eugenetaranov/yardo/internal/mcp"
@@ -804,14 +805,32 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 						d, open, toast = nil, res.ID, res.Toast
 						continue
 					case ui.MenuAWS:
+						if p, ok := strings.CutPrefix(res.ID, "login:"); ok {
+							// Accounts' logged-out profile: logged in here.
+							k := &asker{a: a, out: stdout}
+							if who, err := k.awsSignIn(ctx, awsProfile{name: p, kind: awsconf.KindSSO}); err != nil {
+								toast = "✗ " + err.Error()
+							} else if who != "" {
+								toast = fmt.Sprintf("✓ %s is logged in: %s", p, who)
+							}
+							d, open = nil, "accounts"
+							continue
+						}
 						var args []string
 						if res.ID == "add" {
-							args = []string{"profile", "add"} // Home's Add AWS profile
+							args = []string{"profile", "add"} // Add AWS profile
 						}
 						if err := userAWS(ctx, a.User, args...); err != nil {
 							toast = "✗ " + err.Error()
 						}
 						d = nil
+						continue
+					case ui.MenuKube:
+						k := &asker{a: a, out: stdout}
+						if err := k.findEKS(ctx, homeOf(a.User)); err != nil && !errors.Is(err, ui.ErrQuit) {
+							toast = "✗ " + err.Error()
+						}
+						d, open = nil, "accounts"
 						continue
 					case ui.MenuGit:
 						if r, err := o.gitSession(cat, st, stdout); err != nil {
