@@ -550,6 +550,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 	var ready *choices
 	var customized []string
 	var firstAsk *asker
+	var focusServer string
 	switch {
 	case stay && o.startMCP && !first:
 		open = "mcp"
@@ -646,6 +647,10 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 				}
 				if open != "" {
 					app.Open(open)
+					if open == "mcp" && focusServer != "" {
+						app.Menu.FocusServer(focusServer)
+						focusServer = ""
+					}
 					open = ""
 				}
 				if link {
@@ -814,6 +819,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 							// and mcp-sync, and the gateway started.
 							if res.MCP.Do == "add" {
 								_, addedServer, _ = mcp.Instance(res.MCP.Entry)
+								back, focusServer = "mcp", addedServer
 							}
 							fix, changed, mcpEdit = []string{"mcpjungle-install", "mcpjungle"}, true, out.edit
 							break loop

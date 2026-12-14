@@ -26,6 +26,16 @@ func (m *Menu) Open(screen, toast string, fromBoard bool) *Menu {
 	return m
 }
 
+// FocusServer selects an instance by name after the refreshed list is sorted.
+func (m *Menu) FocusServer(name string) {
+	for i, s := range m.mcpServers() {
+		if s.Name == name {
+			m.sel = i
+			return
+		}
+	}
+}
+
 func (m *Menu) hasMCP() bool {
 	return slices.ContainsFunc(m.items, func(i *BoardItem) bool { return i.ID == "mcpjungle" && i.Picked })
 }
