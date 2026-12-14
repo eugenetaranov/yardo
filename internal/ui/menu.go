@@ -732,7 +732,7 @@ func (m *Menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = m.searchKey(v)
 		case m.screen == "review" && m.rv != nil:
 			cmd = m.reviewed(m.rv.key(v.String()))
-		case m.screen == "home" && v.Type == tea.KeyRunes && !homeKey(string(v.Runes)):
+		case m.screen == "home" && v.Type == tea.KeyRunes && !homeKey(string(v.Runes)) && (m.need < 0 || v.String() != "j" && v.String() != "k"):
 			// Typing searches everything.
 			m.openSearch(strings.TrimPrefix(string(v.Runes), "/"))
 		default:
@@ -906,9 +906,29 @@ func (m *Menu) checkUpdates() tea.Cmd {
 	return m.waitCmd()
 }
 
+// unapplied says why the screen can't be left by a tab or u: changes not
+// applied (Skills, Network access, Look, Shell), or a review open; "" when
+// it can.
+func (m *Menu) unapplied() string {
+	switch {
+	case len(m.skPend) > 0:
+		return "Apply first (a), or turn back what you changed."
+	case (m.screen == "access" || m.screen == "look" || m.screen == "shell") && len(m.changed()) > 0:
+		return "Apply first (a), or q to leave without the changes."
+	case m.screen == "review" && m.rv != nil:
+		return "Leave the review first (esc): what's held stays held."
+	}
+	return ""
+}
+
 func (m *Menu) key(k string) tea.Cmd {
 	if k == "ctrl+c" {
 		return m.quit(MenuResult{Kind: MenuQuit})
+	}
+	// / searches everything, from any screen without a search of its own.
+	if k == "/" && m.screen != "history" {
+		m.openSearch("")
+		return nil
 	}
 	up, down := k == "up" || k == "k", k == "down" || k == "j"
 	left, right := k == "left" || k == "h", k == "right" || k == "l"
@@ -955,7 +975,12 @@ func (m *Menu) key(k string) tea.Cmd {
 	case "access", "look", "shell":
 		as := m.choices()
 		n := len(as)
+		leaving := m.leaving
+		m.leaving = false
 		switch {
+		case back && len(m.changed()) > 0 && !leaving:
+			m.leaving = true
+			m.toast = plural(len(m.changed()), "change isn't applied", "changes aren't applied") + ": a applies, " + k + " again leaves without them."
 		case back:
 			m.back()
 		case up:
@@ -977,6 +1002,11 @@ func (m *Menu) key(k string) tea.Cmd {
 				idx = min(len(s.Choices)-1, idx+1)
 			}
 			m.pick[s.Key] = s.Choices[idx][0]
+		case k == " " && m.sel < n:
+			// Space goes round the choices.
+			s := as[m.sel]
+			idx := slices.IndexFunc(s.Choices, func(ch [2]string) bool { return ch[0] == m.value(s) })
+			m.pick[s.Key] = s.Choices[(idx+1)%len(s.Choices)][0]
 		case k == "enter" && m.sel < n:
 			m.sel = n // on to Apply
 		case k == "enter" || k == "a":
@@ -1132,7 +1162,7 @@ func (m *Menu) Back() string {
 		return "quit"
 	case m.screen == "review" && m.rv != nil:
 		return m.rv.Back()
-	case m.screen == "mcp:name", m.screen == "mcp:add", m.screen == "search":
+	case m.screen == "mcp:name", m.screen == "mcp:add", m.screen == "search", m.screen == "history" && m.history.editing:
 		return ""
 	case m.screen == "mcp" && m.fromBoard:
 		return "back to Tools"
@@ -1159,11 +1189,14 @@ func (m *Menu) Keys() []Key {
 	case "settings":
 		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "open"}}
 	case "access", "look", "shell":
-		return []Key{{Key: "↑↓", What: "setting"}, {Key: "←→", What: "choose"}, {Key: "a", What: "apply", On: len(m.changed()) > 0}}
+		return []Key{{Key: "↑↓", What: "setting"}, {Key: "←→ space", What: "choose"}, {Key: "a", What: "apply", On: len(m.changed()) > 0}}
 	case "lastrun":
 		return []Key{{Key: "↑↓", What: "scroll"}}
 	case "history":
-		return []Key{{Key: "↑↓", What: "scroll"}, {Key: "/", What: "item ID"}, {Key: "n/p", What: "older/newer"}, {Key: "d", What: "compare"}}
+		if m.history.editing {
+			return []Key{{Key: "enter", What: "filter"}, {Key: "esc", What: "cancel"}}
+		}
+		return []Key{{Key: "↑↓", What: "scroll"}, {Key: "/", What: "item ID"}, {Key: "] [", What: "older/newer"}, {Key: "c", What: "compare"}}
 	case "git":
 		return []Key{{Key: "enter", What: "manage: test, edit, new key, delete"}, {Key: "n", What: "add one"}}
 	case "skills", "skills:skill":

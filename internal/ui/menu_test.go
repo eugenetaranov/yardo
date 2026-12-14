@@ -316,10 +316,22 @@ func TestMenuAccess(t *testing.T) {
 	if m.result.Kind != MenuApply || m.result.Settings["mcp"] != "vpn" || len(m.result.Settings) != 1 {
 		t.Errorf("result %+v", m.result)
 	}
+	// A change not applied: esc says so first, then leaves without it.
 	m = open()
 	mk(m, "right", "esc")
+	if m.screen != "access" || !strings.Contains(m.toast, "a applies, esc again leaves without them") {
+		t.Errorf("esc with a change: on %s, %q", m.screen, m.toast)
+	}
+	mk(m, "esc")
 	if m.screen != "home" || m.result.Kind != MenuConnection || m.result.ID != NetTab || !m.ended {
 		t.Errorf("esc: screen %s, %+v", m.screen, m.result)
+	}
+	// Space goes round a setting's choices.
+	m = open()
+	before := m.value(m.choices()[0])
+	mk(m, " ")
+	if m.value(m.choices()[0]) == before {
+		t.Errorf("space didn't change %q", before)
 	}
 }
 
@@ -1460,6 +1472,7 @@ func TestMenuHomeKeys(t *testing.T) {
 	}
 	for _, k := range []string{"h", "j", "k", "l", "g"} {
 		m = testMenu(false)
+		m.need = -1 // on the tabs: in Needs you, j and k move
 		mk(m, k)
 		if m.screen != "search" || string(m.query) != k {
 			t.Errorf("%s: on %s, %q", k, m.screen, string(m.query))

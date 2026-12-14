@@ -592,7 +592,7 @@ func TestAppNeedsYou(t *testing.T) {
 		t.Fatalf("keys: conn %v, %s", a.onConn, a.Conn.tab)
 	}
 	// Dismissed there, gone from Needs you.
-	ak(a, "d", "q")
+	ak(a, "d", "y", "q")
 	if slices.ContainsFunc(a.Menu.needList(), func(r menuRow) bool { return r.id == "keys" }) {
 		t.Errorf("a dismissed key still needs you")
 	}

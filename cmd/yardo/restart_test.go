@@ -111,7 +111,7 @@ func TestRestartState(t *testing.T) {
 			Compare: func() ([]string, error) { return o.compare(t.Context(), cat, a) },
 		}}, nil)
 		app.Open("history")
-		app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+		app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
 		body := app.Menu.Body(120, 12)
 		for i := 0; i < len(lines) && !strings.Contains(body, "1 → 2"); i++ {
 			app.Update(tea.KeyMsg{Type: tea.KeyDown})

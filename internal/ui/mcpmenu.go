@@ -414,9 +414,24 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 			return nil
 		}
 		as := m.mcpActions(s)
+		has := func(id string) bool { return slices.ContainsFunc(as, func(a mcpAction) bool { return a.id == id }) }
 		switch {
 		case k == "esc" || k == "q":
 			m.leaveServer()
+		case k == "d" && has("delete"):
+			m.askDelete(s)
+		case k == "e":
+			return m.quit(MenuResult{Kind: MenuMCP, MCP: MCPAct{Do: "edit", Entry: s.Entry}})
+		case k == "r" && has("restart"):
+			return m.quit(MenuResult{Kind: MenuMCP, MCP: MCPAct{Do: "restart", Entry: s.Entry}})
+		case k == " " && !m.switching:
+			act, why := m.switchAct(m.mcpSel)
+			if why != "" {
+				m.toast = why
+			}
+			if act.Do != "" {
+				return m.switchNow(act)
+			}
 		case up:
 			m.sel = max(0, m.sel-1)
 		case down:
@@ -431,7 +446,7 @@ func (m *Menu) mcpKey(k string, up, down, left, right bool) tea.Cmd {
 				m.askDelete(s)
 			case "off", "on":
 				cmd := m.switchNow(MCPAct{Do: as[m.sel].id, Entry: s.Entry})
-				m.screen, m.sel = "mcp", m.mcpSel
+				m.leaveServer()
 				return cmd
 			default:
 				return m.quit(MenuResult{Kind: MenuMCP, MCP: MCPAct{Do: as[m.sel].id, Entry: s.Entry}})
@@ -584,7 +599,11 @@ func (m *Menu) mcpPath() string {
 func (m *Menu) mcpKeys() []Key {
 	switch m.screen {
 	case "mcp:server":
-		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "do it"}}
+		keys := []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "do it"}}
+		if s := m.mcpServer(); s != nil && s.Yardo {
+			keys = append(keys, Key{Key: "space", What: "on/off"})
+		}
+		return append(keys, Key{Key: "e", What: "edit"}, Key{Key: "d", What: "delete"})
 	case "mcp:add":
 		esc := "back"
 		if len(m.addQuery) > 0 {

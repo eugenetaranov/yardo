@@ -566,8 +566,8 @@ func (a *App) toUpdates() tea.Cmd {
 		}
 		return a.after(cmd)
 	}
-	if !a.onConn && !a.onBoard && len(m.skPend) > 0 {
-		m.toast = "Apply first (a), or turn back what you changed."
+	if why := m.unapplied(); !a.onConn && !a.onBoard && why != "" {
+		m.toast = why
 		return nil
 	}
 	b.QueueUpdates()
@@ -587,8 +587,8 @@ func (a *App) goTab(id string) tea.Cmd {
 	case a.onConn && (id == NetTab || id == LocalTab):
 		a.Conn.Show(id)
 		return nil
-	case !a.onBoard && !a.onConn && len(m.skPend) > 0 && m.tabOf() != id:
-		m.toast = "Apply first (a), or turn back what you changed."
+	case !a.onBoard && !a.onConn && m.unapplied() != "" && m.tabOf() != id:
+		m.toast = m.unapplied()
 		return nil
 	}
 	a.onBoard, a.onConn = false, false

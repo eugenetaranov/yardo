@@ -50,7 +50,7 @@ func (m *Menu) historyKey(k string, up, down, back bool) {
 		return
 	}
 	switch {
-	case k == "d" || back && h.comparing:
+	case k == "c" || back && h.comparing:
 		h.comparing = !h.comparing
 		m.loadHistory()
 	case back:
@@ -61,10 +61,10 @@ func (m *Menu) historyKey(k string, up, down, back bool) {
 		m.sel++
 	case k == "/" && !h.comparing:
 		h.editing, h.draft = true, ""
-	case k == "n" && !h.comparing:
+	case k == "]" && !h.comparing:
 		h.page++
 		m.loadHistory()
-	case k == "p" && !h.comparing && h.page > 0:
+	case k == "[" && !h.comparing && h.page > 0:
 		h.page--
 		m.loadHistory()
 	}
@@ -80,7 +80,7 @@ func (m *Menu) historyLines(w, room int) []string {
 		title = "Item ID: " + h.draft + "▏"
 	}
 	if h.comparing {
-		title = "Changes since setup · d returns to history"
+		title = "Changes since setup · c returns to history"
 	}
 	out := []string{title}
 	for _, line := range h.lines[clamp(m.sel, 0, len(h.lines)):] {

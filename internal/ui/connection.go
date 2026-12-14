@@ -531,14 +531,24 @@ func (c *Connection) key(v tea.KeyMsg) tea.Cmd {
 		case "c", "enter":
 			c.copyLines([]string{key.Pub}, "")
 		case "d":
-			if c.h.DropKey != nil {
-				if err := c.h.DropKey(key.Pub); err != nil {
-					c.toast = "✗ " + err.Error()
+			n := r.n
+			c.dialog = &Dialog{Title: fmt.Sprintf("Dismiss the %s key?", key.For()), YN: true, Q: "no",
+				Lines: []string{"It leaves Keys to add; the key itself stays in ~/.ssh."},
+				Opts:  [][2]string{{"Keep it (n)", "no"}, {"Dismiss (y)", "yes"}},
+				On: func(a string) tea.Cmd {
+					if a != "yes" {
+						return nil
+					}
+					if c.h.DropKey != nil {
+						if err := c.h.DropKey(key.Pub); err != nil {
+							c.toast = "✗ " + err.Error()
+							return nil
+						}
+					}
+					c.keys = append(append([]AddKey{}, c.keys[:n]...), c.keys[n+1:]...)
+					c.toast = fmt.Sprintf("Dismissed the %s key.", key.For())
 					return nil
-				}
-			}
-			c.keys = append(append([]AddKey{}, c.keys[:r.n]...), c.keys[r.n+1:]...)
-			c.toast = fmt.Sprintf("Dismissed the %s key.", key.For())
+				}}
 		}
 	}
 	return nil

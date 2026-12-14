@@ -363,6 +363,10 @@ func TestConnectionTokens(t *testing.T) {
 	c.h.DropKey = func(pub string) error { dropped = pub; return nil }
 	onConnRow(c, "key", 0)
 	ck(c, "d")
+	if v := ansi.Strip(c.View()); dropped != "" || !strings.Contains(v, "Dismiss the github.com key?") {
+		t.Errorf("not asked:\n%s", v)
+	}
+	ck(c, "y")
 	if dropped != "ssh-ed25519 AAAA ada@vm" || len(c.keys) != 0 {
 		t.Errorf("key: %q %v", dropped, c.keys)
 	}

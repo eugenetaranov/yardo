@@ -774,6 +774,11 @@ func (b *Board) listKey(m tea.KeyMsg) tea.Cmd {
 			b.search = nil // the filter goes first
 			return nil
 		}
+		if m.String() == "esc" && !b.fromMenu {
+			// Esc goes back, and there's nowhere to go back to: only q quits.
+			b.flash = "q quits."
+			return nil
+		}
 		// From the menu, the queue goes home with it; with none, quitting
 		// drops it: asked once.
 		if m.String() != "ctrl+c" && b.queued() > 0 && !b.quitAsked && !b.fromMenu {

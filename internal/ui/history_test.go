@@ -20,7 +20,7 @@ func TestHistoryFilter(t *testing.T) {
 	if got := strings.Join(m.historyLines(80, 10), " "); !strings.Contains(got, "E: apt failed") {
 		t.Fatal(got)
 	}
-	m.key("n")
+	m.key("]")
 	if got := strings.Join(m.historyLines(80, 10), " "); !strings.Contains(got, "No matching runs.") {
 		t.Fatal(got)
 	}

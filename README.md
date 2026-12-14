@@ -223,16 +223,16 @@ same everywhere:
 | `1`–`9` | go to a tab along the top, from any screen |
 | tab | Tools' next list, the next section (Network, Local settings), into Needs you (the home) |
 | enter | open the row, or do what it says |
-| space | tick: queue a tool, turn a server off or on |
+| space | tick: queue a tool, turn a server off or on (on its own screen too), go round a setting's choices |
 | `a` | apply what's queued or changed (Tools, Network access, Look, Skills) |
-| `n` | add (an MCP server) |
-| `d` | delete or uninstall, asked first |
-| `e` | edit (an MCP server's settings) |
-| `/` | search |
+| `n` | add (an MCP server, a skill, a Git account) |
+| `d` | delete or uninstall, asked first (a server or skill, on the list or its own screen; a key to add) |
+| `e` | edit (an MCP server's settings, on the list or its own screen) |
+| `/` | search: everything, from any screen (Tools and History filter their own list) |
 | `u` | the updates, from any screen; with none, check for them |
 | PgUp PgDn, Home End, `g` `G` | a screenful up or down, the first or last row |
 | `?` | every key of the screen, then the ones every screen shares (as in tmux) |
-| `q` | back; on the home, quit |
+| `q` | back; on the home, quit. A screen with changes not applied (Skills, Network access, Look, Shell) says so first; a tab, `u` or a review open waits too |
 | ctrl+c | quit, from anywhere |
 
 Every question (apply, uninstall, delete, quit with a queue) is the same
@@ -240,9 +240,10 @@ framed box over the screen: enter, `y` or `n` answers it, esc cancels it.
 The mouse works too, over SSH and in tmux or zellij with their mouse on:
 a click selects a row, a double-click opens it, a click on a tab or a
 key in the bottom line does what it says, and the wheel
-scrolls. Nothing needs the mouse. Esc goes back too, but over SSH, in
-tmux or zellij it can arrive late or not at all, so it's kept for leaving
-a field you're typing in, where q types a q.
+scrolls. Nothing needs the mouse. Esc goes back one screen too, and
+never quits, but over SSH, in tmux or zellij it can arrive late or not
+at all, so q goes back as well, but in a field you're typing in, where q
+types a q.
 
 **After a run** yardo comes back to the home, saying how it went on the
 line above the keys: `✓ Done: Docker Engine`, or `✗ Docker Engine failed ·
@@ -389,7 +390,7 @@ version or a `backend:tool` such as `pipx:pytest` or
 `github:owner/repo` works too), under an Extra tools tab. A profile lists
 them under `mise_extra`. yardo keeps them on re-runs until you untick
 one. Extra tools aren't pinned: mise fetches whatever the name resolves
-to. Esc clears the search; Esc on an empty search quits (on Configure:
+to. Esc clears the search; it never quits (q does; on Configure, Esc
 goes back).
 
 **Always**, on every machine, with nothing to pick. Installing: essentials
@@ -1080,7 +1081,7 @@ their own agents.
 
 **History** shows setup and removal results, newest first. Open the History
 tab, press `/` and enter an item ID to filter (`Enter` on an empty filter
-clears it). Use `n` and `p` to page, or `d` to compare live state. From
+clears it). Use `]` and `[` to page, or `c` to compare live state. From
 the terminal, run `sudo yardo history`, `sudo yardo history docker` or
 `sudo yardo --user ada history`. On a Mac omit `sudo`.
 

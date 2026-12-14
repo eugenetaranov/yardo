@@ -238,6 +238,11 @@ func (m *Menu) skillsKey(k string, up, down bool) tea.Cmd {
 			}
 		case k == "n":
 			return m.quit(MenuResult{Kind: MenuSkills, MCP: MCPAct{Do: "add"}})
+		case k == "d" && m.sel >= 0 && m.sel < n:
+			if s := &m.info.Skills[m.sel]; slices.ContainsFunc(m.skillActions(s), func(a mcpAction) bool { return a.id == "delete" }) {
+				m.skSel = m.sel
+				m.askDeleteSkill(s.Name)
+			}
 		case k == "enter" && m.sel < n && m.info.Skills[m.sel].Off == "held":
 			m.skSel = m.sel
 			return m.openReview("skill", m.info.Skills[m.sel].Name)
@@ -262,15 +267,7 @@ func (m *Menu) skillsKey(k string, up, down bool) tea.Cmd {
 			case "check", "update", "restore":
 				return m.quit(MenuResult{Kind: MenuSkills, MCP: MCPAct{Do: a, Entry: name}})
 			case "delete":
-				m.dialog = &Dialog{Title: fmt.Sprintf("Delete %s?", name), YN: true, Sel: 1,
-					Lines: []string{"It goes from both skills folders, and from where it's held off.", "This can't be undone."},
-					Opts:  [][2]string{{"Delete (y)", "yes"}, {"Keep it (n)", "no"}},
-					On: func(v string) tea.Cmd {
-						if v != "yes" {
-							return nil
-						}
-						return m.quit(MenuResult{Kind: MenuSkills, MCP: MCPAct{Do: "delete", Entry: name}})
-					}}
+				m.askDeleteSkill(name)
 				return nil
 			}
 			m.screen, m.sel = "skills", m.skSel
@@ -447,4 +444,17 @@ func shortRef(r string) string {
 		return r[:i+15]
 	}
 	return r
+}
+
+// askDeleteSkill asks before deleting skill name (Keep it chosen first).
+func (m *Menu) askDeleteSkill(name string) {
+	m.dialog = &Dialog{Title: fmt.Sprintf("Delete %s?", name), YN: true, Sel: 1,
+		Lines: []string{"It goes from both skills folders, and from where it's held off.", "This can't be undone."},
+		Opts:  [][2]string{{"Delete (y)", "yes"}, {"Keep it (n)", "no"}},
+		On: func(v string) tea.Cmd {
+			if v != "yes" {
+				return nil
+			}
+			return m.quit(MenuResult{Kind: MenuSkills, MCP: MCPAct{Do: "delete", Entry: name}})
+		}}
 }
