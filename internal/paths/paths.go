@@ -12,7 +12,7 @@ import (
 
 // Paths are where yardo keeps things on one system.
 type Paths struct {
-	// State holds the answers, created.json and the addons held for
+	// State holds yardo.db and the addons held for
 	// review; Log gets every command and its output.
 	State, Log string
 	// Share is where yardo extracts its files for the bash part and

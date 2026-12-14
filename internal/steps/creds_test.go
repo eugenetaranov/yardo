@@ -14,7 +14,7 @@ import (
 func credEnv(t *testing.T, x *fakeExec) *Env {
 	t.Helper()
 	e := testEnv(t, x)
-	e.State = t.TempDir()
+	testLedger(t, e)
 	e.Answers = &answers.Answers{}
 	e.Secrets = creds.New()
 	return e
@@ -83,7 +83,7 @@ GEMINI_API_KEY=
 	if !check(t, e, st) {
 		t.Error("nothing typed: Check = false")
 	}
-	if got := answers.ReadCreated(e.State); len(got) != 1 || got[0].Value != "/home/ada/.config/yardo/agent.env" {
+	if got := recorded(t, e); len(got) != 1 || got[0].Value != "/home/ada/.config/yardo/agent.env" {
 		t.Errorf("created = %+v", got)
 	}
 }

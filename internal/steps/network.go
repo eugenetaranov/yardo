@@ -145,12 +145,12 @@ func lastLine(out []byte, err error) string {
 	return s
 }
 
-// dropCreated takes kind's record (a mesh's join) off created.json.
+// dropCreated removes a machine-wide mesh join.
 func dropCreated(e *Env, kind string) error {
 	if e.State == "" {
 		return nil
 	}
-	return answers.DropCreated(e.State, answers.Created{Kind: kind})
+	return (answers.Ledger{DB: e.Resources.DB}).Drop(answers.Created{Kind: kind})
 }
 
 // profileName is a profile's name: it's its interface's too, so short.

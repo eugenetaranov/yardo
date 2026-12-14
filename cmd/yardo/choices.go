@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -97,7 +98,7 @@ func askChoices(cat *catalog.Catalog, a *answers.Answers, qs []*ui.Question) (*c
 		if pick != customSetup {
 			return presetChoices(cat, a, pick), nil
 		}
-		if err := ui.Ask(qs); err == ui.ErrQuit {
+		if err := ui.Ask(qs); errors.Is(err, ui.ErrQuit) {
 			continue
 		} else if err != nil {
 			return nil, err

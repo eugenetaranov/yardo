@@ -12,6 +12,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/answers"
 	"github.com/eugenetaranov/yardo/internal/catalog"
 	"github.com/eugenetaranov/yardo/internal/run"
+	"github.com/eugenetaranov/yardo/internal/store"
 	"github.com/eugenetaranov/yardo/internal/ui"
 )
 
@@ -29,17 +30,6 @@ type lastRun struct {
 
 // lastRunFile is where user's last run is kept: <state>/<user>/.lastrun.
 func lastRunFile(state, user string) string { return filepath.Join(state, user, ".lastrun") }
-
-func (l *lastRun) save(state, user string) error {
-	b, err := json.MarshalIndent(l, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(lastRunFile(state, user)), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(lastRunFile(state, user), append(b, '\n'), 0o600)
-}
 
 // failTails gives each failed step's line in lines the tail of what it
 // printed (res.Errors, by item): the line named by the item's label.
@@ -65,9 +55,9 @@ func failTails(cat *catalog.Catalog, lines []run.Line, res *run.Result) []run.Li
 }
 
 // loadLastRun is user's last run, for the home (nil: none yet).
-func loadLastRun(state, user, log string, now time.Time) *ui.LastRun {
-	b, err := os.ReadFile(lastRunFile(state, user))
-	if err != nil {
+func loadLastRun(db *store.Store, user, log string, now time.Time) *ui.LastRun {
+	var b []byte
+	if db == nil || db.QueryRow("SELECT summary FROM runs WHERE user=? AND action='setup' AND summary IS NOT NULL ORDER BY start DESC,id DESC LIMIT 1", user).Scan(&b) != nil {
 		return nil
 	}
 	var l lastRun

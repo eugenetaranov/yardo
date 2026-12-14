@@ -107,6 +107,7 @@ type UpdatesMsg struct {
 
 // Menu is the screen; see NewMenu.
 type Menu struct {
+	history historyView
 	info     HomeInfo
 	sub      string // the line under the title: the OS, the address
 	items    []*BoardItem
@@ -567,6 +568,9 @@ func (m *Menu) rows() []menuRow {
 	if l := m.info.LastRun; l != nil {
 		out = append(out, tab("lastrun", "Last run", fmt.Sprintf("%s · %s", l.When, l.say())))
 	}
+	if m.info.History != nil {
+		out = append(out, tab("history", "History", "Past runs and what changed"))
+	}
 	return out
 }
 
@@ -748,7 +752,7 @@ func (m *Menu) move(n int) {
 		if m.need >= 0 {
 			m.need = clamp(m.need+n, 0, len(m.needList())-1)
 		}
-	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "lastrun", "skills:skill":
+	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "lastrun", "history", "skills:skill":
 		m.sel = clamp(m.sel+n, -toEnd, toEnd)
 	case "skills":
 		m.sel = clamp(m.sel+n, -1, len(m.info.Skills)-1)
@@ -803,6 +807,8 @@ func (m *Menu) normalize() {
 		m.sel = clamp(m.sel, 0, len(m.choices())) // Apply is the last
 	case "lastrun":
 		m.sel = clamp(m.sel, 0, max(0, len(m.lastRunLines(m.width))-m.listRoom()))
+	case "history":
+		m.sel = clamp(m.sel, 0, len(m.history.lines)-1)
 	case "mcp":
 		top := 0
 		if m.hasAll() {
@@ -841,6 +847,9 @@ func (m *Menu) quit(r MenuResult) tea.Cmd {
 func (m *Menu) open(screen string) {
 	m.screen, m.sel, m.dialog = screen, 0, nil
 	switch screen {
+	case "history":
+		m.history = historyView{}
+		m.loadHistory()
 	case "access", "look", "shell":
 		m.pick = map[string]string{}
 	case "mcp":
@@ -894,6 +903,8 @@ func (m *Menu) key(k string) tea.Cmd {
 	// row.
 	back := k == "esc" || k == "q"
 	switch m.screen {
+	case "history":
+		m.historyKey(k, up, down, back)
 	case "home":
 		if m.need >= 0 {
 			return m.needKey(k, up, down)
@@ -1041,6 +1052,9 @@ func (m *Menu) Hits() []Hit { return m.hits }
 
 // Typing: a name is being typed (or an add-on's, to install it).
 func (m *Menu) Typing() bool {
+	if m.screen == "history" {
+		return m.history.editing
+	}
 	return m.screen == "mcp:name" && m.dialog == nil || m.screen == "review" && m.rv != nil && m.rv.typing()
 }
 
@@ -1077,6 +1091,8 @@ func (m *Menu) Path() string {
 		return "Home › Settings › Shell"
 	case "lastrun":
 		return "Home › Last run"
+	case "history":
+		return "Home › History"
 	case "git":
 		return "Home › Git"
 	case "skills", "skills:skill":
@@ -1126,6 +1142,8 @@ func (m *Menu) Keys() []Key {
 		return []Key{{Key: "↑↓", What: "setting"}, {Key: "←→", What: "choose"}, {Key: "a", What: "apply", On: len(m.changed()) > 0}}
 	case "lastrun":
 		return []Key{{Key: "↑↓", What: "scroll"}}
+	case "history":
+		return []Key{{Key: "↑↓", What: "scroll"}, {Key: "/", What: "item ID"}, {Key: "n/p", What: "older/newer"}, {Key: "d", What: "compare"}}
 	case "git":
 		return []Key{{Key: "enter", What: "manage: test, edit, new key, delete"}, {Key: "n", What: "add one"}}
 	case "skills", "skills:skill":
@@ -1229,6 +1247,8 @@ func (m *Menu) Body(w, h int) string {
 		add("  " + apply)
 	case "git":
 		add(m.gitLines(w)...)
+	case "history":
+		add(m.historyLines(w, h-len(b))...)
 	case "lastrun":
 		ls := m.lastRunLines(w)
 		room := h - len(b)

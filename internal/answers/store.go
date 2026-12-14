@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/eugenetaranov/yardo/internal/store"
 )
 
 // SystemFile is the root-only file in the state directory with the system
@@ -91,18 +93,15 @@ func LookupAccount(name string) (Account, error) {
 	return Account{u.HomeDir, uid, gid}, nil
 }
 
-// Store is the saved answers: system.json in State, and each user's file
-// in their home. The answers.json of Phase 1 is split into them on first
-// use, and is still written (the combined answers of the user saved last)
-// for the bash installer until the cut-over.
+// Store maps saved choices to machine and account scopes.
 type Store struct {
+	DB    *store.Store
+	notes []string
 	State string
 	// IsSystem reports whether a pick is a system item.
 	IsSystem func(id string) bool
 	// Account looks a user up (tests replace it).
 	Account func(name string) (Account, error)
-	// Chown makes the home file the user's (false in tests run as non-root).
-	Chown bool
 }
 
 func (s *Store) account(name string) (Account, error) {
@@ -112,7 +111,7 @@ func (s *Store) account(name string) (Account, error) {
 	return LookupAccount(name)
 }
 
-func (s *Store) readSystem() (*systemFile, bool, error) {
+func (s *Store) legacySystem() (*systemFile, bool, error) {
 	path := filepath.Join(s.State, SystemFile)
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -134,41 +133,9 @@ func (s *Store) readSystem() (*systemFile, bool, error) {
 	return &sys, true, nil
 }
 
-// migrate splits a Phase 1 answers.json (or the older shell-format file)
-// into system.json and the user's file, keeping it as answers.json.old.
-// It does nothing once system.json exists, or when State isn't writable.
-func (s *Store) migrate() (notes []string, err error) {
-	if _, ok, err := s.readSystem(); err != nil || ok {
-		return nil, err
-	}
-	_, jerr := os.Stat(filepath.Join(s.State, File))
-	_, lerr := os.Stat(filepath.Join(s.State, Legacy))
-	if (jerr != nil && lerr != nil) || !writable(s.State) {
-		return nil, nil
-	}
-	a, notes, err := Read(s.State)
-	if err != nil || a.User == "" {
-		return notes, err
-	}
-	if b, err := os.ReadFile(filepath.Join(s.State, File)); err == nil {
-		if err := writeAtomic(filepath.Join(s.State, File+".old"), b, 0o600); err != nil {
-			return notes, err
-		}
-	}
-	// The single gateway of Phase 1 ran on the first port: its user keeps it.
-	if slices.Contains(a.Picks, "mcpjungle") {
-		a.MCPPort = FirstMCPPort
-	}
-	return notes, s.Save(a)
-}
-
 // Users returns the users set up, sorted.
 func (s *Store) Users() ([]string, []string, error) {
-	notes, err := s.migrate()
-	if err != nil {
-		return nil, notes, err
-	}
-	sys, _, err := s.readSystem()
+	sys, notes, err := s.readSystem()
 	if err != nil {
 		return nil, notes, err
 	}
@@ -180,18 +147,20 @@ func (s *Store) Users() ([]string, []string, error) {
 	return out, notes, nil
 }
 
-// Load returns name's answers: system.json's with the user's file's. With
-// name "", only the system's. notes are warnings (migrations, system
-// items the user file can't pick).
+// Load combines the machine settings with one account's choices.
 func (s *Store) Load(name string) (*Answers, []string, error) {
-	notes, err := s.migrate()
+	sys, notes, err := s.readSystem()
 	if err != nil {
 		return nil, notes, err
 	}
-	sys, _, err := s.readSystem()
+	uf, err := s.readUser(name)
 	if err != nil {
 		return nil, notes, err
 	}
+	return s.combine(sys, name, uf, notes)
+}
+
+func (s *Store) combine(sys *systemFile, name string, uf *userFile, notes []string) (*Answers, []string, error) {
 	a := &Answers{Version: Version, User: name, TZ: sys.TZ, DockerPorts: sys.DockerPorts, Layers: map[string][]string{}}
 	a.Picks = slices.DeleteFunc(slices.Clone(sys.Picks), func(id string) bool { return !s.IsSystem(id) })
 	a.Hand = slices.DeleteFunc(slices.Clone(sys.Hand), func(id string) bool { return !s.IsSystem(id) })
@@ -202,12 +171,9 @@ func (s *Store) Load(name string) (*Answers, []string, error) {
 		if u := sys.Users[name]; u != nil {
 			a.MCPPort = u.MCPPort
 		}
-		uf, err := s.readUser(name)
-		if err != nil {
-			return nil, notes, err
-		}
 		var refused []string
 		userOnly := func(l []string) []string {
+			l, _ = MigratePicks(l)
 			return slices.DeleteFunc(slices.Clone(l), func(id string) bool {
 				if s.IsSystem(id) {
 					refused = append(refused, id)
@@ -222,7 +188,7 @@ func (s *Store) Load(name string) (*Answers, []string, error) {
 			a.Layers[n] = Merge(a.Layers[n], userOnly(l))
 		}
 		if refused = Merge(nil, refused); len(refused) > 0 {
-			notes = append(notes, fmt.Sprintf("%s's answers pick system items, which only root's system.json can: ignored %s",
+			notes = append(notes, fmt.Sprintf("%s's answers pick system items, which only machine settings can: ignored %s",
 				name, strings.Join(refused, " ")))
 		}
 		a.MiseExtra, a.MCPListen, a.MCPDomain, a.MCPServers, a.WireAgents = uf.MiseExtra, uf.MCPListen, uf.MCPDomain, uf.MCPServers, uf.WireAgents
@@ -246,17 +212,23 @@ func (s *Store) Load(name string) (*Answers, []string, error) {
 	return a, append(notes, more...), nil
 }
 
-// Save writes a: its system picks and settings, and a.User's entry, to
-// system.json; the rest to a.User's file; and the combined answers to
-// answers.json for the bash installer.
+// Save writes both scopes atomically.
 func (s *Store) Save(a *Answers) error {
 	if a.User == "" {
 		return errors.New("answers: no user to save for")
+	}
+	if err := s.ensureWriter(); err != nil {
+		return err
 	}
 	sys, _, err := s.readSystem()
 	if err != nil {
 		return err
 	}
+	uf := s.split(sys, a)
+	return s.persist(sys, a.User, uf)
+}
+
+func (s *Store) split(sys *systemFile, a *Answers) *userFile {
 	split := func(l []string) (system, own []string) {
 		for _, id := range l {
 			if s.IsSystem(id) {
@@ -302,23 +274,7 @@ func (s *Store) Save(a *Answers) error {
 			*l = []string{}
 		}
 	}
-	if err := s.writeUser(a.User, uf); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(sys, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(s.State, 0o700); err != nil {
-		return err
-	}
-	if err := os.Chmod(s.State, 0o700); err != nil {
-		return err
-	}
-	if err := writeAtomic(filepath.Join(s.State, SystemFile), append(b, '\n'), 0o600); err != nil {
-		return err
-	}
-	return Write(s.State, a)
+	return uf
 }
 
 // Port returns name's MCPJungle port: the recorded one, or the first one
@@ -344,11 +300,10 @@ func (s *Store) Port(name string) (int, error) {
 	return p, nil
 }
 
-func (s *Store) readUser(name string) (*userFile, error) {
+func (s *Store) legacyUser(name string) (*userFile, error) {
 	acct, err := s.account(name)
 	if err != nil {
-		// A user yardo will create has no answers yet.
-		return &userFile{Version: Version}, nil //nolint:nilerr
+		return nil, fmt.Errorf("registered user %q: %w", name, err)
 	}
 	shown := filepath.Join(append([]string{acct.Home}, UserFile...)...)
 	b, err := readNoFollow(acct, UserFile)
@@ -367,19 +322,4 @@ func (s *Store) readUser(name string) (*userFile, error) {
 		return nil, fmt.Errorf("%s: version %d; this yardo reads %d", shown, uf.Version, Version)
 	}
 	return &uf, nil
-}
-
-func (s *Store) writeUser(name string, uf *userFile) error {
-	acct, err := s.account(name)
-	if err != nil {
-		return fmt.Errorf("user %q: %w", name, err)
-	}
-	b, err := json.MarshalIndent(uf, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := writeNoFollow(acct, UserFile, append(b, '\n'), s.Chown); err != nil {
-		return fmt.Errorf("%s: %w", filepath.Join(append([]string{acct.Home}, UserFile...)...), err)
-	}
-	return nil
 }

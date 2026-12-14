@@ -14,12 +14,32 @@ const wgProfile = "[Interface]\nPrivateKey = c2VjcmV0LWtleS1kby1ub3QtbG9n\nAddre
 
 // Each network's start, stop, boot and remove are its own commands; a
 // profile's remove deletes its file, a mesh's drops its join's record.
+func testLedger(t *testing.T, e *Env) {
+	t.Helper()
+	e.State = t.TempDir()
+	s := answers.Store{State: e.State}
+	if err := s.Open(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.DB.Close() })
+	e.Resources = answers.Ledger{DB: s.DB}
+}
+
+func recorded(t *testing.T, e *Env) []answers.Created {
+	t.Helper()
+	got, err := e.Resources.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
 func TestNetAct(t *testing.T) {
 	x := &fakeExec{}
 	e := testEnv(t, x)
-	e.State = t.TempDir()
+	testLedger(t, e)
 	put(t, e.Path("/etc/wireguard/office.conf"), wgProfile)
-	if err := answers.AddCreated(e.State, answers.Created{Kind: "tailscale"}); err != nil {
+	if err := e.Resources.Add(answers.Created{Kind: "tailscale"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ id, act, want string }{
@@ -44,8 +64,8 @@ func TestNetAct(t *testing.T) {
 	if exists(e.Path("/etc/wireguard/office.conf")) {
 		t.Error("the profile is still there")
 	}
-	if len(answers.ReadCreated(e.State)) != 0 {
-		t.Errorf("tailscale's record stays: %v", answers.ReadCreated(e.State))
+	if got := recorded(t, e); len(got) != 0 {
+		t.Errorf("tailscale's record stays: %v", got)
 	}
 	if err := NetAct(context.Background(), e, "tailscale", "boot"); err == nil {
 		t.Error("boot on Tailscale")

@@ -1,59 +1,52 @@
 package answers
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
-	"slices"
+	"errors"
+
+	"github.com/eugenetaranov/yardo/internal/store"
 )
 
-// Created is one thing yardo created, for `yardo forget`
-// (created.json, shared with picker.py). Kinds: gh_key, gh_login,
-// registry, file, block, tailscale. Never a secret.
+// Created contains only the non-secret identifier needed by forget.
 type Created struct {
 	Kind  string `json:"kind"`
 	Value string `json:"value"`
 }
 
-// ReadCreated returns state's created.json, in creation order.
-func ReadCreated(state string) []Created {
-	b, err := os.ReadFile(filepath.Join(state, "created.json"))
+// Ledger's empty scope denotes machine resources and unscoped legacy entries.
+type Ledger struct {
+	DB    *store.Store
+	Scope string
+}
+
+func (l Ledger) Read() ([]Created, error) {
+	rows, err := l.DB.Query("SELECT kind,value FROM resources WHERE scope=? ORDER BY id", l.Scope)
 	if err != nil {
-		return nil
+		return nil, err
 	}
+	defer func() { _ = rows.Close() }()
 	var out []Created
-	if json.Unmarshal(b, &out) != nil {
-		return nil
+	for rows.Next() {
+		var c Created
+		if err := rows.Scan(&c.Kind, &c.Value); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
 	}
-	return out
+	return out, rows.Err()
 }
 
-// AddCreated records c, once.
-func AddCreated(state string, c Created) error {
-	list := ReadCreated(state)
-	if slices.Contains(list, c) {
-		return nil
+func (l Ledger) Add(c Created) error {
+	if l.DB == nil {
+		return errors.New("missing resource store")
 	}
-	if err := os.MkdirAll(state, 0o700); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(append(list, c), "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(state, "created.json"), append(b, '\n'), 0o600)
+	_, err := l.DB.Exec("INSERT OR IGNORE INTO resources(scope,kind,value) VALUES(?,?,?)", l.Scope, c.Kind, c.Value)
+	return err
 }
 
-// DropCreated takes c off the record (a join undone by hand: yardo
-// forget has nothing left to undo).
-func DropCreated(state string, c Created) error {
-	list := ReadCreated(state)
-	if !slices.Contains(list, c) {
-		return nil
+func (l Ledger) Drop(c Created) error {
+	if l.DB == nil {
+		return errors.New("missing resource store")
 	}
-	b, err := json.MarshalIndent(slices.DeleteFunc(list, func(x Created) bool { return x == c }), "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(state, "created.json"), append(b, '\n'), 0o600)
+	_, err := l.DB.Exec("DELETE FROM resources WHERE scope=? AND kind=? AND value=?", l.Scope, c.Kind, c.Value)
+	return err
 }

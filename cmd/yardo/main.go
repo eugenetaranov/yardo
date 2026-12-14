@@ -29,7 +29,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -45,6 +44,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/profile"
 	"github.com/eugenetaranov/yardo/internal/run"
 	"github.com/eugenetaranov/yardo/internal/steps"
+	"github.com/eugenetaranov/yardo/internal/store"
 	"github.com/eugenetaranov/yardo/internal/tui"
 	"github.com/eugenetaranov/yardo/internal/ui"
 	"golang.org/x/term"
@@ -121,21 +121,6 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	if bashHandles(os.Args[1:]) {
-		if goos == "darwin" {
-			fmt.Fprintln(os.Stderr, "yardo: forget is for Linux machines")
-			os.Exit(1)
-		}
-		if os.Geteuid() != 0 && os.Getenv("YARDO_LEGACY") == "" && slices.Contains(os.Args[1:], "forget") {
-			err := asRoot(os.Args[1:])
-			fmt.Fprintf(os.Stderr, "yardo: %v\n", err)
-			os.Exit(1)
-		}
-		script := envOr("YARDO_LEGACY", defaultLegacy)
-		err := handoff(script, os.Args[1:])
-		fmt.Fprintf(os.Stderr, "yardo: %v\n", err)
-		os.Exit(1)
-	}
 	// yardo status without sudo: the last check's copy in ~/.cache/yardo.
 	if os.Geteuid() != 0 && goos != "darwin" && len(os.Args) > 1 && os.Args[1] == "status" {
 		if err := cachedStatus(os.Args[2:], os.Stdout, time.Now()); err != nil {
@@ -159,6 +144,7 @@ func main() {
 }
 
 type options struct {
+	db                                     *store.Store
 	yes, dryRun, verify, showVersion, list bool
 	// specs are the catalog's MCP servers, once loaded (mcpSpecs).
 	specs map[string]*mcp.Spec
@@ -248,8 +234,68 @@ func cli(args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	st := o.store(cat)
+	readOnly := o.dryRun || o.verify || slices.Contains([]string{"history", "diff", "export", "connect"}, fs.Arg(0))
+	if fs.Arg(0) == "remove" || fs.Arg(0) == "uninstall" {
+		readOnly = readOnly || slices.Contains(fs.Args(), "--dry-run") || slices.Contains(fs.Args(), "-n")
+	}
+	if err := st.Open(!readOnly, o.importState); err != nil {
+		return err
+	}
+	o.db = st.DB
+	defer func() { _ = o.db.Close() }()
+	for _, note := range st.ImportNotes() {
+		fmt.Fprintln(stderr, "yardo: "+note)
+	}
 	if fs.NArg() > 0 {
 		switch fs.Arg(0) {
+		case "diff":
+			if fs.NArg() != 1 {
+				return errors.New("usage: yardo diff")
+			}
+			user, err := o.userFor(st)
+			if err != nil {
+				return err
+			}
+			a, _, err := st.Load(user)
+			if err != nil {
+				return err
+			}
+			lines, err := o.compare(context.Background(), cat, a)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(stdout, strings.Join(lines, "\n"))
+			return nil
+		case "history":
+			if fs.NArg() > 2 {
+				return errors.New("usage: yardo history [item]")
+			}
+			if users, _, err := st.Users(); err != nil {
+				return err
+			} else if len(users) == 0 {
+				fmt.Fprintln(stdout, "No matching runs.")
+				return nil
+			}
+			user, err := o.userFor(st)
+			if err != nil {
+				return err
+			}
+			return printHistory(stdout, o.db, user, fs.Arg(1))
+		case "forget":
+			if goos == "darwin" {
+				return errors.New("forget is for Linux machines")
+			}
+			flags := flag.NewFlagSet("forget", flag.ContinueOnError)
+			flags.SetOutput(stderr)
+			flags.BoolVar(&o.yes, "yes", o.yes, "skip confirmation")
+			flags.StringVar(&o.user, "user", o.user, "account for legacy resources")
+			if err := flags.Parse(fs.Args()[1:]); err != nil {
+				return err
+			}
+			if flags.NArg() != 0 {
+				return errors.New("usage: yardo forget [--user NAME] [--yes]")
+			}
+			return o.forget(st, os.Stdin, stdout)
 		case "export":
 			return o.export(stdout, stderr, cat, st, fs.Args()[1:])
 		case "gitkey":
@@ -404,10 +450,9 @@ func cli(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// store is the saved answers: system.json in the state directory and
-// each user's file in their home.
+// store resolves the machine and account scopes for this catalog.
 func (o *options) store(cat *catalog.Catalog) *answers.Store {
-	st := &answers.Store{State: o.state, Chown: os.Geteuid() == 0,
+	st := &answers.Store{State: o.state,
 		IsSystem: func(id string) bool { it := cat.Item(id); return it != nil && it.System() }}
 	// Tests keep homes under a directory of their own.
 	if dir := os.Getenv("YARDO_HOMES"); dir != "" {
@@ -910,7 +955,8 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 			}
 		}
 		upd.wait(stdout)
-		err := func() error {
+		err := func() (runErr error) {
+			ctx := ctx
 			if interactive && fix == nil {
 				k := &asker{cat: cat, a: a, share: o.share(), out: stdout, installed: func(t string) bool { return userHas(a.User, t) },
 					profile: len(profs) > 0, dropped: dropped, port: func() int { p, _ := st.Port(user); return p }, promptSet: chose}
@@ -982,17 +1028,21 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 				}
 				changed = true
 			}
+			var journal *journal
+			last := &lastRun{}
+			if !o.dryRun && !o.verify {
+				ctx, journal, err = beginRun(ctx, o.db, a.User, "setup")
+				if err != nil {
+					return err
+				}
+				defer journal.finish(ctx, last, &runErr)
+			}
 			created, err := o.ensureUser(ctx, a.User, stdout)
 			if err != nil {
 				return err
 			}
-			if !o.dryRun && !o.verify {
-				save := st.Save
-				if !changed {
-					// Only answers.json, which the bash steps read for this user.
-					save = func(a *answers.Answers) error { return answers.Write(o.state, a) }
-				}
-				if err := save(a); err != nil {
+			if changed && !o.dryRun && !o.verify {
+				if err := st.Save(a); err != nil {
 					return err
 				}
 			}
@@ -1005,7 +1055,11 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 					return run.DryRun(stdout, env, items, extra)
 				}
 				if o.status {
-					us := userStatusOf(ctx, env, a.User, items, extra, loadApplied(o.state, a.User), o.updates)
+					applied, err := loadApplied(o.db, a.User)
+					if err != nil {
+						return err
+					}
+					us := userStatusOf(ctx, env, a.User, items, extra, applied, o.updates)
 					if err := saveStatus(ctx, env, o.state, us, time.Now()); err != nil {
 						fmt.Fprintf(stderr, "yardo: saving the status: %v\n", err)
 					}
@@ -1037,7 +1091,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 					return err
 				}
 			}
-			rec := &run.Record{P: progressFor(stdout)}
+			rec := &run.Record{P: progressFor(stdout), OnDone: journal.record}
 			var prog run.Progress = rec
 			bash := legacyRunner(env, o.legacy, o.state)
 			if bash != nil {
@@ -1049,11 +1103,11 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 					if interactive && (id == "github" || id == "gitsign") && ghLogin(items, before, fix) {
 						rec.Pause()
 						c := exec.CommandContext(ctx, "bash", o.legacy, "--only", id, "--secrets")
-						c.Env = append(os.Environ(), legacyCmd(o.legacy, o.state).Env...)
+						c.Env = append(os.Environ(), scopedCmd(env, o.legacy, o.state).Env...)
 						c.Stdin, c.Stdout, c.Stderr = bytes.NewReader(stdin), os.Stdout, os.Stderr
 						return c.Run()
 					}
-					cmd := legacyCmd(o.legacy, o.state, "--only", id, "--secrets")
+					cmd := scopedCmd(env, o.legacy, o.state, "--only", id, "--secrets")
 					cmd.Stdin = stdin
 					_, err := env.RunLogged(ctx, cmd)
 					return err
@@ -1072,7 +1126,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 			// The keys file is kept across runs (Network lists what's
 			// in it); keysBefore: the keys there before this run.
 			keysBefore := readKeys(o.state)
-			r := &run.Runner{Env: env, Progress: prog, TailLines: 25}
+			r := &run.Runner{Env: env, Progress: prog, TailLines: 25, Identify: journal.identify}
 			if zshPrime(env) {
 				r.More = 1
 			}
@@ -1080,6 +1134,9 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 				r.More++
 			}
 			res := r.Run(ctx, items, extra)
+			if journal.err != nil {
+				return journal.err
+			}
 			if len(updates) > 0 {
 				if err := o.updateStep(ctx, r, env, cat, updates); err != nil {
 					res.Failed = append(res.Failed, "updates")
@@ -1088,9 +1145,6 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 					_ = upd.drop(updates, o.state, a.User)
 				}
 			}
-			if err := markApplied(o.state, a.User, slices.Concat(res.Changed, res.Unchanged), time.Now()); err != nil {
-				fmt.Fprintf(stderr, "yardo: %v\n", err)
-			}
 			if err := primeZshCompletions(ctx, env, r); err != nil {
 				res.Failed = append(res.Failed, "zshcomp")
 				res.Errors["zshcomp"] = err.Error()
@@ -1098,7 +1152,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 			// While bash runs steps, its notes (with "Secrets to fill in") are the
 			// fuller ~/yardo.txt.
 			// last: what the run did, for the home's Last run.
-			last := &lastRun{When: time.Now(), OK: res.OK(), Failed: res.Failed}
+			*last = lastRun{When: time.Now(), OK: res.OK(), Failed: res.Failed}
 			if bash != nil {
 				if out, err := bashOut(ctx, env, o.legacy, o.state, "--finish"); err != nil {
 					fmt.Fprintf(stderr, "yardo: notes: %v\n", err)
@@ -1138,7 +1192,8 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 					res.Failed = append(res.Failed, "mcpjungle")
 					res.Errors["mcpjungle"] = serverNotice
 					last.OK, last.Failed = false, res.Failed
-					rec.Lines = append(rec.Lines, run.Line{Status: "fail", Text: serverNotice})
+					journal.identify("MCP registration", "mcpjungle")
+					rec.Done("fail", serverNotice)
 				}
 			}
 			fmt.Fprintf(stdout, "How each tool was installed and how to update it: %s/yardo.txt\nLog: %s\n", env.Home, o.log)
@@ -1168,10 +1223,13 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 				}
 				hint("Inbox: drop or paste screenshots for your agents at " + strings.Join(inboxSetup(a, addr).Lines, "  then  "))
 			}
-			last.Lines = failTails(cat, rec.Lines, res)
-			if err := last.save(o.state, a.User); err != nil {
-				fmt.Fprintf(stderr, "yardo: %v\n", err)
+			passed := slices.DeleteFunc(slices.Concat(res.Changed, res.Unchanged), func(id string) bool {
+				return slices.Contains(res.Failed, id) || slices.Contains(res.Failed, "updates") && slices.Contains(updates, id)
+			})
+			if err := o.capture(ctx, env, items, extra, passed, journal.id); err != nil {
+				return err
 			}
+			last.Lines = failTails(cat, rec.Lines, res)
 			if !res.OK() {
 				for _, id := range res.Failed {
 					fmt.Fprintf(stderr, "✗ %s: %s\n", id, res.Errors[id])
@@ -1407,6 +1465,7 @@ func (o *options) env(a *answers.Answers, sec *creds.Secrets, log io.Writer) (*s
 		return nil, err
 	}
 	env.Share, env.State, env.Answers, env.Secrets, env.Lock = o.share(), o.state, a, sec, o.lock
+	env.Resources = answers.Ledger{DB: o.db, Scope: a.User}
 	if o.exec != nil {
 		env.Exec, env.Root = o.exec, o.root
 	}
@@ -1631,13 +1690,19 @@ func legacyRunner(env *steps.Env, script, state string) func(ctx context.Context
 		return nil
 	}
 	return func(ctx context.Context, args ...string) error {
-		_, err := env.RunLogged(ctx, legacyCmd(script, state, args...))
+		_, err := env.RunLogged(ctx, scopedCmd(env, script, state, args...))
 		return err
 	}
 }
 
 func bashOut(ctx context.Context, env *steps.Env, script, state string, args ...string) ([]byte, error) {
-	return env.Exec.Run(ctx, legacyCmd(script, state, args...))
+	return env.Exec.Run(ctx, scopedCmd(env, script, state, args...))
+}
+
+func scopedCmd(env *steps.Env, script, state string, args ...string) steps.Cmd {
+	cmd := legacyCmd(script, state, args...)
+	cmd.Env = append(cmd.Env, "YARDO_ACCOUNT="+env.User)
+	return cmd
 }
 
 func legacyCmd(script, state string, args ...string) steps.Cmd {
@@ -1678,12 +1743,6 @@ func writeSummary(env *steps.Env, items []*catalog.Item, extra []string) error {
 		return os.Chown(p, env.UID, env.GID)
 	}
 	return nil
-}
-
-// bashHandles says whether the bash yardo runs this command line:
-// forget isn't ported yet.
-func bashHandles(args []string) bool {
-	return slices.Contains(args, "forget")
 }
 
 // userHas reports whether tool is on the user's PATH (mise shims included).
@@ -1787,23 +1846,6 @@ func ghLogin(items []*catalog.Item, before func(string) bool, fix []string) bool
 		}
 	}
 	return false
-}
-
-// handoff replaces this process with the bash yardo.
-func handoff(script string, args []string) error {
-	if _, err := os.Stat(script); err != nil {
-		// Not unpacked yet (run without root, e.g. --help): a private copy.
-		dir := filepath.Join(os.TempDir(), fmt.Sprintf("yardo-%s-%s", strconv.Itoa(os.Getuid()), version))
-		if err := assets.Extract(dir, version); err != nil {
-			return err
-		}
-		script = filepath.Join(dir, assets.LegacyScript)
-	}
-	bash, err := exec.LookPath("bash")
-	if err != nil {
-		return err
-	}
-	return syscall.Exec(bash, append([]string{"bash", script}, args...), os.Environ())
 }
 
 func envOr(k, def string) string {

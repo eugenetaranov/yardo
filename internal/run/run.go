@@ -40,6 +40,8 @@ func (p Plain) Done(status, detail string) {
 
 // Runner installs items against Env.
 type Runner struct {
+	// Identify supplies stable item IDs even for grouped or skipped steps.
+	Identify func(label string, ids ...string)
 	Env      *steps.Env
 	Progress Progress
 	// TailLines of a failed item's output are shown with the failure.
@@ -49,6 +51,12 @@ type Runner struct {
 	More int
 	// n is the step on, of total: the progress line says "n of total".
 	n, total int
+}
+
+func (r *Runner) identify(label string, ids ...string) {
+	if r.Identify != nil {
+		r.Identify(label, ids...)
+	}
 }
 
 // begin starts the progress line of the step on, counted.
@@ -62,6 +70,7 @@ func (r *Runner) begin(title string) {
 // Step starts one of the More steps: counted, as Run's are; its Done is
 // the caller's.
 func (r *Runner) Step(title string) {
+	r.identify(title)
 	r.n++
 	r.begin(title)
 }
@@ -69,9 +78,10 @@ func (r *Runner) Step(title string) {
 // Record is a Progress that keeps each result line (for the home's Last
 // run) and passes everything on to P.
 type Record struct {
-	P     Progress
-	mu    sync.Mutex
-	Lines []Line
+	OnDone func(Line)
+	P      Progress
+	mu     sync.Mutex
+	Lines  []Line
 }
 
 // Line is a step's result line: its status (ok, done, fail, skip) and
@@ -92,6 +102,9 @@ func (r *Record) Done(status, detail string) {
 		l.Tail = strings.Split(tail, "\n")
 	}
 	r.Lines = append(r.Lines, l)
+	if r.OnDone != nil {
+		r.OnDone(l)
+	}
 	r.mu.Unlock()
 	r.P.Done(status, detail)
 }
@@ -160,6 +173,7 @@ func (r *Runner) Run(ctx context.Context, items []*catalog.Item, extraMise []str
 		r.n++
 		it := x.item
 		title := label(it)
+		r.identify(title, it.ID)
 		if failed[it.ID] {
 			r.Progress.Done("fail", fmt.Sprintf("%s: %s", title, firstLine(res.Errors[it.ID])))
 			return
@@ -197,6 +211,7 @@ func (r *Runner) Run(ctx context.Context, items []*catalog.Item, extraMise []str
 		for _, tool := range extraMise {
 			r.n++
 			id, title := "mise:"+steps.MiseName(tool), "mise: "+tool
+			r.identify(title, id)
 			if failed[plan.MiseID] {
 				res.Skipped = append(res.Skipped, id)
 				r.Progress.Done("skip", title+" (skipped: mise failed)")
@@ -335,6 +350,7 @@ func (r *Runner) batchApt(ctx context.Context, b []built, failed map[string]bool
 			if repo {
 				title = label(x.item) + ": adding its apt repository"
 			}
+			r.identify(title, x.item.ID)
 			r.begin(title)
 			out.Reset()
 			if err := r.withLog(&out, func() error { return st.Apply(ctx, r.Env) }); err != nil {
@@ -382,11 +398,13 @@ func (r *Runner) batchApt(ctx context.Context, b []built, failed map[string]bool
 		return settled
 	}
 	out.Reset()
+	r.identify("apt: updating the package lists", slices.Sorted(maps.Keys(need))...)
 	r.begin("apt: updating the package lists")
 	err := r.withLog(&out, func() error { return steps.AptUpdate(ctx, r.Env) })
 	if err == nil {
 		r.Progress.Done("ok", "apt: package lists updated")
 		if len(all) > 0 {
+			r.identify("apt: install packages", slices.Sorted(maps.Keys(need))...)
 			r.begin(fmt.Sprintf("apt: installing %d packages (%s)", len(all), strings.Join(all, " ")))
 			err = r.withLog(&out, func() error { return steps.AptInstall(ctx, r.Env, all) })
 		}
@@ -462,6 +480,7 @@ func (r *Runner) batchBrew(ctx context.Context, b []built, failed map[string]boo
 	}
 	all := append(append([]string{}, formulae...), casks...)
 	title := fmt.Sprintf("brew: installing %d (%s)", len(all), strings.Join(all, " "))
+	r.identify("brew: install packages", slices.Sorted(maps.Keys(need))...)
 	r.begin(title)
 	out.Reset()
 	if err := r.withLog(&out, func() error { return steps.BrewInstall(ctx, r.Env, formulae, casks) }); err == nil {

@@ -619,6 +619,22 @@ def answers_read(state, warn):
     """The saved answers as A_* values, migrated. Converts a legacy file to
     answers.json (keeping it as answers.old) when the directory is writable."""
     path, legacy = os.path.join(state, "answers.json"), os.path.join(state, "answers")
+    if os.path.exists(os.path.join(state, "yardo.db")):
+        import sqlite3
+        from pathlib import Path
+
+        user = os.environ["YARDO_ACCOUNT"]
+        uri = Path(state, "yardo.db").resolve().as_uri() + "?mode=ro"
+        with sqlite3.connect(uri, uri=True) as db:
+            machine, account = db.execute(
+                "SELECT m.settings,a.settings FROM machine m JOIN accounts a ON a.user=?",
+                (user,),
+            ).fetchone()
+        system, doc = json.loads(machine), json.loads(account)
+        doc["user"] = user
+        doc["tz"] = system.get("tz", "")
+        doc["picks"] = (system.get("picks") or []) + (doc.get("picks") or [])
+        return doc_to_vals(doc)
     if os.path.exists(path):
         try:
             with open(path, encoding="utf-8") as f:
@@ -655,6 +671,8 @@ def answers_main(argv):
         for k, v in answers_read(state, warn).items():
             out.write(k.encode() + b"\0" + v.replace("\0", "").encode("utf-8") + b"\0")
         return
+    if os.path.exists(os.path.join(state, "yardo.db")):
+        raise SystemExit("Use yardo to change saved settings")
     raw = sys.stdin.buffer.read().split(b"\0")
     vals = {}
     for k, v in zip(raw[0::2], raw[1::2]):
@@ -673,6 +691,15 @@ def created_main(argv):
     if len(argv) < 2 or argv[0] not in ("add", "list", "remove"):
         raise SystemExit("usage: picker.py created add|remove STATE KIND [VALUE] · created list STATE")
     op, state = argv[0], argv[1]
+    if os.path.exists(os.path.join(state, "yardo.db")):
+        # Only the signing step still runs in Bash, under Go's writer lease.
+        if op != "add" or len(argv) != 4 or argv[2] != "gh_key":
+            raise SystemExit("Use yardo to manage recorded resources")
+        import sqlite3
+        with sqlite3.connect(os.path.join(state, "yardo.db")) as db:
+            db.execute("INSERT OR IGNORE INTO resources(scope,kind,value) VALUES(?,?,?)",
+                       (os.environ["YARDO_ACCOUNT"], argv[2], argv[3]))
+        return
     path = os.path.join(state, "created.json")
     try:
         with open(path, encoding="utf-8") as f:

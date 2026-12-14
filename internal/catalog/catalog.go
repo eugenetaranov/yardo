@@ -104,7 +104,7 @@ type Item struct {
 	// Source says how the item is installed, as the picker shows it
 	// (e.g. "mise use -g terraform"). Optional: Describe derives one.
 	Source string `toml:"source"`
-	// Scope is "system" (machine-wide: its pick is kept in system.json)
+	// Scope is "system" (machine-wide: its pick is kept in machine settings)
 	// or "user" (kept in the user's own answers). Default: system for the
 	// System tab, else user.
 	Scope string `toml:"scope"`

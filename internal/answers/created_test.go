@@ -1,36 +1,37 @@
 package answers
 
-import (
-	"os/exec"
-	"strings"
-	"testing"
-)
+import "testing"
 
-func TestCreatedMatchesPicker(t *testing.T) {
-	state := t.TempDir()
-	for _, c := range []Created{{"file", "/home/ada/.mcp/github/env"}, {"gh_login", ""}, {"file", "/home/ada/.mcp/github/env"}} {
-		if err := AddCreated(state, c); err != nil {
+func TestResourceDurability(t *testing.T) {
+	s, _ := testStore(t)
+	if err := s.Open(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	l := Ledger{DB: s.DB, Scope: "ada"}
+	c := Created{"file", "/home/ada/.config/yardo/agent.env"}
+	for range 2 {
+		if err := l.Add(c); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := ReadCreated(state); len(got) != 2 {
-		t.Fatalf("created = %+v, want each once", got)
+	if _, err := s.DB.Exec("INSERT INTO accounts VALUES('bad',-1,'{}')"); err == nil {
+		t.Fatal("expected later failure")
 	}
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("no python3")
-	}
-	// picker.py reads what Go wrote, and adds to it.
-	if out, err := exec.Command("python3", "../assets/picker.py", "created", "add", state, "registry", "ghcr.io").CombinedOutput(); err != nil {
-		t.Fatalf("picker.py add: %v\n%s", err, out)
-	}
-	out, err := exec.Command("python3", "../assets/picker.py", "created", "list", state).Output()
-	if err != nil {
+	if err := s.DB.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if want := "file\t/home/ada/.mcp/github/env\ngh_login\t\nregistry\tghcr.io\n"; string(out) != want {
-		t.Errorf("picker.py list = %q, want %q", out, want)
+	if err := l.Drop(c); err == nil {
+		t.Fatal("lost write error")
 	}
-	if got := ReadCreated(state); len(got) != 3 || !strings.HasPrefix(got[2].Value, "ghcr") {
-		t.Errorf("Go read back %+v", got)
+	if err := s.Open(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	l.DB = s.DB
+	if got, err := l.Read(); err != nil || len(got) != 1 || got[0] != c {
+		t.Fatal(got, err)
+	}
+	l.Scope = "bob"
+	if got, err := l.Read(); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
 	}
 }

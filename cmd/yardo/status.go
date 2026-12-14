@@ -23,6 +23,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/plan"
 	"github.com/eugenetaranov/yardo/internal/run"
 	"github.com/eugenetaranov/yardo/internal/steps"
+	"github.com/eugenetaranov/yardo/internal/store"
 	"github.com/eugenetaranov/yardo/internal/tui"
 	"github.com/eugenetaranov/yardo/internal/ui"
 )
@@ -160,32 +161,24 @@ func appliedFile(state, user string) string {
 	return filepath.Join(state, "status", user+".applied.json")
 }
 
-func loadApplied(state, user string) map[string]string {
+func loadApplied(db *store.Store, user string) (map[string]string, error) {
 	m := map[string]string{}
-	if b, err := os.ReadFile(appliedFile(state, user)); err == nil {
-		_ = json.Unmarshal(b, &m)
+	if db == nil {
+		return m, nil
 	}
-	return m
-}
-
-// markApplied records that ids were applied, as meant, at now, by this
-// yardo.
-func markApplied(state, user string, ids []string, now time.Time) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	m := loadApplied(state, user)
-	for _, id := range ids {
-		m[id] = fmt.Sprintf("%s %s", now.UTC().Format(time.RFC3339), version)
-	}
-	b, err := json.MarshalIndent(m, "", "  ")
+	rows, err := db.Query("SELECT item,at,yardo_version FROM applied WHERE user=?", user)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(appliedFile(state, user)), 0o700); err != nil {
-		return err
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id, at, by string
+		if err := rows.Scan(&id, &at, &by); err != nil {
+			return nil, err
+		}
+		m[id] = strings.TrimSpace(at + " " + by)
 	}
-	return os.WriteFile(appliedFile(state, user), append(b, '\n'), 0o600)
+	return m, rows.Err()
 }
 
 // userStatusCache is where the user's own copy of their status is, for
@@ -197,6 +190,25 @@ const userStatusCache = ".cache/yardo/status.json"
 // user's ~/.cache/yardo, written as them (so a symlink there leads
 // nowhere they couldn't write themselves).
 func saveStatus(ctx context.Context, env *steps.Env, state string, us userStatus, now time.Time) error {
+	if env != nil && env.Resources.DB != nil {
+		snapshot := us
+		snapshot.Items = slices.Clone(us.Items)
+		for i := range snapshot.Items {
+			it := &snapshot.Items[i]
+			it.Detail, it.Inputs, it.Updates = "", nil, nil
+		}
+		data, err := json.Marshal(struct {
+			Schema    int    `json:"schema"`
+			CheckedAt string `json:"checked_at"`
+			userStatus
+		}{statusSchema, now.UTC().Format(time.RFC3339), snapshot})
+		if err != nil {
+			return err
+		}
+		if _, err := env.Resources.DB.Exec("INSERT OR REPLACE INTO snapshots VALUES(?,?)", us.User, data); err != nil {
+			return err
+		}
+	}
 	b, err := json.MarshalIndent(struct {
 		Schema    int    `json:"schema"`
 		CheckedAt string `json:"checked_at"`
@@ -295,7 +307,11 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 		if err != nil {
 			return nil, nil, err
 		}
-		us := userStatusOf(ctx, env, a.User, items, a.MiseExtra, loadApplied(o.state, a.User), false)
+		applied, err := loadApplied(o.db, a.User)
+		if err != nil {
+			return nil, nil, err
+		}
+		us := userStatusOf(ctx, env, a.User, items, a.MiseExtra, applied, false)
 		_ = saveStatus(ctx, env, o.state, us, now)
 		for _, it := range us.Items {
 			status[it.ID] = it
@@ -527,7 +543,11 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 			}
 		}
 	}
-	info.LastRun = loadLastRun(o.state, a.User, o.log, now)
+	info.LastRun = loadLastRun(o.db, a.User, o.log, now)
+	if o.db != nil {
+		info.History = func(filter string, page int) ([]string, error) { return historyPage(o.db, a.User, filter, page) }
+		info.Compare = func() ([]string, error) { return o.compare(ctx, cat, a) }
+	}
 	info.Git, info.GitRows = o.gitNote(a), o.gitRows(a)
 	// Keys to add are Network's, a server's tab; on a Mac the run says
 	// each new key and Git shows them.

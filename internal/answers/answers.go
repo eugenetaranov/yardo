@@ -1,5 +1,5 @@
 // Package answers reads and writes yardo's saved answers,
-// /var/lib/yardo/answers.json: everything ever picked, and the plain
+// in SQLite: everything ever picked, and the plain
 // settings that go with it. Never a secret. The file is data: it is only
 // parsed, never run.
 package answers
@@ -89,7 +89,7 @@ type Answers struct {
 	// Base is the catalog's base (catalog.BaseRev) these picks have had
 	// added: a newer one adds what it brings, once.
 	Base int `json:"base,omitempty"`
-	// MCPPort is the user's MCPJungle port (kept in system.json).
+	// MCPPort is the user's assigned MCPJungle port.
 	MCPPort int `json:"-"`
 }
 
@@ -432,10 +432,7 @@ func MigrateMCPServers(entries []string) []string {
 	return out
 }
 
-// Read loads the saved answers from state, migrated. A missing file is
-// empty answers. A legacy shell-format file is decoded (never run),
-// converted to answers.json and kept as answers.old when state is
-// writable. Warnings (skipped lines, migration notes) come back in notes.
+// Read decodes legacy combined answers without touching the source files.
 func Read(state string) (a *Answers, notes []string, err error) {
 	path := filepath.Join(state, File)
 	legacy := filepath.Join(state, Legacy)
@@ -458,14 +455,6 @@ func Read(state string) (a *Answers, notes []string, err error) {
 			return nil, nil, lerr
 		}
 		a, notes = decodeLegacy(legacy, string(lb))
-		if writable(state) {
-			if err := Write(state, a); err != nil {
-				return nil, nil, err
-			}
-			if err := os.Rename(legacy, legacy+".old"); err != nil {
-				return nil, nil, err
-			}
-		}
 	default:
 		return nil, nil, err
 	}
@@ -494,17 +483,6 @@ func (a *Answers) clean() {
 		}
 		*l = out
 	}
-}
-
-func writable(dir string) bool {
-	f, err := os.CreateTemp(dir, ".w")
-	if err != nil {
-		return false
-	}
-	name := f.Name()
-	_ = f.Close()
-	_ = os.Remove(name)
-	return true
 }
 
 // Write saves a to state/answers.json (0600, atomically), creating state

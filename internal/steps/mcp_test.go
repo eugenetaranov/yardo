@@ -58,7 +58,7 @@ func mcpEnv(t *testing.T, x *fakeExec) *Env {
 	t.Helper()
 	e := testEnv(t, x)
 	e.Share = t.TempDir()
-	e.State = t.TempDir()
+	testLedger(t, e)
 	put(t, filepath.Join(e.Share, "mcp-catalog", "github.spec"), "NAME=github\nKIND=docker\nskeleton() { echo 'GITHUB_TOKEN='; }\n")
 	put(t, filepath.Join(e.Share, "conf", "mcp-catalog", "github.spec"), "NAME=github\nKIND=docker\nskeleton() { printf '# GitHub\\nGITHUB_PERSONAL_ACCESS_TOKEN=\\n'; }\n")
 	put(t, filepath.Join(e.Share, "mcp-sync"), "#!/bin/sh\n")
@@ -141,7 +141,7 @@ func TestMCPServersEnv(t *testing.T) {
 	if !check(t, e, st) {
 		t.Error("Check after Apply = false")
 	}
-	if got := answers.ReadCreated(e.State); len(got) != 1 || got[0] != (answers.Created{Kind: "file", Value: "/home/ada/.mcp/github/env"}) {
+	if got := recorded(t, e); len(got) != 1 || got[0] != (answers.Created{Kind: "file", Value: "/home/ada/.mcp/github/env"}) {
 		t.Errorf("created = %+v", got)
 	}
 	// A key typed on a later run goes in; the user's edits stay.
@@ -154,7 +154,7 @@ func TestMCPServersEnv(t *testing.T) {
 	if got := read(t, p); got != "# GitHub\nGITHUB_PERSONAL_ACCESS_TOKEN=ghp_1\nEXTRA=mine\n" {
 		t.Errorf("env = %q", got)
 	}
-	if len(answers.ReadCreated(e.State)) != 1 {
+	if len(recorded(t, e)) != 1 {
 		t.Error("an existing env file was recorded as created")
 	}
 }

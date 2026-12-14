@@ -122,7 +122,7 @@ func TestTailscaleUpKeyFromFile(t *testing.T) {
 		return nil, nil
 	}}
 	e := testEnv(t, x)
-	e.State = t.TempDir()
+	testLedger(t, e)
 	st := step(t, catalog.Step{Type: "go:tailscale_up"})
 	if !check(t, e, st) {
 		t.Error("no key typed: Check = false")
@@ -136,7 +136,7 @@ func TestTailscaleUpKeyFromFile(t *testing.T) {
 	if _, err := os.Stat(keyFile); err == nil {
 		t.Error("key file left behind")
 	}
-	if got := answers.ReadCreated(e.State); len(got) != 1 || got[0].Kind != "tailscale" {
+	if got := recorded(t, e); len(got) != 1 || got[0].Kind != "tailscale" {
 		t.Errorf("created = %+v", got)
 	}
 	if got := x.commands(); !strings.HasSuffix(got[len(got)-1], " --accept-routes=false --operator=ada") {
@@ -160,7 +160,7 @@ func TestTailscaleJoined(t *testing.T) {
 		return nil, nil
 	}}
 	e := testEnv(t, x)
-	e.State = t.TempDir()
+	testLedger(t, e)
 	var notes []string
 	e.Note = func(s string) { notes = append(notes, s) }
 	e.Secrets = creds.New()
@@ -204,7 +204,7 @@ func TestNetbirdUp(t *testing.T) {
 		return nil, nil
 	}}
 	e := testEnv(t, x)
-	e.State = t.TempDir()
+	testLedger(t, e)
 	var notes []string
 	e.Note = func(s string) { notes = append(notes, s) }
 	st := step(t, catalog.Step{Type: "go:netbird_up"})
@@ -225,7 +225,7 @@ func TestNetbirdUp(t *testing.T) {
 	if _, err := os.Stat(keyFile); err == nil {
 		t.Error("key file left behind")
 	}
-	if got := answers.ReadCreated(e.State); len(got) != 1 || got[0].Kind != "netbird" {
+	if got := recorded(t, e); len(got) != 1 || got[0].Kind != "netbird" {
 		t.Errorf("created = %+v", got)
 	}
 	if len(notes) != 0 {

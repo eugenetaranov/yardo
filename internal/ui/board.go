@@ -46,6 +46,8 @@ type HomeInfo struct {
 	Keys []AddKey
 	// LastRun is how the last run went (nil: none yet).
 	LastRun *LastRun
+	History func(filter string, page int) ([]string, error)
+	Compare func() ([]string, error)
 	// Git is the Git tab's note: the accounts, and which need you;
 	// GitRows its accounts, a line each.
 	Git     string

@@ -26,7 +26,25 @@ func testStore(t *testing.T) (*Store, func(string) string) {
 			return Account{Home: home(name), UID: os.Getuid(), GID: os.Getgid()}, nil
 		},
 	}
+	t.Cleanup(func() {
+		if s.DB != nil {
+			_ = s.DB.Close()
+		}
+	})
 	return s, home
+}
+
+func splitFixture(t *testing.T, s *Store, home func(string) string) {
+	t.Helper()
+	if err := os.MkdirAll(s.State, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.State, SystemFile), []byte(`{"version":1,"users":{"ada":{}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(userPath(home("ada"))), 0700); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func userPath(home string) string { return filepath.Join(append([]string{home}, UserFile...)...) }
@@ -62,34 +80,26 @@ func TestStoreTwoUsers(t *testing.T) {
 	if users, _, _ := s.Users(); !reflect.DeepEqual(users, []string{"ada", "bob"}) {
 		t.Errorf("users = %v", users)
 	}
-	b, err := os.ReadFile(userPath(home("bob")))
-	if err != nil || !strings.Contains(string(b), `"go"`) || strings.Contains(string(b), "docker") || strings.Contains(string(b), "8081") {
-		t.Errorf("bob's file (%v):\n%s", err, b)
+	if _, err := os.Stat(userPath(home("bob"))); !os.IsNotExist(err) {
+		t.Fatal("wrote home file")
 	}
-	if fi, _ := os.Stat(userPath(home("bob"))); fi.Mode().Perm() != 0o600 {
-		t.Errorf("bob's file mode = %v", fi.Mode())
-	}
-	// The bash installer's answers.json: the last user's combined answers.
-	if c, _, _ := Read(s.State); c.User != "bob" || !reflect.DeepEqual(c.Picks, []string{"docker", "go"}) {
-		t.Errorf("answers.json = %+v", c)
+	if c, _, _ := s.Load("bob"); c.User != "bob" || !reflect.DeepEqual(c.Picks, []string{"docker", "go"}) {
+		t.Errorf("bob = %+v", c)
 	}
 }
 
 func TestStoreUserFileCantPickSystemItems(t *testing.T) {
 	s, home := testStore(t)
-	if err := s.Save(&Answers{User: "ada", Picks: []string{"zsh"}}); err != nil {
-		t.Fatal(err)
-	}
+	splitFixture(t, s, home)
 	p := userPath(home("ada"))
-	b, _ := os.ReadFile(p)
-	if err := os.WriteFile(p, []byte(strings.Replace(string(b), `"zsh"`, `"zsh", "zram"`, 1)), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte(`{"version":1,"picks":["zsh","zram"],"hand":["zram"],"layers":{"foo":["zram"]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	a, notes, err := s.Load("ada")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(a.Picks, []string{"zsh"}) {
+	if !reflect.DeepEqual(a.Picks, []string{"zsh"}) || len(a.Hand) > 0 || len(a.Layers["foo"]) > 0 {
 		t.Errorf("picks = %v", a.Picks)
 	}
 	if len(notes) != 1 || !strings.Contains(notes[0], "ignored zram") {
@@ -99,6 +109,7 @@ func TestStoreUserFileCantPickSystemItems(t *testing.T) {
 
 func TestStoreRefusesSymlinks(t *testing.T) {
 	s, home := testStore(t)
+	splitFixture(t, s, home)
 	secret := filepath.Join(t.TempDir(), "shadow")
 	if err := os.WriteFile(secret, []byte("root:$6$secret"), 0o600); err != nil {
 		t.Fatal(err)
@@ -138,6 +149,7 @@ func TestStoreRefusesSymlinks(t *testing.T) {
 
 func TestStoreBadJSONNotQuoted(t *testing.T) {
 	s, home := testStore(t)
+	splitFixture(t, s, home)
 	if _, err := s.Account("ada"); err != nil {
 		t.Fatal(err)
 	}
@@ -168,8 +180,8 @@ func TestStoreMigrates(t *testing.T) {
 		t.Errorf("migrated = %+v", a)
 	}
 	for _, f := range []string{filepath.Join(s.State, SystemFile), filepath.Join(s.State, File+".old"), userPath(home("ada"))} {
-		if _, err := os.Stat(f); err != nil {
-			t.Errorf("%s: %v", f, err)
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("unexpected migration write: %s", f)
 		}
 	}
 	if p, _ := s.Port("bob"); p != 8081 {
@@ -180,7 +192,7 @@ func TestStoreMigrates(t *testing.T) {
 // Each git host's key and the accept-new setting round-trip; answers
 // saved before (a mode, no key) load as they were.
 func TestStoreGitKeys(t *testing.T) {
-	s, home := testStore(t)
+	s, _ := testStore(t)
 	a := &Answers{User: "ada", Picks: []string{"github", "gitlab", "bitbucket"}, SSHAcceptNew: "on",
 		GitHub: GitHost{Key: "~/.ssh/identities/github"}, GitLab: GitHost{Key: NoKey, Host: "git.acme.io"}, Bitbucket: GitHost{Mode: "sent", Key: "~/.ssh/work"}}
 	if err := s.Save(a); err != nil {
@@ -194,6 +206,8 @@ func TestStoreGitKeys(t *testing.T) {
 		t.Errorf("loaded %+v %+v %+v %q", got.GitHub, got.GitLab, got.Bitbucket, got.SSHAcceptNew)
 	}
 	for _, mode := range []string{"", "agent", "key", "sent", "own", "token"} {
+		s, home := testStore(t)
+		splitFixture(t, s, home)
 		old := fmt.Sprintf("{\"version\":1,\"picks\":[\"github\"],\"github\":{\"mode\":\"%s\"}}", mode)
 		if err := os.WriteFile(userPath(home("ada")), []byte(old), 0o600); err != nil {
 			t.Fatal(err)

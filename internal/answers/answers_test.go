@@ -95,11 +95,11 @@ func TestLegacyConverted(t *testing.T) {
 	if len(notes) != 1 || !strings.Contains(notes[0], "NOT_OURS") {
 		t.Errorf("notes = %v", notes)
 	}
-	if _, err := os.Stat(filepath.Join(state, Legacy+".old")); err != nil {
-		t.Error("legacy file not kept as answers.old")
+	if b, err := os.ReadFile(filepath.Join(state, Legacy)); err != nil || string(b) != legacy {
+		t.Error("legacy file changed")
 	}
-	if _, err := os.Stat(filepath.Join(state, File)); err != nil {
-		t.Error("answers.json not written")
+	if _, err := os.Stat(filepath.Join(state, File)); !os.IsNotExist(err) {
+		t.Error("preview wrote answers.json")
 	}
 }
 

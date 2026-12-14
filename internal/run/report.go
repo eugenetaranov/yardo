@@ -48,7 +48,8 @@ func DryRun(w io.Writer, e *steps.Env, items []*catalog.Item, extraMise []string
 
 // Status is one item's verify result.
 type Status struct {
-	Item *catalog.Item
+	Inconclusive bool
+	Item         *catalog.Item
 	// State is "ok"; "missing" (none of its steps done); "partial" (some
 	// done); "down" (set up, but a service of it isn't running); "secret"
 	// (set up, but values left empty: Inputs); or "unchecked" (an item still
@@ -75,6 +76,7 @@ func Verify(ctx context.Context, e *steps.Env, items []*catalog.Item) []Status {
 	for _, x := range build(items) {
 		st := Status{Item: x.item, State: "ok"}
 		if x.err != nil {
+			st.Inconclusive = true
 			st.State, st.Detail = "missing", x.err.Error()
 			out = append(out, st)
 			continue
@@ -92,7 +94,11 @@ func Verify(ctx context.Context, e *steps.Env, items []*catalog.Item) []Status {
 				continue
 			}
 			st.Total++
-			if done, err := s.Check(ctx, e); err == nil && done {
+			done, err := s.Check(ctx, e)
+			if err != nil {
+				st.Inconclusive = true
+			}
+			if err == nil && done {
 				st.Done++
 				continue
 			}

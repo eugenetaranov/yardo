@@ -17,6 +17,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/answers"
 	"github.com/eugenetaranov/yardo/internal/catalog"
 	"github.com/eugenetaranov/yardo/internal/plan"
+	"github.com/eugenetaranov/yardo/internal/run"
 	"github.com/eugenetaranov/yardo/internal/steps"
 	"github.com/eugenetaranov/yardo/internal/ui"
 )
@@ -213,7 +214,7 @@ func (u uninstalled) Title() string {
 // them, each after what needs it; what needs them that yardo can't
 // uninstall is forgotten. A failed item stays installed, and the others
 // still run.
-func (o *options) uninstall(ctx context.Context, cat *catalog.Catalog, st *answers.Store, a *answers.Answers, ids []string, stdout io.Writer) (uninstalled, error) {
+func (o *options) uninstall(ctx context.Context, cat *catalog.Catalog, st *answers.Store, a *answers.Answers, ids []string, stdout io.Writer) (_ uninstalled, runErr error) {
 	var res uninstalled
 	logf, err := os.OpenFile(o.log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
@@ -225,12 +226,22 @@ func (o *options) uninstall(ctx context.Context, cat *catalog.Catalog, st *answe
 		return res, err
 	}
 	r := planRemoval(cat, a.Picks, ids)
+	ctx, j, err := beginRun(ctx, st.DB, a.User, "remove")
+	if err != nil {
+		return res, err
+	}
+	defer func() { j.finish(ctx, &lastRun{OK: len(res.Failed) == 0}, &runErr) }()
 	fail := func(id, name string, err error) {
+		j.record(run.Line{Status: "fail"})
 		res.Lines = append(res.Lines, fmt.Sprintf("✗ %s: the uninstall stopped (%s). Retry picks up where it stopped. Log: %s", name, err.Error(), o.log))
 		res.Failed = append(res.Failed, id)
 	}
 	purged := false
 	for n, id := range r.Order {
+		if j.err != nil {
+			return res, j.err
+		}
+		j.identify(id, id)
 		fmt.Fprintf(logf, "=== yardo %s, uninstall %s, user %s\n", version, id, a.User)
 		if t, ok := strings.CutPrefix(id, "mise:"); ok {
 			fmt.Fprintf(stdout, "Uninstalling %s…\n", t)
@@ -239,6 +250,10 @@ func (o *options) uninstall(ctx context.Context, cat *catalog.Catalog, st *answe
 				continue
 			}
 			a.MiseExtra = slices.DeleteFunc(a.MiseExtra, func(x string) bool { return x == t })
+			j.record(run.Line{Status: "ok"})
+			if err := clearBaseline(st.DB, a.User, id); err != nil {
+				return res, err
+			}
 			res.Lines, res.Done = append(res.Lines, fmt.Sprintf("✓ %s uninstalled.", t)), append(res.Done, id)
 			if err := st.Save(a); err != nil {
 				return res, err
@@ -267,6 +282,10 @@ func (o *options) uninstall(ctx context.Context, cat *catalog.Catalog, st *answe
 		}
 		purged = purged || slices.ContainsFunc(p.Off, func(x string) bool { return !strings.ContainsAny(x, "/ ") })
 		a.Uninstalled(id)
+		j.record(run.Line{Status: "ok"})
+		if err := clearBaseline(st.DB, a.User, id); err != nil {
+			return res, err
+		}
 		line := fmt.Sprintf("✓ %s uninstalled.", name)
 		if kept := slices.DeleteFunc(slices.Clone(p.Keep), func(k string) bool {
 			return !strings.Contains(k, "by hand") && !strings.Contains(k, "local changes") && !strings.Contains(k, "your keys")

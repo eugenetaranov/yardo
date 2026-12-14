@@ -255,20 +255,32 @@ func miseListNow(ctx context.Context, e *Env) (map[string][]miseVersion, bool) {
 	return have, true
 }
 
+// InstalledMise returns active installed versions, or nil on a failed probe.
+func InstalledMise(ctx context.Context, e *Env) map[string]string {
+	have, ok := miseList(ctx, e)
+	if !ok {
+		return nil
+	}
+	out := map[string]string{}
+	for name, vs := range have {
+		for _, v := range vs {
+			if v.Installed && (out[name] == "" || v.Active) {
+				out[name] = v.Version
+			}
+		}
+	}
+	return out
+}
+
 // Versions reads the installed versions of mise tools (the active
 // one) and apt packages, for `export --lock`. missing lists what isn't
 // installed (so isn't locked).
 func Versions(ctx context.Context, e *Env, tools, pkgs []string) (l *answers.Lock, missing []string) {
 	l = &answers.Lock{Mise: map[string]string{}, Apt: map[string]string{}}
-	have, _ := miseList(ctx, e)
+	have := InstalledMise(ctx, e)
 	for _, t := range tools {
 		name := MiseName(t)
-		v := ""
-		for _, x := range have[name] {
-			if x.Installed && (v == "" || x.Active) {
-				v = x.Version
-			}
-		}
+		v := have[name]
 		if v == "" {
 			missing = append(missing, name)
 			continue

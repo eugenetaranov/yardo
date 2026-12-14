@@ -77,8 +77,9 @@ type Env struct {
 	Download func(ctx context.Context, url string) ([]byte, error)
 
 	// Share is the directory yardo's files are installed in;
-	// State holds its answers and created.json.
+	// State holds local data, including the resource ledger.
 	Share, State string
+	Resources    answers.Ledger
 	// Answers are the run's saved choices; Secrets what was typed this run
 	// (never saved).
 	Answers *answers.Answers
@@ -125,7 +126,11 @@ func (e *Env) record(kind, value string) error {
 	if e.State == "" {
 		return nil
 	}
-	return answers.AddCreated(e.State, answers.Created{Kind: kind, Value: value})
+	l := e.Resources
+	if kind == "tailscale" || kind == "netbird" {
+		l.Scope = ""
+	}
+	return l.Add(answers.Created{Kind: kind, Value: value})
 }
 
 // Path resolves p: "~/x" is under the user's home; everything under Root.

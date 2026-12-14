@@ -1028,21 +1028,39 @@ logins it made, and the registry logins and `~/.npmrc` block that older
 versions made. It lists them and
 asks first (`--yes` doesn't), then prints where to revoke the tokens it
 can't revoke itself. Run it before you throw a machine away.
+Old records without an account use the sole registered user. If several
+users share the machine, specify the owner with `sudo yardo forget --user ada`.
 
-Run it again any time to add more. Choices accumulate, never with
-secrets, and are only read as data, never run:
+Run it again any time to add more. Yardo keeps machine settings and each
+account's choices separately in `/var/lib/yardo/yardo.db` (root only) or
+`~/Library/Application Support/yardo/yardo.db` on macOS. Credentials stay
+in each tool's own files. Use `yardo export` to take a profile elsewhere.
 
-- machine-wide items (the System tab, Ollama), the timezone, the users
-  set up and their MCPJungle ports in root-only
-  `/var/lib/yardo/system.json`;
-- each user's own items and settings in their `~/.config/yardo/answers.json`.
-  yardo reads that file as the user's input: it won't follow a symlink
-  there, and a machine-wide item listed in it is ignored with a warning.
+The first command that saves state imports all accounts together, including
+their gateway ports, previous results and records for `forget`. Previewing
+with `--dry-run` leaves the files alone. After import, editing `system.json`
+or `answers.json` has no effect. If import fails, fix the reported input and
+retry. To roll back, stop Yardo, back up the closed database and export
+current profiles before restoring the previous binary and original files.
+The old version sees only pre-import choices and resources. Reconcile later
+changes before using it; don't alternate between versions.
 
 `sudo yardo --yes` re-applies everything for every user set up;
 `--yes --user ada` only ada's. Several users can share a VM: each gets their
 own MCPJungle gateway (`mcpjungle@<user>`, on port 8080, 8081, …), wired into
 their own agents.
+
+**History** shows setup and removal results, newest first. Open the History
+tab, press `/` and enter an item ID to filter (`Enter` on an empty filter
+clears it). Use `n` and `p` to page, or `d` to compare live state. From
+the terminal, run `sudo yardo history`, `sudo yardo history docker` or
+`sudo yardo --user ada history`. On a Mac omit `sudo`.
+
+`sudo yardo diff` checks the machine now. It shows missing or partial
+items and version changes since the last successful setup. An unavailable
+check is inconclusive. Old records may lack tool versions until the next
+setup. A completed comparison exits zero, even if it finds changes.
+Command errors exit nonzero. Neither history nor diff changes saved state.
 
 **Git accounts.** The menu's Git tab (or `sudo yardo git`) lists your git
 accounts, GitHub, GitLab, Bitbucket and hosts of your own, one each: the

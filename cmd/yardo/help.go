@@ -24,6 +24,8 @@ Usage:
 
 Commands:
   status [--json] [--updates]  what's installed, down, partial or waiting for a value
+  history [item]               past setups and removals, newest first
+  diff                         live changes since each item's last successful setup
   remove ITEM… [--dry-run] [--yes]
                                uninstall tools (say what goes and stays, then ask)
   mcp [edit NAME | sync | update | status | on|off [NAME…]]
@@ -91,13 +93,20 @@ Examples:
   sudo yardo --profile team.toml --yes --user ubuntu
   ssh me@vm 'sudo yardo gitkey bitbucket' < ~/.ssh/deploy_key
 
-yardo remembers what you picked (~/.config/yardo/answers.json), and
+yardo remembers what you picked in its private database, and
 ~/yardo.txt lists how each tool was installed and how to manage it.
 More: https://github.com/eugenetaranov/yardo
 `
 
 // subUsage is each command's --help.
 var subUsage = map[string]string{
+	"diff": `Usage: sudo yardo [--user NAME] diff
+
+Compare live checks and installed versions with the last successful setup.
+Exit zero even with differences, nonzero on command errors.`,
+	"history": `Usage: sudo yardo [--user NAME] history [item]
+
+List setup and removal results, newest first. An item ID filters the list.`,
 	"status": `Usage: sudo yardo status [--json] [--updates]
 
 Checks every item you picked, changing nothing: down, partial, missing,

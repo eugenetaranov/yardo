@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -74,17 +75,6 @@ func TestLegacyCmd(t *testing.T) {
 	}
 	if legacyRunner(nil, "/nonexistent/yardo.sh", "/tmp") != nil {
 		t.Error("a missing bash installer should give no legacy runner")
-	}
-}
-
-func TestBashHandles(t *testing.T) {
-	for args, want := range map[string]bool{
-		"": false, "--dry-run": false, "forget": true, "forget --yes": true, "--help": false,
-		"--yes": false, "-y --dry-run": false, "--verify": false, "--version": false,
-	} {
-		if got := bashHandles(strings.Fields(args)); got != want {
-			t.Errorf("bashHandles(%q) = %v, want %v", args, got, want)
-		}
 	}
 }
 
@@ -403,15 +393,16 @@ func TestLastRun(t *testing.T) {
 	res := &run.Result{Failed: []string{"docker"}, Errors: map[string]string{"docker": "exit status 100\nE: Unable to locate package\nE: apt failed"}}
 	lines := []run.Line{{Status: "ok", Text: "Go"}, {Status: "fail", Text: cat.Item("docker").Label}}
 	l := &lastRun{When: time.Date(2026, 11, 20, 14, 5, 0, 0, time.Local), Failed: res.Failed, Lines: failTails(cat, lines, res), Notes: []string{"a note"}}
-	if err := l.save(state, "ada"); err != nil {
+	db := testHistory(t, state)
+	if err := db.Update(func(tx *sql.Tx) error { return importLast(tx, "ada", *l) }); err != nil {
 		t.Fatal(err)
 	}
-	got := loadLastRun(state, "ada", "/var/log/yardo.log", time.Date(2026, 11, 21, 9, 0, 0, 0, time.Local))
+	got := loadLastRun(db, "ada", "/var/log/yardo.log", time.Date(2026, 11, 21, 9, 0, 0, 0, time.Local))
 	if got == nil || got.OK || got.When != "yesterday at 14:05" || len(got.Lines) != 2 || strings.Join(got.Lines[1].Tail, "|") != "E: Unable to locate package|E: apt failed" ||
-		got.Log != "/var/log/yardo.log" || got.Notes[0] != "a note" {
+		got.Log != "/var/log/yardo.log" || len(got.Notes) != 0 {
 		t.Errorf("last run: %+v", got)
 	}
-	if loadLastRun(t.TempDir(), "ada", "", time.Now()) != nil {
+	if loadLastRun(db, "bob", "", time.Now()) != nil {
 		t.Error("a last run with none")
 	}
 }
@@ -631,10 +622,14 @@ func TestConnectVPNKinds(t *testing.T) {
 func TestAppliedDrift(t *testing.T) {
 	state := t.TempDir()
 	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
-	if err := markApplied(state, "ada", []string{"tmuxcfg"}, now); err != nil {
+	db := testHistory(t, state)
+	if err := saveBaselines(db, "ada", []observation{{id: "tmuxcfg", state: "ok"}}, nil, now); err != nil {
 		t.Fatal(err)
 	}
-	m := loadApplied(state, "ada")
+	m, err := loadApplied(db, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if m["tmuxcfg"] != "2026-10-28T12:00:00Z "+version || len(m) != 1 {
 		t.Fatalf("applied = %v", m)
 	}
