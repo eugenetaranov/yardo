@@ -49,6 +49,8 @@ type asker struct {
 	port func() int
 	// listenSet: the board set the gateway's access (don't ask it again).
 	listenSet bool
+	// portsSet: the board set where containers' ports are reached from.
+	portsSet bool
 	// edit, mcpSync and cleanup are seams: opening a server's env now
 	// (false: it has none yet), mcp-sync (rename, remove) run as its
 	// owner, and removing the orphaned MCP containers (how many).
@@ -188,7 +190,19 @@ func (k *asker) boardChoices(res ui.BoardResult) *choices {
 			k.a.MCPListen = v
 			k.listenSet = true
 		case "ports":
+			// The setting is the docker-ports pick: everywhere drops it (its
+			// question, asked for a pick with no answer, would set it back),
+			// VPN or local picks it.
 			k.a.DockerPorts = strings.TrimPrefix(v, "all")
+			k.portsSet = true
+			if k.a.DockerPorts == "" {
+				if slices.Contains(picks, "docker-ports") {
+					picks = slices.DeleteFunc(picks, func(id string) bool { return id == "docker-ports" })
+					dropped = append(dropped, "docker-ports")
+				}
+			} else if !slices.Contains(picks, "docker-ports") {
+				picks = append(picks, "docker-ports")
+			}
 		case "accent":
 			k.a.Accent = v
 		case "theme":
@@ -269,7 +283,7 @@ func (k *asker) questions(ctx context.Context, c *choices, first bool, saved []s
 			return err
 		}
 	}
-	if isNew("docker-ports") || (has("docker-ports") && k.a.DockerPorts == "") {
+	if (isNew("docker-ports") && !k.portsSet) || (has("docker-ports") && k.a.DockerPorts == "") {
 		if err := k.askDockerPorts(); err != nil {
 			return err
 		}

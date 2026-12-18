@@ -41,6 +41,36 @@ func TestFromBoard(t *testing.T) {
 	}
 }
 
+// Container ports is the docker-ports pick: everywhere drops it (not asked
+// back to VPN), VPN or local picks it without asking.
+func TestBoardDockerPorts(t *testing.T) {
+	cat, err := catalog.Load(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		picks       []string
+		saved, set  string
+		want        string
+		wantPick    bool
+		wantDropped bool
+	}{
+		{[]string{"docker", "docker-ports"}, "vpn", "all", "", false, true},
+		{[]string{"docker"}, "", "local", "local", true, false},
+		{[]string{"docker", "docker-ports"}, "vpn", "local", "local", true, false},
+	} {
+		a := &answers.Answers{User: "ada", Picks: tc.picks, DockerPorts: tc.saved, TZ: "UTC"}
+		k := &asker{cat: cat, a: a, out: io.Discard, installed: func(string) bool { return false }}
+		c, err := k.fromBoard(context.Background(), ui.BoardResult{Kind: ui.BoardApply, Settings: map[string]string{"ports": tc.set}}, false)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.set, err)
+		}
+		if a.DockerPorts != tc.want || slices.Contains(c.picks, "docker-ports") != tc.wantPick || slices.Contains(c.dropped, "docker-ports") != tc.wantDropped {
+			t.Errorf("%s from %q: ports %q picks %v dropped %v", tc.set, tc.saved, a.DockerPorts, c.picks, c.dropped)
+		}
+	}
+}
+
 // The review shows the answers the questions took: the git name, which
 // keys were given (never the key).
 func TestReviewAnswers(t *testing.T) {
