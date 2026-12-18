@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -287,6 +288,11 @@ func (k *asker) questions(ctx context.Context, c *choices, first bool, saved []s
 		if err := k.askDockerPorts(); err != nil {
 			return err
 		}
+		if k.a.DockerPorts == "" {
+			// Everywhere is no limit: the item goes, as on the board.
+			c.picks = slices.DeleteFunc(c.picks, func(id string) bool { return id == "docker-ports" })
+			c.items = slices.DeleteFunc(c.items, func(it *catalog.Item) bool { return it.ID == "docker-ports" })
+		}
 	}
 	// The servers themselves are the menu's (MCP servers), not asked here.
 	if has("mcpjungle") && (isNew("mcpjungle") || k.a.WireAgents == nil) {
@@ -516,15 +522,17 @@ func (k *asker) askDotfiles() error {
 
 // askMCPListen asks where the gateway listens (its unit binds it).
 func (k *asker) askMCPListen() error {
-	one := "local only (no tokens)"
-	vpn := "local and your VPNs: Tailscale, NetBird, WireGuard, OpenVPN (clients need a token)"
-	pub := "the internet, at a domain name: HTTPS by Caddy, fail2ban (clients need a token)"
-	all := "everywhere, plain HTTP (clients need a token; trusted networks only)"
+	one := ui.Reach["127.0.0.1"]
+	vpn := ui.Reach["vpn"]
+	pub := ui.Reach["public"]
+	all := ui.Reach["0.0.0.0"]
 	sel := map[string]string{"vpn": vpn, "tailscale": vpn, "public": pub, "0.0.0.0": all}[k.a.MCPListen]
 	if sel == "" {
 		sel = one
 	}
-	l, err := ui.Choose("Who can reach the MCPJungle gateway?", []string{one, vpn, pub, all}, sel)
+	l, err := ui.ChooseNote("MCP gateway and ~/pages: who can reach them?",
+		"Beyond this machine, clients need a token. VPNs: Tailscale, NetBird, WireGuard, OpenVPN. Plain HTTP: trusted networks only.",
+		[]string{one, vpn, pub, all}, sel)
 	if err != nil {
 		return err
 	}
@@ -553,13 +561,14 @@ func (k *asker) askMCPDomain() error {
 // askDockerPorts asks where containers' published ports can be reached
 // from, besides this machine.
 func (k *asker) askDockerPorts() error {
-	vpn := "local and your VPNs (Tailscale, NetBird, WireGuard, OpenVPN)"
-	local := "local only"
-	sel := vpn
-	if k.a.DockerPorts == "local" {
-		sel = local
+	all, vpn, local := ui.Reach["all"], ui.Reach["vpn"], ui.Reach["local"]
+	sel := map[string]string{"vpn": vpn, "local": local}[k.a.DockerPorts]
+	if sel == "" {
+		sel = vpn
 	}
-	ch, err := ui.Choose("Containers' published ports (docker run -p) can be reached from", []string{vpn, local}, sel)
+	ch, err := ui.ChooseNote("Docker ports (docker run -p): who can reach them?",
+		"Docker opens them to every network by default. VPNs: Tailscale, NetBird, WireGuard, OpenVPN. Change it later: Network › Who can reach this machine.",
+		[]string{all, vpn, local}, sel)
 	if err != nil {
 		return err
 	}
@@ -704,9 +713,9 @@ func (k *asker) answered(c *choices) []string {
 		if port == 0 && k.port != nil {
 			port = k.port()
 		}
-		who := map[string]string{"vpn": "local and VPN", "tailscale": "local and VPN", "public": "the internet, at " + a.MCPDomain, "0.0.0.0": "everywhere"}[a.MCPListen]
-		if who == "" {
-			who = "local only"
+		who := cmp.Or(ui.Reach[a.MCPListen], ui.Reach["local"])
+		if a.MCPListen == "public" {
+			who = "the internet, at " + a.MCPDomain
 		}
 		l := fmt.Sprintf("MCP gateway: port %d, reached from %s", port, who)
 		if len(a.MCPServers) > 0 {
@@ -715,7 +724,7 @@ func (k *asker) answered(c *choices) []string {
 		out = append(out, l)
 	}
 	if has("docker-ports") {
-		out = append(out, fmt.Sprintf("Docker's published ports: reached from %s%s", map[string]string{"local": "local only"}[a.DockerPorts], map[bool]string{true: "local and VPN"}[a.DockerPorts != "local"]))
+		out = append(out, fmt.Sprintf("Docker ports (-p): reached from %s (change it later: Network › Who can reach this machine)", ui.Reach[a.DockerPorts]))
 	}
 	if a.Dotfiles != "" && has("dotfiles") {
 		out = append(out, "Dotfiles: "+a.Dotfiles)

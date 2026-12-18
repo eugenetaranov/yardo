@@ -505,7 +505,7 @@ func TestConnectRows(t *testing.T) {
 		return ""
 	}
 	ss := laptopSetups(a, addrs, []string{tok}, true, false, "vm")
-	for id, want := range map[string]string{"ssh": "ssh vm  ·  ada@100.64.1.7 via Tailscale · Host vm", "docker": "docker context use vm  ·  over SSH, no port to open · -p ports: VPN only",
+	for id, want := range map[string]string{"ssh": "ssh vm  ·  ada@100.64.1.7 via Tailscale · Host vm", "docker": "docker context use vm  ·  over SSH, no port to open · -p ports: this machine + VPNs",
 		"mcp-other": "http://100.64.1.7:8081/mcp  ·  token: sudo cat ~/.mcp/clients/client.token"} {
 		if !strings.HasPrefix(how(ss, id), want) {
 			t.Errorf("%s: %q, want %q…", id, how(ss, id), want)

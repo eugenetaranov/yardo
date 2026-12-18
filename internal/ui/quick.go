@@ -31,7 +31,7 @@ func (m *Menu) quickActions() []menuRow {
 		out = append(out, menuRow{id: "qa:git", label: "+ Add Git account", note: "a host, its SSH key and your name on it"})
 	}
 	if has(NetTab) {
-		out = append(out, menuRow{id: "qa:net", label: "Configure network", note: "who can reach this machine, and how"})
+		out = append(out, menuRow{id: "qa:net", label: "Who can reach this machine", note: "Docker ports, the MCP gateway, VPNs"})
 	}
 	return append(out, menuRow{id: "qa:updates", label: "Check for updates", note: "in the background: what's newer shows here"})
 }
@@ -57,7 +57,7 @@ func (m *Menu) doQuick(id string) tea.Cmd {
 	case "qa:git":
 		return m.quit(MenuResult{Kind: MenuGit, ID: "n"})
 	case "qa:net":
-		return m.quit(MenuResult{Kind: MenuConnection, ID: NetTab})
+		return m.quit(MenuResult{Kind: MenuConnection, ID: NetTab + ":access"})
 	case "qa:updates":
 		return m.checkUpdates()
 	}

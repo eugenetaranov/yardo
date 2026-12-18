@@ -580,7 +580,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 	var app *ui.App
 	var open, toast string
 	// back is the view a run comes back to instead of the home (Network,
-	// after a login or a change to Network access); link: Network starts Tailscale's
+	// after a login or a change to Who can reach this machine); link: Network starts Tailscale's
 	// login by link; prof: the profile to add once its client is
 	// installed.
 	var back string
@@ -793,7 +793,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 							}
 						}
 						board = &ui.BoardResult{Kind: ui.BoardApply, Settings: res.Settings}
-						// Network access's settings come back to Network.
+						// Who can reach this machine's settings come back to Network.
 						for _, k := range []string{"mcp", "ports", "sshnew"} {
 							if _, ok := res.Settings[k]; ok {
 								back = "network"

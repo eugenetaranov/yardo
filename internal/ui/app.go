@@ -619,7 +619,7 @@ func (a *App) after(cmd tea.Cmd) tea.Cmd {
 		m.sel = max(0, slices.IndexFunc(m.rows(), func(r menuRow) bool { return r.id == c.tab }))
 		m.normalize()
 	case c.toAccess >= 0:
-		// Network access is the menu's screen; q on it comes back here.
+		// Who can reach this machine is the menu's screen; q on it comes back here.
 		n := c.toAccess
 		c.toAccess, a.onConn = -1, false
 		m.open("access")

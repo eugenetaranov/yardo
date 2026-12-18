@@ -196,7 +196,7 @@ type BoardItem struct {
 }
 
 // BoardSetting is one of the menu's settings: who can reach a service
-// (Network access), or how things look.
+// (Who can reach this machine), or how things look.
 type BoardSetting struct {
 	Key, Label string
 	// Section is LookSection for the look, ShellSection for the shell

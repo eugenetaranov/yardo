@@ -301,11 +301,14 @@ func (m *Menu) addView(w, room, top int) []string {
 	return b
 }
 
-func (m *Menu) addLine(on bool, label, note string) string {
+func (m *Menu) addLine(on bool, label, note string) string { return addLineW(on, label, note, 18) }
+
+// addLineW is addLine with its label col cells wide.
+func addLineW(on bool, label, note string, col int) string {
 	if on {
-		return fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › "+label, 21)), note)
+		return fmt.Sprintf("  %s  %s", rowOn.Render(padTo(" › "+label, col+3)), note)
 	}
-	return fmt.Sprintf("     %s  %s", padTo(label, 18), note)
+	return fmt.Sprintf("     %s  %s", padTo(label, col), note)
 }
 
 // specView is a spec's screen: its servers, then Add another.

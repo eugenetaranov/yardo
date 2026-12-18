@@ -223,7 +223,7 @@ func laptopSetups(a *answers.Answers, addrs []address, tokens []string, gateway,
 	if len(addrs) > 0 && addrs[0].vpn != "" && addrs[0].kind() != vpnClient {
 		who += " via " + addrs[0].vpn
 	}
-	ports := map[string]string{"": "-p ports: any network", "vpn": "-p ports: VPN only", "local": "-p ports: local only"}[a.DockerPorts]
+	ports := "-p ports: " + ui.Reach[a.DockerPorts]
 	file := fmt.Sprintf("yardo-%s.sh", ctxName)
 	out := []ui.Setup{
 		{ID: "script", What: "All of it", How: "sh " + file + "  ·  one script for your computer: SSH, Docker, the gateway, copy and paste",
@@ -269,13 +269,13 @@ func laptopSetups(a *answers.Answers, addrs []address, tokens []string, gateway,
 			tunnel := fmt.Sprintf("ssh -N -L %d:127.0.0.1:%d %s@%s", port, port, a.User, addr)
 			local := fmt.Sprintf("http://127.0.0.1:%d/mcp", port)
 			say := []string{"The gateway is this machine's only: on your computer, the ssh tunnel first (it stays in the foreground), then the client. The tunnel is the login: no token.",
-				"Network › Network access opens it to your VPNs, with a token per client."}
+				"Network › Who can reach this machine opens it to your VPNs, with a token per client."}
 			out = append(out,
 				ui.Setup{ID: "mcp-claude", What: "Claude Code", How: "through an ssh tunnel  ·  " + local,
 					Lines: []string{tunnel, fmt.Sprintf("claude mcp add --transport http %s %s", ctxName, local)}, Say: say},
 				ui.Setup{ID: "mcp-codex", What: "Codex", How: "through an ssh tunnel  ·  ~/.codex/config.toml",
 					Lines: []string{tunnel, fmt.Sprintf("[mcp_servers.%s]", ctxName), fmt.Sprintf("url = %q", local)}, Say: say},
-				ui.Setup{ID: "mcp-other", What: "Other clients", How: fmt.Sprintf("%s  ·  then %s · no token needed: the tunnel is the login · Network access opens it", tunnel, local),
+				ui.Setup{ID: "mcp-other", What: "Other clients", How: fmt.Sprintf("%s  ·  then %s · no token needed: the tunnel is the login · Who can reach this machine opens it", tunnel, local),
 					Lines: []string{tunnel, local}, Say: say})
 		}
 	}
@@ -299,7 +299,7 @@ func pagesSetup(a *answers.Answers, addr string) ui.Setup {
 	switch a.MCPListen {
 	case "vpn", "tailscale", "0.0.0.0":
 		url := fmt.Sprintf("http://%s:%d/", addr, p)
-		who := map[string]string{"vpn": "local and VPN", "tailscale": "local and VPN", "0.0.0.0": "everywhere (plain HTTP)"}[a.MCPListen]
+		who := ui.Reach[a.MCPListen]
 		return ui.Setup{ID: "pages", What: "Pages", How: url + "  ·  ~/pages in your browser",
 			Lines: []string{url}, Say: []string{fmt.Sprintf("Open it in your browser: what agents made here (diagrams, reports), listed. Reachable from %s.", who), more}}
 	case "public":
@@ -310,10 +310,10 @@ func pagesSetup(a *answers.Answers, addr string) ui.Setup {
 	}
 	tunnel := fmt.Sprintf("ssh -N -L %d:127.0.0.1:%d %s@%s", p, p, a.User, addr)
 	local := fmt.Sprintf("http://127.0.0.1:%d/", p)
-	return ui.Setup{ID: "pages", What: "Pages", How: fmt.Sprintf("%s  ·  then %s · ~/pages, local only (Network access opens it to your VPNs)", tunnel, local),
+	return ui.Setup{ID: "pages", What: "Pages", How: fmt.Sprintf("%s  ·  then %s · ~/pages, local only (Who can reach this machine opens it to your VPNs)", tunnel, local),
 		Lines: []string{tunnel, local},
 		Say: []string{"~/pages is this machine's only: on your computer, the ssh tunnel first (it stays in the foreground), then the link in the browser.",
-			"Network › Network access opens it to your VPNs. " + more}}
+			"Network › Who can reach this machine opens it to your VPNs. " + more}}
 }
 
 // inboxSetup is where your computer drops files for the agents here:

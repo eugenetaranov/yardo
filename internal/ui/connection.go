@@ -16,7 +16,7 @@ import (
 
 // Connection is two tabs along the top. Network is how this machine is
 // connected: its networks, started, stopped, set up and removed from
-// here; who can reach what (Network access, the menu's screen); and the
+// here; who can reach what (Who can reach this machine, the menu's screen); and the
 // keys runs made, to add elsewhere. Local settings is what to set up on
 // your own computer to use it, and the MCP gateway's tokens. What needs
 // no typing runs in the background, the screen kept; a login's key and a
@@ -178,7 +178,7 @@ type Connection struct {
 	tab string
 	sel int
 	at  map[string]int
-	// access are Network access's settings, shown on Network; toAccess is
+	// access are Who can reach this machine's settings, shown on Network; toAccess is
 	// the one enter opened (the menu's screen, the app's), -1 for none.
 	access   []*BoardSetting
 	toAccess int
@@ -803,7 +803,7 @@ func (c *Connection) Keys() []Key {
 	case "add":
 		return []Key{{Key: "enter", What: "add a profile"}, {Key: "tab", What: "next section"}}
 	case "access":
-		return []Key{{Key: "enter", What: "change"}, {Key: "tab", What: "next section"}}
+		return []Key{{Key: "enter", What: "change who can reach it"}, {Key: "tab", What: "next section"}}
 	case "setup", "once":
 		ks := []Key{{Key: "c", What: "copy"}}
 		if strings.HasPrefix(c.d.Setups[r.n].ID, "mcp") && c.d.Gateway {
@@ -831,11 +831,11 @@ func (c *Connection) Help() []Key {
 	return []Key{
 		{Key: "space", What: "stop a network, or start it (never logs out or deletes)"},
 		{Key: "b", What: "a profile: start it at boot, or not"},
-		{Key: "enter", What: "set up a VPN that isn't; change a Network access setting; on the rest, as c"},
+		{Key: "enter", What: "set up a VPN that isn't; change a Who can reach this machine setting; on the rest, as c"},
 		{Key: "n", What: "add a WireGuard or OpenVPN profile"},
 		{Key: "d", What: "remove a network (asked first), dismiss a key"},
 		{Key: "c", What: "copy the login link, or a key, to your computer's clipboard"},
-		{Key: "tab", What: "the next section: Networks, Network access, Keys to add"},
+		{Key: "tab", What: "the next section: Networks, Who can reach this machine, Keys to add"},
 	}
 }
 
@@ -937,7 +937,7 @@ func (c *Connection) Body(w, h int) string {
 	return strings.Join(shown, "\n")
 }
 
-// netLines are Network's: the networks, Network access, the keys to add;
+// netLines are Network's: the networks, Who can reach this machine, the keys to add;
 // add, head and mark are Body's.
 func (c *Connection) netLines(w int, add func(int, ...string), head func(string, string), mark func(int, string, int) string) {
 	col := 16
@@ -945,7 +945,7 @@ func (c *Connection) netLines(w int, add func(int, ...string), head func(string,
 		col = max(col, min(24, runewidth.StringWidth(n.Name)))
 	}
 	at := 0
-	head("Networks", "  ·  space starts or stops one  ·  d removes it  ·  n adds a profile")
+	head("Networks", "  ·  how this machine is reached")
 	for _, n := range c.d.Networks {
 		var bits []string
 		if n.Kind != "" {
@@ -993,19 +993,24 @@ func (c *Connection) netLines(w int, add func(int, ...string), head func(string,
 	at++
 
 	if len(c.access) > 0 {
-		head("Network access", "  ·  who can reach what this machine serves  ·  enter changes it")
+		head("Who can reach this machine", "  ·  enter changes one")
 		acol := col
 		for _, s := range c.access {
 			acol = max(acol, min(w/2, runewidth.StringWidth(s.Label)))
 		}
+		vpnUp := slices.ContainsFunc(c.d.Networks, func(n Network) bool { return n.ID != "local" && n.State == "up" })
 		for _, s := range c.access {
-			add(at, fmt.Sprintf("%s  %s", mark(at, runewidth.Truncate(s.Label, acol, "…"), acol), muted.Render(s.label(s.Value))))
+			add(at, fmt.Sprintf("%s  %s", mark(at, runewidth.Truncate(s.Label, acol, "…"), acol), bold.Render("‹ "+s.label(s.Value)+" ›")))
 			at++
+			// "VPN" with no VPN up is this machine only, in effect.
+			if s.Value == "vpn" && !vpnUp {
+				add(-1, "        "+yellow.Render("▲ no VPN is up: only this machine can reach them"))
+			}
 		}
 	}
 
 	if len(c.keys) > 0 {
-		head("Keys to add", "  ·  this machine's keys, for where each says; d dismisses one once it's added")
+		head("Keys to add", "  ·  this machine's keys, to add where each says")
 		for _, k := range c.keys {
 			for i, wh := range k.Where {
 				if i == 0 {

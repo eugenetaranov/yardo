@@ -75,7 +75,7 @@ func TestMenuHome(t *testing.T) {
 			t.Errorf("home lacks %q:\n%s", want, v)
 		}
 	}
-	for _, gone := range []string{"Updates", "Network access", "›Tools"} {
+	for _, gone := range []string{"Updates", "›Tools"} {
 		if strings.Contains(v, gone) {
 			t.Errorf("home has %q:\n%s", gone, v)
 		}
@@ -226,7 +226,7 @@ func TestMenuSettings(t *testing.T) {
 			t.Errorf("settings lacks %q:\n%s", want, v)
 		}
 	}
-	for _, gone := range []string{"Check for updates", "Network access", "MCP gateway"} {
+	for _, gone := range []string{"Check for updates", "Who can reach this machine", "MCP gateway"} {
 		if strings.Contains(v, gone) {
 			t.Errorf("Settings has %q:\n%s", gone, v)
 		}
@@ -290,7 +290,7 @@ func onSetting(m *Menu, id string) {
 	}
 }
 
-// Network access (Network's, the screen the menu's): ←→ picks, each
+// Who can reach this machine (Network's, the screen the menu's): ←→ picks, each
 // choice said in a sentence; Apply hands back only what changed; esc
 // leaves nothing changed, back on Network.
 func TestMenuAccess(t *testing.T) {
@@ -300,7 +300,7 @@ func TestMenuAccess(t *testing.T) {
 		return m
 	}
 	m := open()
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Network access") || !strings.Contains(v, "[Network]") || !strings.Contains(v, "(•) this machine only") || strings.Contains(v, "Accent colour") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Who can reach this machine") || !strings.Contains(v, "[Network]") || !strings.Contains(v, "(•) this machine only") || strings.Contains(v, "Accent colour") {
 		t.Fatalf("access:\n%s", v)
 	}
 	mk(m, "down", "down", "down", "down")
@@ -309,7 +309,7 @@ func TestMenuAccess(t *testing.T) {
 	}
 	mk(m, "up")
 	mk(m, "right")
-	if !strings.Contains(m.View(), "once it's on Tailscale") {
+	if !strings.Contains(m.View(), "over Tailscale") {
 		t.Errorf("no sentence for the choice:\n%s", m.View())
 	}
 	mk(m, "enter", "enter") // on to Apply, apply
@@ -1168,7 +1168,7 @@ func TestMenuPartsCountedOnce(t *testing.T) {
 	}
 }
 
-// Network access: Apply says nothing changed until a choice does, then
+// Who can reach this machine: Apply says nothing changed until a choice does, then
 // stands out with how many; a applies from any row, enter on an
 // unchanged screen says so.
 func TestMenuAccessApply(t *testing.T) {
@@ -1224,7 +1224,7 @@ func TestMenuTab(t *testing.T) {
 // stay put as the selection moves.
 func TestMenuRowOneLine(t *testing.T) {
 	m := testMenu(true)
-	r := menuRow{label: "Network access", note: strings.Repeat("MCP gateway: everywhere, plain HTTP (with a token) · ", 4)}
+	r := menuRow{label: "Who can reach this machine", note: strings.Repeat("MCP gateway: everywhere, plain HTTP (with a token) · ", 4)}
 	for _, on := range []bool{true, false} {
 		if ls := m.row(on, r, 25, 100); len(ls) != 1 || ansi.StringWidth(ls[0]) > 98 {
 			t.Errorf("selected %v: %d lines, %d wide", on, len(ls), ansi.StringWidth(ls[0]))

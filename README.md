@@ -187,7 +187,7 @@ The tabs:
   another instance of one, **e** edits its settings, **d** deletes one,
   asking first), marked when one needs a value or didn't register.
 - **Skills**, marked when one changed or is held.
-- **Network** (below): the machine's networks, **Network access** (who
+- **Network** (below): the machine's networks, **Who can reach this machine** (who
   reaches the MCP gateway, pages and containers' published ports) and
   keys to add.
 - **Local settings** (below): what to set up on your own computer to use
@@ -218,7 +218,7 @@ without a flicker: Tools keeps its queue, its tab, each tab's row and
 its filter while you go home and back (q on the home with changes queued
 asks once). Only a question that needs typing (a name, a key) and a run
 leave the screen. Every screen has the same top lines (who and where, the tabs, and
-the path when it's deeper than a tab: `Network › Network access`) and
+the path when it's deeper than a tab: `Network › Who can reach this machine`) and
 the same bottom line, listing
 every key that screen takes (zellij's status bar, Midnight Commander's
 key bar); the line above it says what just happened. The keys mean the
@@ -232,7 +232,7 @@ same everywhere:
 | tab | Tools' next list, the next section (Network, Local settings), into Needs you (the home) |
 | enter | open the row, or do what it says |
 | space | tick: queue a tool, turn a server off or on (on its own screen too), go round a setting's choices |
-| `a` | apply what's queued or changed (Tools, Network access, Look, Skills) |
+| `a` | apply what's queued or changed (Tools, Who can reach this machine, Look, Skills) |
 | `n` | add (an MCP server, a skill, a Git account) |
 | `d` | delete or uninstall, asked first (a server or skill, on the list or its own screen; a key to add) |
 | `e` | edit (an MCP server's settings, on the list or its own screen) |
@@ -240,7 +240,7 @@ same everywhere:
 | `u` | the updates, from any screen; with none, check for them |
 | PgUp PgDn, Home End, `g` `G` | a screenful up or down, the first or last row |
 | `?` | every key of the screen, then the ones every screen shares (as in tmux) |
-| `q` | back; on the home, quit. A screen with changes not applied (Skills, Network access, Look, Shell) says so first; a tab, `u` or a review open waits too |
+| `q` | back; on the home, quit. A screen with changes not applied (Skills, Who can reach this machine, Look, Shell) says so first; a tab, `u` or a review open waits too |
 | ctrl+c | quit, from anywhere |
 
 Every question (apply, uninstall, delete, quit with a queue) is the same
@@ -632,7 +632,7 @@ installed by hand.
 
 ### Configuring it
 
-1. **Network access** (on Network): who can reach the MCP gateway,
+1. **Who can reach this machine** (on Network): who can reach the MCP gateway,
    containers' published ports (any network, Docker's way; local and your
    VPNs; or local only), each a row of choices.
 2. **Git & SSH:** git name, email, your SSH key and defaults as one item,
@@ -1252,7 +1252,7 @@ where its token is). The **Network** tab is the machine's side:
   delete it there), NetBird is disconnected and logged out, a profile is
   stopped, taken off boot and its file deleted. `yardo forget` then has
   nothing left to log out.
-- **Network access**: who reaches the MCP gateway and pages, and
+- **Who can reach this machine**: who reaches the MCP gateway and pages, and
   containers' published ports (any network, Docker's way; local and your
   VPNs; or local only); enter changes one.
 - **Keys to add**: a key a run made (a git host's, with where to add it

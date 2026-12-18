@@ -48,7 +48,7 @@ func (m *Menu) everything() []found {
 			"qa:mcpsetup": "mcp gateway mcpjungle install",
 			"qa:aws":      "aws profile sso account login new",
 			"qa:git":      "git github gitlab bitbucket ssh key identity account new",
-			"qa:net":      "network vpn tailscale firewall ssh access port",
+			"qa:net":      "network vpn tailscale firewall ssh access port ports docker expose publish",
 			"qa:updates":  "update upgrade newer check",
 		}[id]
 		act(strings.TrimPrefix(q.label, "+ "), q.note, words, func() tea.Cmd { return m.doQuick(id) })
@@ -129,6 +129,19 @@ func (m *Menu) everything() []found {
 		}
 		out = append(out, found{"Tools", i.Label, note, i.Label + " " + i.ID, func() tea.Cmd {
 			return m.quit(MenuResult{Kind: MenuTools, Search: &id})
+		}})
+	}
+	// Who can reach this machine's settings, each opened on its row.
+	for i, s := range m.access() {
+		n := i
+		words := s.Label + " " + s.label(s.Value) + " network firewall access expose reach"
+		if s.Key == "ports" {
+			words += " docker container publish port ports"
+		}
+		out = append(out, found{"Settings", s.Label, s.label(s.Value), words, func() tea.Cmd {
+			m.open("access")
+			m.sel = n
+			return nil
 		}})
 	}
 	for i, r := range m.settingsRows() {
@@ -250,6 +263,11 @@ func (m *Menu) searchView(w, room int) []string {
 	var at []int // the result each line is, -1 none
 	sel := 0
 	group := "-"
+	// The labels' column: the longest shown, 18 to 28 cells.
+	col := 18
+	for _, r := range rs {
+		col = max(col, min(28, runewidth.StringWidth(r.label)))
+	}
 	for n, r := range rs {
 		if r.group != group {
 			if len(lines) > 0 {
@@ -264,12 +282,12 @@ func (m *Menu) searchView(w, room int) []string {
 			sel = len(lines)
 		}
 		note := r.note
-		if lipgloss.Width(note) > max(10, w-32) {
-			note = runewidth.Truncate(muted.Render(note), max(10, w-32), "…")
+		if lipgloss.Width(note) > max(10, w-col-14) {
+			note = runewidth.Truncate(muted.Render(note), max(10, w-col-14), "…")
 		} else if !strings.Contains(note, "\x1b") {
 			note = muted.Render(note)
 		}
-		lines, at = append(lines, m.addLine(n == m.sel, runewidth.Truncate(r.label, 26, "…"), note)), append(at, n)
+		lines, at = append(lines, addLineW(n == m.sel, r.label, note, col)), append(at, n)
 	}
 	if len(m.query) > 0 && len(rs) == 1 {
 		b = append(b, "     "+muted.Render(fmt.Sprintf("Nothing here matches %q.", string(m.query))), "")

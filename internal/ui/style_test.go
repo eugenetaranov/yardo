@@ -47,7 +47,7 @@ func TestSetLook(t *testing.T) {
 	m := testMenu(false)
 	m.open("access")
 	v := ansi.Strip(m.View())
-	for _, want := range []string{"◢◤ YARDO ◥◣", "NETWORK ▸ NETWORK ACCESS", "[NETWORK]"} {
+	for _, want := range []string{"◢◤ YARDO ◥◣", "NETWORK ▸ WHO CAN REACH THIS MACHINE", "[NETWORK]"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("bridge lacks %q:\n%s", want, v)
 		}

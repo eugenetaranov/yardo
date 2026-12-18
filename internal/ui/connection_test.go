@@ -17,7 +17,7 @@ const secretTok = "f00dfeedf00dfeed"
 
 // testConn is the screen with Tailscale up (the session's way in), a
 // WireGuard profile stopped, NetBird not set up, the local network; a
-// Network access setting; Local settings' rows (All of it, SSH, Claude
+// Who can reach this machine setting; Local settings' rows (All of it, SSH, Claude
 // Code, the clipboard once); a token; a key to add. acts records what
 // it did.
 func testConn(acts *[]string) *Connection {
@@ -107,7 +107,7 @@ func onConnRow(c *Connection, kind string, n int) {
 }
 
 // Network lists every network with its state, address and name, and the
-// session's own; Network access's settings; the keys to add. Local
+// session's own; Who can reach this machine's settings; the keys to add. Local
 // settings: All of it first, the rest, then Once per computer, then the
 // tokens by name and file; its rows open to their lines; never a token.
 // Neither says Laptop. At 80 columns too.
@@ -121,7 +121,7 @@ func TestConnectionView(t *testing.T) {
 		v := ansi.Strip(c.View())
 		for _, want := range []string{"Home › Network", "Networks", "Tailscale", "● connected", "100.64.1.7", "← this session",
 			"NetBird", "not set up", "Enter sets it up", "office", "○ stopped", "WireGuard", "starts at boot", "Local network",
-			"+ Add a WireGuard or OpenVPN profile", "Network access", "MCP gateway", "this machine and your VPNs", "Keys to add", "github.com", "space stop"} {
+			"+ Add a WireGuard or OpenVPN profile", "Who can reach this machine", "MCP gateway", "‹ this machine and your VPNs ›", "Keys to add", "github.com", "space stop"} {
 			if !strings.Contains(v, want) {
 				t.Errorf("%d columns: Network lacks %q:\n%s", w, want, v)
 			}
@@ -162,7 +162,7 @@ func TestConnectionView(t *testing.T) {
 			}
 		}
 	}
-	// Enter on a Network access row opens its screen (the app's).
+	// Enter on a Who can reach this machine row opens its screen (the app's).
 	onConnRow(c, "access", 0)
 	ck(c, "enter")
 	if c.toAccess != 0 {
@@ -385,7 +385,7 @@ func TestOSC52(t *testing.T) {
 
 // Network and Local settings open their tabs; q comes back home, onto
 // the tab; the strip and 1–9 go between them, each keeping its row.
-// Enter on Network access opens the menu's screen, its q back on
+// Enter on Who can reach this machine opens the menu's screen, its q back on
 // Network.
 func TestAppConnection(t *testing.T) {
 	a := testApp()

@@ -205,7 +205,7 @@ func (m *Menu) changed() map[string]string {
 	return set
 }
 
-// access are the settings Network access shows: who can reach what.
+// access are the settings Who can reach this machine shows: who can reach what.
 func (m *Menu) access() []*BoardSetting { return m.section("") }
 
 // section are the settings in section (LookSection: the accent colour).
@@ -877,7 +877,7 @@ func (m *Menu) open(screen string) {
 	}
 }
 
-// back goes up a screen (Settings' own go back to it, Network access to
+// back goes up a screen (Settings' own go back to it, Who can reach this machine to
 // Network, the rest home), onto the row of the screen it came from.
 func (m *Menu) back() {
 	from := m.screen
@@ -913,7 +913,7 @@ func (m *Menu) checkUpdates() tea.Cmd {
 }
 
 // unapplied says why the screen can't be left by a tab or u: changes not
-// applied (Skills, Network access, Look, Shell), or a review open; "" when
+// applied (Skills, Who can reach this machine, Look, Shell), or a review open; "" when
 // it can.
 func (m *Menu) unapplied() string {
 	switch {
@@ -1128,7 +1128,7 @@ func (m *Menu) Path() string {
 	case "settings":
 		return "Home › Settings"
 	case "access":
-		return "Home › Network › Network access"
+		return "Home › Network › Who can reach this machine"
 	case "look":
 		return "Home › Settings › Look"
 	case "shell":
@@ -1277,7 +1277,13 @@ func (m *Menu) Body(w, h int) string {
 					cs = append(cs, sw+muted.Render("( ) "+c[1]))
 				}
 			}
-			for _, l := range wrapStyled(cs, w-8) {
+			// A few choices go one to a line: wrapped, the last one
+			// strands on a line of its own.
+			ls := wrapStyled(cs, w-8)
+			if len(cs) <= 4 && s.Section == "" {
+				ls = cs
+			}
+			for _, l := range ls {
 				add("     " + l)
 			}
 			if say := accessSay[s.Key][cur]; say != "" {

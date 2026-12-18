@@ -111,8 +111,8 @@ func TestAppNav(t *testing.T) {
 	}
 	ak(a, n(NetTab))
 	a.Conn.focus("access")
-	ak(a, "enter") // Network access: Home › Network › Network access
-	if l := lines(); !strings.Contains(l[0], "Network › Network access") || strings.Contains(l[0], "Home") || !strings.Contains(l[1], "[Network]") {
+	ak(a, "enter") // Who can reach this machine: Home › Network › Who can reach this machine
+	if l := lines(); !strings.Contains(l[0], "Network › Who can reach this machine") || strings.Contains(l[0], "Home") || !strings.Contains(l[1], "[Network]") {
 		t.Errorf("a screen under a tab says where:\n%s", strings.Join(l[:2], "\n"))
 	}
 	ak(a, n("tools"))
@@ -243,8 +243,8 @@ func TestTabStrip(t *testing.T) {
 // The header cuts the host and user, not the path, and says no empty
 // one; a toast is coloured by its mark, in the look's marks.
 func TestAppHeaderToast(t *testing.T) {
-	h := ansi.Strip(header(HomeInfo{Host: "a-very-long-host-name.example.internal", User: "someone"}, "Settings › Network access", 60))
-	if !strings.HasSuffix(h, "Settings › Network access ") || !strings.Contains(h, "…") || ansi.StringWidth(h) > 60 {
+	h := ansi.Strip(header(HomeInfo{Host: "a-very-long-host-name.example.internal", User: "someone"}, "Settings › Who can reach this machine", 60))
+	if !strings.HasSuffix(h, "Settings › Who can reach this machine ") || !strings.Contains(h, "…") || ansi.StringWidth(h) > 60 {
 		t.Errorf("cut: %q", h)
 	}
 	if h := ansi.Strip(header(HomeInfo{}, "Home", 60)); strings.Contains(h, "·") {

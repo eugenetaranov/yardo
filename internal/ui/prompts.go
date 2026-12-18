@@ -83,6 +83,18 @@ func Choose(title string, opts []string, selected string) (string, error) {
 	return v, err
 }
 
+// ChooseNote is Choose with a line under the title, so the options can
+// stay short.
+func ChooseNote(title, note string, opts []string, selected string) (string, error) {
+	v := selected
+	o := make([]huh.Option[string], len(opts))
+	for i, s := range opts {
+		o[i] = huh.NewOption(s, s)
+	}
+	err := run(huh.NewSelect[string]().Title(title).Description(note).Options(o...).Value(&v))
+	return v, err
+}
+
 // ChooseTyped asks for one of opts with its filter already open: typing
 // narrows the list, up and down pick, enter takes it.
 func ChooseTyped(title, desc string, opts []string) (string, error) {

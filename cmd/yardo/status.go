@@ -402,10 +402,10 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 		case !gw:
 			label = "Web pages (~/pages)"
 		}
-		choices := [][2]string{{"127.0.0.1", "local only"}, {"vpn", "local and your VPNs (with a token)"},
-			{"public", "the internet, at a domain name (HTTPS, with a token)"}, {"0.0.0.0", "everywhere, plain HTTP (with a token)"}}
+		choices := [][2]string{{"127.0.0.1", ui.Reach["127.0.0.1"]}, {"vpn", ui.Reach["vpn"]},
+			{"public", ui.Reach["public"]}, {"0.0.0.0", ui.Reach["0.0.0.0"]}}
 		if !gw {
-			choices = [][2]string{{"127.0.0.1", "local only (an SSH tunnel)"}, {"vpn", "local and your VPNs"}, {"0.0.0.0", "everywhere, plain HTTP"}}
+			choices = [][2]string{{"127.0.0.1", ui.Reach["127.0.0.1"]}, {"vpn", ui.Reach["vpn"]}, {"0.0.0.0", ui.Reach["0.0.0.0"]}}
 			if v == "public" {
 				v = "127.0.0.1"
 			}
@@ -417,8 +417,8 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 		if ports == "" {
 			ports = "all"
 		}
-		settings = append(settings, &ui.BoardSetting{Key: "ports", Label: "Container ports", Value: ports, Choices: [][2]string{
-			{"all", "everywhere (Docker's way)"}, {"vpn", "local and your VPNs"}, {"local", "local only"}}})
+		settings = append(settings, &ui.BoardSetting{Key: "ports", Label: "Docker ports (-p)", Value: ports, Choices: [][2]string{
+			{"all", ui.Reach["all"]}, {"vpn", ui.Reach["vpn"]}, {"local", ui.Reach["local"]}}})
 	}
 	if has("gitid") || has("github") || has("gitlab") || has("bitbucket") {
 		settings = append(settings, sshAcceptNew(a))

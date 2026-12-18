@@ -219,8 +219,7 @@ func printConnect(w io.Writer, a *answers.Answers, addrs []address, ts *steps.TS
 	fmt.Fprintf(w, "  \"host=ssh://%s\": ssh takes its address, user and key from there.\n", ctxName)
 	fmt.Fprintf(w, "  docker context use makes it the default: every docker command, in every terminal, until you\n")
 	fmt.Fprintf(w, "  switch back. Just one terminal: export DOCKER_CONTEXT=%s. Just one command: docker --context %s ps.\n", ctxName, ctxName)
-	ports := map[string]string{"": "everywhere (Docker's way)", "vpn": "local and VPN", "local": "local only"}[a.DockerPorts]
-	fmt.Fprintf(w, "  -v paths are this machine's; -p ports open here, reachable from %s.\n", ports)
+	fmt.Fprintf(w, "  -v paths are this machine's; -p ports open here, reachable from %s (Network › Who can reach this machine).\n", ui.Reach[a.DockerPorts])
 
 	fmt.Fprintln(w)
 	for _, l := range clipboardHint(term) {
@@ -244,7 +243,7 @@ func printConnect(w io.Writer, a *answers.Answers, addrs []address, ts *steps.TS
 		fmt.Fprintln(w, "     or for Codex, add to ~/.codex/config.toml:")
 		paste(w, "       ", setupLines(ss, "mcp-codex")...)
 	} else {
-		fmt.Fprintln(w, "  this machine only: in 'sudo yardo', Network › Network access opens it to your VPNs or")
+		fmt.Fprintln(w, "  this machine only: in 'sudo yardo', Network › Who can reach this machine opens it to your VPNs or")
 		fmt.Fprintln(w, "  the internet. Or, with nothing to change, through SSH, on the laptop:")
 		paste(w, "    ", setupLines(ss, "mcp-claude")...)
 	}
