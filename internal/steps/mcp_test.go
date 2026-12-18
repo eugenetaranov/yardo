@@ -395,7 +395,7 @@ func TestMCPListenVPN(t *testing.T) {
 	apply(t, e, fw)
 	nft := read(t, e.Path("/etc/yardo/firewall/yardo_mcp_ada.nft"))
 	for _, want := range []string{"table inet yardo_mcp_ada\ndelete table inet yardo_mcp_ada\n", `tcp dport 8081 iifname "lo" accept`,
-		`tcp dport 8081 iifname { "tailscale0", "wt0", "yardo-wg", "tun0", "wg0" } accept`, "tcp dport 8081 drop"} {
+		`tcp dport 8081 iifname { "tailscale0", "wt0", "yardo-wg", "tun0", "wg0" } accept`, "tcp dport 8081 meta iiftype 65534 accept", "tcp dport 8081 drop"} {
 		if !strings.Contains(nft, want) {
 			t.Errorf("table lacks %q:\n%s", want, nft)
 		}
@@ -433,7 +433,7 @@ func TestDockerPorts(t *testing.T) {
 	apply(t, e, st)
 	nft := read(t, e.Path("/etc/yardo/firewall/yardo_docker_ports.nft"))
 	for _, want := range []string{"hook forward priority filter - 1", `ct state new ct status dnat iifname { "lo", "docker0" } accept`,
-		`ct state new ct status dnat iifname { "tailscale0"`, "ct state new ct status dnat drop"} {
+		`ct state new ct status dnat iifname { "tailscale0"`, "ct state new ct status dnat meta iiftype 65534 accept", "ct state new ct status dnat drop"} {
 		if !strings.Contains(nft, want) {
 			t.Errorf("vpn table lacks %q:\n%s", want, nft)
 		}

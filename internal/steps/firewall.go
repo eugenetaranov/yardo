@@ -17,9 +17,18 @@ const (
 	fwUnit = "/etc/systemd/system/yardo-firewall.service"
 )
 
-// VPNInterfaces are the interfaces "VPN only" lets in: Tailscale, NetBird,
-// yardo's WireGuard and OpenVPN servers, and a WireGuard tunnel of your own.
+// VPNInterfaces are the interfaces "VPN only" lets in by name: Tailscale,
+// NetBird, yardo's WireGuard and OpenVPN servers, and a WireGuard tunnel of
+// your own. vpnType lets in the rest: every tunnel (WireGuard, OpenVPN's
+// tun) is a link without an Ethernet header, so a profile named "office"
+// or a second OpenVPN's tun1 count too.
 var VPNInterfaces = []string{"tailscale0", "wt0", "yardo-wg", "tun0", "wg0"}
+
+// vpnType matches a tunnel interface (ARPHRD_NONE).
+const vpnType = "meta iiftype 65534"
+
+// VPNWords is who "VPN only" means, for the plan.
+const VPNWords = "your VPNs (Tailscale, NetBird, WireGuard, OpenVPN)"
 
 const fwUnitText = `[Unit]
 Description=yardo's firewall tables (/etc/yardo/firewall)
@@ -122,9 +131,10 @@ func mcpTable(e *Env) fwTable {
 		type filter hook input priority filter - 1; policy accept;
 		tcp dport %[1]d iifname "lo" accept
 		tcp dport %[1]d iifname %[2]s accept
+		tcp dport %[1]d %[3]s accept
 		tcp dport %[1]d drop
 	}
-`, port, nftSet(VPNInterfaces))
+`, port, nftSet(VPNInterfaces), vpnType)
 	}
 	return t
 }
@@ -153,7 +163,7 @@ func dockerTable(e *Env) fwTable {
 	}
 	vpn := ""
 	if mode == "vpn" {
-		vpn = fmt.Sprintf("\t\tct state new ct status dnat iifname %s accept\n", nftSet(VPNInterfaces))
+		vpn = fmt.Sprintf("\t\tct state new ct status dnat iifname %s accept\n\t\tct state new ct status dnat %s accept\n", nftSet(VPNInterfaces), vpnType)
 	}
 	t.chains = `	chain forward {
 		type filter hook forward priority filter - 1; policy accept;

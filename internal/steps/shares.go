@@ -326,7 +326,7 @@ func (nfsDesignsStep) PlanUndo(_ context.Context, e *Env, p *RemovePlan) error {
 // dashboard reads them.
 func shareTable(name string, tcp, udp []int) fwTable {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\tchain input {\n\t\ttype filter hook input priority filter - 1; policy accept;\n\t\tiifname \"lo\" accept\n\t\tiifname %s accept\n", nftSet(VPNInterfaces))
+	fmt.Fprintf(&b, "\tchain input {\n\t\ttype filter hook input priority filter - 1; policy accept;\n\t\tiifname \"lo\" accept\n\t\tiifname %s accept\n\t\t%s accept\n", nftSet(VPNInterfaces), vpnType)
 	for _, p := range tcp {
 		fmt.Fprintf(&b, "\t\ttcp dport %d drop\n", p)
 	}
@@ -348,7 +348,7 @@ func nfsTable() fwTable { return shareTable("yardo_nfs", []int{2049, 111}, []int
 type smbFirewallStep struct{}
 
 func (smbFirewallStep) Plan(*Env) []Action {
-	return []Action{{"run", fmt.Sprintf("nft: SMB (445, 139) only from this machine and %s (%s)", strings.Join(VPNInterfaces, ", "), smbTable().file())}}
+	return []Action{{"run", fmt.Sprintf("nft: SMB (445, 139) only from this machine and %s (%s)", VPNWords, smbTable().file())}}
 }
 
 func (smbFirewallStep) Check(ctx context.Context, e *Env) (bool, error) {
@@ -371,7 +371,7 @@ func (smbFirewallStep) PlanUndo(_ context.Context, e *Env, p *RemovePlan) error 
 type nfsFirewallStep struct{}
 
 func (nfsFirewallStep) Plan(*Env) []Action {
-	return []Action{{"run", fmt.Sprintf("nft: NFS (2049, 111) only from this machine and %s (%s)", strings.Join(VPNInterfaces, ", "), nfsTable().file())}}
+	return []Action{{"run", fmt.Sprintf("nft: NFS (2049, 111) only from this machine and %s (%s)", VPNWords, nfsTable().file())}}
 }
 
 func (nfsFirewallStep) Check(ctx context.Context, e *Env) (bool, error) {

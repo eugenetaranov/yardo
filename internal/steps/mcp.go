@@ -1595,7 +1595,7 @@ func (mcpFirewallStep) Plan(e *Env) []Action {
 	if t.chains == "" {
 		return nil
 	}
-	return []Action{{"run", fmt.Sprintf("nft: port %d only from this machine and %s (%s)", MCPPort(e), strings.Join(VPNInterfaces, ", "), t.file())}}
+	return []Action{{"run", fmt.Sprintf("nft: port %d only from this machine and %s (%s)", MCPPort(e), VPNWords, t.file())}}
 }
 
 func (mcpFirewallStep) Check(ctx context.Context, e *Env) (bool, error) {
@@ -1615,7 +1615,7 @@ func (dockerPortsStep) Plan(e *Env) []Action {
 	}
 	who := "this machine"
 	if DockerPorts(e) == "vpn" {
-		who = "this machine and " + strings.Join(VPNInterfaces, ", ")
+		who = "this machine and " + VPNWords
 	}
 	return []Action{{"run", fmt.Sprintf("nft: containers' published ports only from %s (%s)", who, t.file())}}
 }

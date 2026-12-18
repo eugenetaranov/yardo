@@ -266,9 +266,10 @@ func pagesTable(e *Env) fwTable {
 		type filter hook input priority filter - 1; policy accept;
 		tcp dport %[1]d iifname "lo" accept
 		tcp dport %[1]d iifname %[2]s accept
+		tcp dport %[1]d %[3]s accept
 		tcp dport %[1]d drop
 	}
-`, PagesPort(e), nftSet(VPNInterfaces))
+`, PagesPort(e), nftSet(VPNInterfaces), vpnType)
 	}
 	return t
 }
@@ -280,7 +281,7 @@ func (pagesFirewallStep) Plan(e *Env) []Action {
 	if t.chains == "" {
 		return nil
 	}
-	return []Action{{"run", fmt.Sprintf("nft: port %d only from this machine and %s (%s)", PagesPort(e), strings.Join(VPNInterfaces, ", "), t.file())}}
+	return []Action{{"run", fmt.Sprintf("nft: port %d only from this machine and %s (%s)", PagesPort(e), VPNWords, t.file())}}
 }
 
 func (pagesFirewallStep) Check(ctx context.Context, e *Env) (bool, error) {
