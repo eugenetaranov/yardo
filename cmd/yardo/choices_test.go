@@ -29,7 +29,7 @@ func answer(t *testing.T, cat *catalog.Catalog, qs []*ui.Question, id string, pi
 	t.Fatalf("no choice %q", id)
 }
 
-// A first run: each choice's on, and the base, all added.
+// Custom starts from Standard: the base and Docker, the rest unticked.
 func TestChoicesFirstRun(t *testing.T) {
 	cat, err := catalog.Load(nil, nil)
 	if err != nil {
@@ -45,13 +45,13 @@ func TestChoicesFirstRun(t *testing.T) {
 	if r.prompt != "starship" {
 		t.Errorf("prompt %q", r.prompt)
 	}
-	for _, id := range append(cat.Base(), "docker", "mcpjungle", "claude", "github") {
+	for _, id := range append(cat.Base(), "docker") {
 		if !slices.Contains(r.adds, id) {
 			t.Errorf("first run doesn't add %s: %v", id, r.adds)
 		}
 	}
-	// The languages too: each is ticked on its own.
-	for _, id := range []string{"python", "node", "go", "k8s", "terraform", "aws", "codex", "gitlab", "tailscale", "java", "podman"} {
+	// The rest: each is ticked on its own; the gateway too, apart from Docker.
+	for _, id := range []string{"mcpjungle", "mcpjungle-install", "claude", "github", "python", "node", "go", "k8s", "terraform", "aws", "codex", "gitlab", "tailscale", "java", "podman"} {
 		if slices.Contains(r.adds, id) {
 			t.Errorf("first run adds %s, off by default", id)
 		}
@@ -107,7 +107,7 @@ func TestSetupPresets(t *testing.T) {
 	}
 	for _, os := range []string{"linux", "darwin"} {
 		cat := all.For(os)
-		for _, preset := range []string{recommendedSetup, aiSetup, baseSetup} {
+		for _, preset := range []string{minimalSetup, standardSetup, aiSetup} {
 			r := presetChoices(cat, &answers.Answers{}, preset)
 			items, err := plan.Resolve(cat, r.adds, false)
 			if err != nil {
@@ -121,11 +121,38 @@ func TestSetupPresets(t *testing.T) {
 					t.Fatalf("%s %s missing %s", os, preset, id)
 				}
 			}
-			for id, want := range map[string]bool{"docker": preset != baseSetup, "docker-ports": os == "linux" && preset != baseSetup, "mcpjungle": preset == aiSetup, "github": preset == aiSetup, "claude": preset == aiSetup} {
+			for id, want := range map[string]bool{"docker": preset != minimalSetup, "docker-ports": os == "linux" && preset != minimalSetup, "mcpjungle": preset == aiSetup, "github": preset == aiSetup, "claude": preset == aiSetup} {
 				if slices.Contains(r.adds, id) != want {
 					t.Errorf("%s %s: %s want %v, got %v", os, preset, id, want, r.adds)
 				}
 			}
+		}
+	}
+}
+
+// The presets go smallest to largest, Custom last, and Custom's checklist
+// ticks what Standard installs.
+func TestPresetsMatchCustom(t *testing.T) {
+	all, err := catalog.Load(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, os := range []string{"linux", "darwin"} {
+		cat := all.For(os)
+		a := &answers.Answers{}
+		var prev []string
+		for _, preset := range []string{minimalSetup, standardSetup, aiSetup} {
+			r := presetChoices(cat, a, preset)
+			for _, id := range prev {
+				if !slices.Contains(r.adds, id) {
+					t.Errorf("%s %s lacks %s, in the one before", os, preset, id)
+				}
+			}
+			prev = r.adds
+		}
+		std, custom := presetChoices(cat, a, standardSetup), choiceChange(cat, a, choiceQuestions(cat, a))
+		if !slices.Equal(std.adds, custom.adds) {
+			t.Errorf("%s: Custom starts on %v, Standard is %v", os, custom.adds, std.adds)
 		}
 	}
 }

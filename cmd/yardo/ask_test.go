@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -151,5 +152,88 @@ func TestPlannedNeeds(t *testing.T) {
 	}
 	if !planned(cat, &answers.Answers{Picks: []string{"pages", "no-such-item"}})("pages") {
 		t.Error("unresolvable picks: not the picks")
+	}
+}
+
+// Guided, shift+tab asks the last step that showed a prompt again (not a
+// skipped one), and from the first goes back out; esc asks whether to
+// quit, and Keep going asks the same step again.
+func TestRunStepsGuided(t *testing.T) {
+	shown := 0
+	var order []string
+	var replies []error
+	step := func(name string, prompt bool) qstep {
+		return qstep{func() bool { return true }, func() error {
+			order = append(order, name)
+			if prompt {
+				shown++
+			}
+			if len(replies) == 0 {
+				return nil
+			}
+			err := replies[0]
+			replies = replies[1:]
+			return err
+		}}
+	}
+	var quit []string
+	k := &asker{prompts: func() int { return shown }, choose: func(title string, opts []string, _ string) (string, error) {
+		quit = append(quit, title)
+		return opts[1], nil // Keep going
+	}}
+	steps := []qstep{step("a", true), step("skipped", false), step("b", true), step("c", true)}
+	// a ok, skipped, b ok, c back → b again (not skipped), back → a, esc
+	// (kept going) → a, then all through.
+	replies = []error{nil, nil, nil, ui.ErrBack, ui.ErrBack, ui.ErrQuit}
+	if err := k.runSteps(steps, true); err != nil {
+		t.Fatal(err)
+	}
+	if want := "a skipped b c b a a skipped b c"; strings.Join(order, " ") != want || len(quit) != 1 || quit[0] != "Quit setup?" {
+		t.Errorf("order %v, want %s; quit asked %v", order, want, quit)
+	}
+	order, replies = nil, []error{ui.ErrBack}
+	if err := k.runSteps(steps, true); !errors.Is(err, ui.ErrBack) {
+		t.Errorf("back from the first: %v", err)
+	}
+	// Not guided (the board's questions): esc quits, nothing asked.
+	quit, replies = nil, []error{ui.ErrQuit}
+	if err := k.runSteps(steps, false); !errors.Is(err, ui.ErrQuit) || len(quit) != 0 {
+		t.Errorf("unguided esc: %v, asked %v", err, quit)
+	}
+}
+
+// The review is three blocks: Install, Configure (each counted, the
+// always-on items one line), then the answers, whether the agents use
+// the gateway too.
+func TestReviewBlocks(t *testing.T) {
+	cat, err := catalog.Load(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	a := &answers.Answers{User: "ada", TZ: "UTC", MCPListen: "vpn", MCPPort: 8080, WireAgents: &yes, DockerPorts: "local"}
+	var out bytes.Buffer
+	k := &asker{cat: cat.For("linux"), a: a, out: &out, installed: func(string) bool { return false }}
+	c := k.boardChoices(ui.BoardResult{Adds: append(cat.Base(), "docker", "docker-ports", "mcpjungle-install", "mcpjungle", "claude")})
+	if c.items, err = plan.Resolve(k.cat, c.picks, false); err != nil {
+		t.Fatal(err)
+	}
+	k.review(c, "Install", "Quit")
+	v := out.String()
+	for _, want := range []string{"\nInstall (", "\nConfigure (", "always-on system default", "\nYour answers\n",
+		"Docker ports: reached from this machine only", "MCP gateway: port 8080, reached from this machine + VPNs", "MCP gateway in coding agents: yes"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("review lacks %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "Always:") {
+		t.Errorf("the always-on items are listed:\n%s", v)
+	}
+}
+
+// The git question says GitHub fills it in only when the plan logs in.
+func TestGitDesc(t *testing.T) {
+	if !strings.Contains(gitDesc(true), "GitHub") || strings.Contains(gitDesc(false), "GitHub") {
+		t.Errorf("%q / %q", gitDesc(true), gitDesc(false))
 	}
 }

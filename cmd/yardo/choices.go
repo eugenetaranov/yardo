@@ -15,8 +15,8 @@ import (
 
 // The prompts the zsh item offers, as askPrompt and the choices say them.
 const (
-	promptP10k     = "Powerlevel10k (lean, one line, icons; p10k configure restyles it)"
-	promptStarship = "Starship (one line, fast; ~/.config/starship.toml)"
+	promptP10k     = "Powerlevel10k (icons, configurable)"
+	promptStarship = "Starship (minimal, fast)"
 )
 
 // choiceQuestions are the first run's questions: the prompt, then the
@@ -69,18 +69,19 @@ type choiceRun struct {
 	adds   []string
 }
 
+// The presets, smallest first; each is the one before it and more.
 const (
-	recommendedSetup = "Recommended · Base tools and Docker"
-	aiSetup          = "AI development · Recommended plus Claude Code, MCP and GitHub"
-	baseSetup        = "Base tools · Shell, Git, editors and developer utilities"
-	customSetup      = "Custom · Choose tools, languages and integrations"
+	minimalSetup  = "Minimal · shell, Git, editors, CLI utilities"
+	standardSetup = "Standard (recommended) · Minimal + Docker"
+	aiSetup       = "AI development · Standard + Claude Code, GitHub, MCP gateway"
+	customSetup   = "Custom… · pick each part"
 )
 
 // Presets use the same base and platform-filtered catalog as Custom.
 // Only the AI preset includes the gateway and a Git host.
 func presetChoices(cat *catalog.Catalog, a *answers.Answers, preset string) *choiceRun {
 	var ids []string
-	if preset == recommendedSetup || preset == aiSetup {
+	if preset == standardSetup || preset == aiSetup {
 		ids = append(ids, "docker", "docker-ports")
 	}
 	if preset == aiSetup {
@@ -89,9 +90,11 @@ func presetChoices(cat *catalog.Catalog, a *answers.Answers, preset string) *cho
 	return setupChoices(cat, a, cmp.Or(a.Prompt, "p10k"), ids)
 }
 
+// askChoices asks for a preset, or Custom's checklist (q there goes back
+// to the presets).
 func askChoices(cat *catalog.Catalog, a *answers.Answers, qs []*ui.Question) (*choiceRun, error) {
 	for {
-		pick, err := ui.Choose("1 of 3 · Set up this machine for "+a.User, []string{recommendedSetup, aiSetup, baseSetup, customSetup}, recommendedSetup)
+		pick, err := ui.Choose("1 of 3 · Choose a setup (user: "+a.User+")", []string{minimalSetup, standardSetup, aiSetup, customSetup}, standardSetup)
 		if err != nil {
 			return nil, err
 		}

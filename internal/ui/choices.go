@@ -201,8 +201,8 @@ func (c *checklist) View() string {
 		return ""
 	}
 	w, h := max(50, c.width), max(12, c.height)
-	head := []string{"", fmt.Sprintf("  %s%s%s", accentBd.Render(tui.Cur.Brand), muted.Render("  ·  "), bold.Render(tui.Title("Choices"))),
-		"  " + muted.Render("Tick what this machine should have. The questions they need come next, then a review: Install there needs nothing more.")}
+	head := []string{"", fmt.Sprintf("  %s%s%s", accentBd.Render(tui.Cur.Brand), muted.Render("  ·  "), bold.Render(tui.Title("1 of 3 · Custom setup"))),
+		"  " + muted.Render("Tick what to install. Questions and a review come next.")}
 	body, cur := c.lines(w)
 	room := max(3, h-len(head)-3)
 	if cur < c.top+1 {
@@ -217,6 +217,6 @@ func (c *checklist) View() string {
 		body = append(body, "")
 	}
 	k := func(key, what string) string { return fmt.Sprintf("%s %s", keyOn.Render(key), what) }
-	keys := strings.Join([]string{k("↑↓", "choose"), k("space", "tick"), k("enter", "done"), k("q", "cancel")}, "   ")
+	keys := strings.Join([]string{k("↑↓", "move"), k("space", "tick"), k("enter", "next"), k("q", "back")}, "  ")
 	return strings.Join(append(append(head, body...), "", "  "+keys), "\n")
 }
