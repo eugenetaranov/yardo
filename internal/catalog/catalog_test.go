@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"unicode/utf8"
 )
 
 func load(t *testing.T, local fstest.MapFS) *Catalog {
@@ -47,18 +48,28 @@ func TestEmbeddedCatalogLoads(t *testing.T) {
 			t.Errorf("%s: Configure() = %v, want %v", id, got, want)
 		}
 	}
+	// Short labels on what the picker offers: the rest is the item's
+	// about, shown for the cursor's row; nothing a label asks.
+	for _, it := range c.Items {
+		if it.Hidden() || it.Always {
+			continue
+		}
+		if n := utf8.RuneCountInString(it.Label); n > 40 || strings.Contains(it.Label, "(asks") {
+			t.Errorf("%s: label %q (%d): keep it short, the rest in about", it.ID, it.Label, n)
+		}
+	}
 	// Moved off the System tab, still machine-wide.
 	for _, id := range []string{"tailscale-install", "netbird-install", "openvpn-client", "wireguard-client"} {
 		if it := c.Item(id); it.Tab != "net" || !it.System() {
 			t.Errorf("%s: tab %s, system %v; want net, machine-wide", id, it.Tab, it.System())
 		}
 	}
-	// Grouped tabs: the AI tab's two sections, System's two.
+	// Grouped tabs: the AI tab's two sections, System's, Dev's (Shell one).
 	group := map[string]string{}
 	for _, tb := range c.Tabs {
 		group[tb.ID] = tb.Group
 	}
-	for id, want := range map[string]string{"ai": "AI", "aiext": "AI", "system": "System", "net": "System", "shell": ""} {
+	for id, want := range map[string]string{"ai": "AI", "aiext": "AI", "system": "System", "net": "System", "shell": "Dev"} {
 		if group[id] != want {
 			t.Errorf("tab %s: group %q, want %q", id, group[id], want)
 		}

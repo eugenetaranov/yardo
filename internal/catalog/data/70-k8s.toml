@@ -9,7 +9,8 @@
 id = "k8s"
 os = ["linux", "darwin"]
 tab = "k8s"
-label = "Kubernetes: kubectl (+ zsh aliases kgp, kdp, kl, …), kubectx/kubens, helm, k9s, stern, k3d"
+label = "Kubernetes (kubectl, helm, k9s)"
+about = "kubectl (+ zsh aliases kgp, kdp, kl, …), kubectx/kubens, helm, k9s, stern, k3d"
 source = "mise use -g kubectl kubectx kubens helm@3 k9s stern k3d · aliases: oh-my-zsh's kubectl plugin (zsh) · k3d runs clusters in Docker"
 
 [[item.step]]
@@ -23,7 +24,8 @@ os = ["linux", "darwin"]
 remove = "rm -rf {{home}}/.local/share/helm/plugins/helm-diff {{home}}/.krew"
 remove_say = "removes the Kubernetes extras, helm-diff, and krew with its plugins"
 tab = "k8s"
-label = "Kubernetes extras (kustomize, helmfile, kubeconform, kubelogin, krew, Argo CD, Flux, Tilt, Skaffold, kind, talosctl, …)"
+label = "Kubernetes extras"
+about = "kustomize, helmfile, kubeconform, kubelogin, krew, Argo CD, Flux, Tilt, Skaffold, kind, talosctl, …"
 needs = ["k8s"]
 source = "mise use -g kustomize helmfile kubeconform kubelogin kubie kubecolor argocd flux2 tilt skaffold ctlptl kind talosctl · helm-diff · krew + neat, tree, view-secret"
 

@@ -64,12 +64,12 @@ func press2(b *Board, keys ...string) tea.Cmd {
 }
 
 // What needs attention shows on its own rows, the tabs' marks and the
-// header (the home lists it too; the board has no tab for it); enter fixes,
-// or fills in.
+// header (the home lists it too; the board has no tab for it); enter
+// repairs, or fills in.
 func TestBoardNeedsYou(t *testing.T) {
 	b := testBoard(false)
 	v := b.View()
-	for _, want := range []string{"DevOps ✗", "System ○", "✗ 1 to fix", "○ 1 to fill in", "stopped: docker isn't running", "enter fix"} {
+	for _, want := range []string{"DevOps ✗", "System ○", "✗ 1 to fix", "○ 1 to fill in", "stopped: docker isn't running", "enter repair"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q:\n%s", want, v)
 		}
@@ -80,7 +80,7 @@ func TestBoardNeedsYou(t *testing.T) {
 		}
 	}
 	press2(b, "enter") // Docker: the fix panel
-	if b.dialog == nil || !strings.Contains(b.View(), "Fix it (start it again)") {
+	if b.dialog == nil || !strings.Contains(b.View(), "Start it") {
 		t.Fatalf("no fix panel:\n%s", b.View())
 	}
 	press2(b, "enter")
@@ -141,11 +141,11 @@ func TestBoardQueueAndApply(t *testing.T) {
 	press2(b, "space")
 	press2(b, "left", "down", "down", "space") // DevOps: Ansible
 	if v := b.View(); b.queued() != 2 || !strings.Contains(v, "a apply 2") ||
-		!strings.Contains(v, "Queued: install Ansible · install WireGuard server") {
+		!strings.Contains(v, "Queued (2): + Ansible · + WireGuard server") || strings.Contains(v, "a applies") {
 		t.Errorf("queue:\n%s", v)
 	}
 	press2(b, "a")
-	if b.dialog == nil || !strings.Contains(b.View(), "+ Install WireGuard server") || strings.Contains(b.View(), "Queued:") {
+	if b.dialog == nil || !strings.Contains(b.View(), "+ Install WireGuard server") || strings.Contains(b.View(), "Queued (") {
 		t.Fatalf("no confirm:\n%s", b.View())
 	}
 	press2(b, "enter")
@@ -246,7 +246,7 @@ func TestBoardReadyItemActions(t *testing.T) {
 	}
 	b := mk()
 	press2(b, "enter")
-	if v := b.View(); !strings.Contains(v, "Reinstall") || !strings.Contains(v, "Forget it") {
+	if v := b.View(); !strings.Contains(v, "Reinstall") || !strings.Contains(v, "Stop managing (stays installed)") {
 		t.Fatalf("panel lacks the actions:\n%s", v)
 	}
 	press2(b, "enter")
@@ -300,7 +300,7 @@ func TestBoardExtraKeepsTab(t *testing.T) {
 	if b.key() != "group:System" {
 		t.Fatalf("on %q, want System", b.key())
 	}
-	if v := b.View(); !strings.Contains(v, "Queued: install pulumi") {
+	if v := b.View(); !strings.Contains(v, "Queued (1): + pulumi") {
 		t.Errorf("the queue lacks the extra:\n%s", v)
 	}
 }
@@ -335,8 +335,8 @@ func TestBoardTeam(t *testing.T) {
 
 // Space unticks an installed tool: it's queued to uninstall; a asks,
 // titled by what it does, with what goes, stays and goes with it; y
-// applies. d asks at once. One yardo can't uninstall offers to forget
-// it; a protected one only says why. A login is part of its tool's row:
+// applies. d asks at once. One yardo can't uninstall offers to stop
+// managing it; a protected one only says why. A login is part of its tool's row:
 // its details log out. After, the result stays until dismissed and
 // offers a retry.
 func TestBoardUninstall(t *testing.T) {
@@ -368,15 +368,15 @@ func TestBoardUninstall(t *testing.T) {
 	if items[0].Pending != "uninstall" || items[2].Pending != "uninstall" {
 		t.Fatalf("space didn't untick: %q %q", items[0].Pending, items[2].Pending)
 	}
-	if v := b.View(); !strings.Contains(v, "[−]") || !strings.Contains(v, "will uninstall") || !strings.Contains(v, "Queued: uninstall NetBird · uninstall AWS tools") {
+	if v := b.View(); !strings.Contains(v, "[−]") || !strings.Contains(v, "will uninstall") || !strings.Contains(v, "Queued (2): − NetBird · − AWS tools") {
 		t.Errorf("marks:\n%s", v)
 	}
-	press2(b, "down", "space") // ECC: can't; forget instead?
+	press2(b, "down", "space") // ECC: can't; stop managing instead?
 	if v := b.View(); b.dialog == nil || !strings.Contains(v, "yardo can't uninstall ECC for Claude Code") || !strings.Contains(v, "Its files sit among yours.") {
-		t.Fatalf("no forget offer:\n%s", v)
+		t.Fatalf("no stop-managing offer:\n%s", v)
 	}
 	press2(b, "y")
-	if items[3].Pending != "forget" || !strings.Contains(b.View(), "will forget it: stays installed") {
+	if items[3].Pending != "forget" || !strings.Contains(b.View(), "will stop managing: stays installed") {
 		t.Errorf("ecc: %q\n%s", items[3].Pending, b.View())
 	}
 	press2(b, "down", "space") // zsh: says why, nothing queued
@@ -394,7 +394,7 @@ func TestBoardUninstall(t *testing.T) {
 	press2(b, "a")
 	v = b.View()
 	for _, want := range []string{"Apply 3 changes?", "− Uninstall NetBird", "    Disconnects from NetBird and uninstalls it.", "    Also uninstalls NetBird login: they need it.",
-		"− Uninstall AWS tools", "    Goes: aws-cli, mariadb-client", "    Stays: fzf (Shell helpers uses it)", "Forget ECC for Claude Code: it stays installed", "List everything that goes (3)"} {
+		"− Uninstall AWS tools", "    Goes: aws-cli, mariadb-client", "    Stays: fzf (Shell helpers uses it)", "⊘ Stop managing ECC for Claude Code (stays installed)", "List everything that goes (3)"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("question lacks %q:\n%s", want, v)
 		}
@@ -545,5 +545,46 @@ func TestBoardFooterNarrow(t *testing.T) {
 	}
 	if ansi.StringWidth(foot) > 60 {
 		t.Errorf("footer is %d wide: %q", ansi.StringWidth(foot), foot)
+	}
+}
+
+// The cursor's row says more under the list (its about); enter opens a
+// row that isn't installed, space queues it; with no notes, rows end at
+// their labels.
+func TestBoardAbout(t *testing.T) {
+	tabs := []Tab{{ID: "k8s", Title: "Kubernetes"}}
+	items := []*BoardItem{
+		{ID: "docker", Label: "Docker", About: "Docker Engine + Compose, lazydocker", Tab: "k8s"},
+		{ID: "k8s", Label: "Kubernetes (kubectl, helm, k9s)", Tab: "k8s", Source: "mise use -g kubectl"},
+	}
+	b := NewBoard(HomeInfo{Host: "vm", User: "ada"}, false, tabs, items)
+	b.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	v := ansi.Strip(b.View())
+	if !strings.Contains(v, "Docker Engine + Compose, lazydocker") || !strings.Contains(v, "space install") {
+		t.Errorf("no about, or no space:\n%s", v)
+	}
+	for _, l := range strings.Split(v, "\n") {
+		if strings.HasPrefix(l, "   [ ] Kubernetes") && strings.TrimRight(l, " ") != "   [ ] Kubernetes (kubectl, helm, k9s)" {
+			t.Errorf("a note column with no notes: %q", l)
+		}
+	}
+	press2(b, "down")
+	if v := ansi.Strip(b.View()); !strings.Contains(v, "mise use -g kubectl") || strings.Contains(v, "lazydocker") {
+		t.Errorf("about doesn't follow the cursor:\n%s", v)
+	}
+	press2(b, "enter")
+	if b.dialog == nil || items[1].Pending != "" || !strings.Contains(b.View(), "Install") {
+		t.Fatalf("enter didn't open the row:\n%s", b.View())
+	}
+	press2(b, "enter")
+	if items[1].Pending != "add" {
+		t.Errorf("Install: pending %q", items[1].Pending)
+	}
+	press2(b, "space")
+	if items[1].Pending != "" {
+		t.Errorf("space: pending %q", items[1].Pending)
+	}
+	if h := b.Help(); !slices.ContainsFunc(h, func(k Key) bool { return k.Key == "marks" && strings.Contains(k.What, "[!] fill in") }) {
+		t.Errorf("no legend: %v", h)
 	}
 }

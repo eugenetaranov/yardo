@@ -67,7 +67,7 @@ func TestRemoveDryRun(t *testing.T) {
 	if err := o.removeCmd(cat, st, []string{"aws", "NetBird", "--dry-run"}, &out, &errb); err != nil {
 		t.Fatalf("%v\n%s", err, errb.String())
 	}
-	for _, want := range []string{"Uninstall AWS tools", "your ~/.aws (profiles, keys, SSO logins) stays", "Goes: ", "aws-cli",
+	for _, want := range []string{"Uninstall AWS CLI & helpers", "your ~/.aws (profiles, keys, SSO logins) stays", "Goes: ", "aws-cli",
 		"Uninstall NetBird", "the peer stays in your NetBird dashboard", "Also uninstalls NetBird login: they need it."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("lacks %q:\n%s", want, out.String())
@@ -106,7 +106,7 @@ func TestRemoveOneFails(t *testing.T) {
 	if !errors.As(err, &e) || e.code != 1 {
 		t.Fatalf("err %v\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "✗ NetBird: the uninstall stopped") || !strings.Contains(out.String(), "✓ AWS tools uninstalled.") ||
+	if !strings.Contains(out.String(), "✗ NetBird: the uninstall stopped") || !strings.Contains(out.String(), "✓ AWS CLI & helpers uninstalled.") ||
 		!strings.Contains(out.String(), "✓ NetBird login uninstalled.") {
 		t.Errorf("said:\n%s", out.String())
 	}

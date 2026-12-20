@@ -4,7 +4,8 @@
 #
 # Tabs with the same group show as one picker tab, named after the group,
 # each under its own heading: the Dev, DevOps, AI and System tabs. Items
-# still name the tab (the section) they're in.
+# still name the tab (the section) they're in. The board lists Git (a
+# configure tab) under Dev too.
 
 [[tab]]
 id = "lang"
@@ -14,6 +15,11 @@ group = "Dev"
 [[tab]]
 id = "dev"
 title = "Dev tools"
+group = "Dev"
+
+[[tab]]
+id = "shell"
+title = "Shell"
 group = "Dev"
 
 [[tab]]
@@ -43,10 +49,6 @@ title = "Add-ons & models"
 group = "AI"
 
 [[tab]]
-id = "shell"
-title = "Shell & CLI"
-
-[[tab]]
 id = "system"
 title = "System"
 group = "System"
@@ -54,7 +56,7 @@ group = "System"
 # VPNs and mesh networks: this machine reaching others, and others it.
 [[tab]]
 id = "net"
-title = "Connectivity"
+title = "VPN & sharing"
 group = "System"
 
 # A Mac's own settings: trackpad, keyboard, Dock, Finder, iTerm2.
@@ -72,7 +74,7 @@ phase = "configure"
 
 [[tab]]
 id = "git"
-title = "Git & SSH"
+title = "Git"
 phase = "configure"
 
 [[tab]]
@@ -82,12 +84,13 @@ phase = "configure"
 
 # ~/pages and the inbox: files between this machine and your laptop's
 # browser. Configure items (pages' skill goes where Agent setup put the
-# agents' skills); the board lists them under System, by Connectivity.
+# agents' skills); the board lists them under System, by VPN & sharing.
 [[tab]]
 id = "web"
 title = "Pages & inbox"
 phase = "configure"
 
+# Their items are in their tools' rows: the board has no section for it.
 [[tab]]
 id = "logins"
 title = "VPN logins"

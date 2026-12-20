@@ -148,15 +148,15 @@ func (m *findings) rows() []fRow {
 			out = append(out, fRow{n: n})
 		}
 	}
-	section("Look at these", func(f Finding) bool { return f.Look })
-	section("Context", explains)
+	section("Needs your OK", func(f Finding) bool { return f.Look })
+	section("Explains the above", explains)
 	order, by := m.groups()
 	if len(order) > 0 {
 		all := 0
 		for _, g := range order {
 			all += len(by[g])
 		}
-		out = append(out, fRow{head: fmt.Sprintf("Folded notes (%d)", all), n: -1})
+		out = append(out, fRow{head: fmt.Sprintf("Notes (%d)", all), n: -1})
 	}
 	for _, g := range order {
 		out = append(out, fRow{group: g, n: -1})

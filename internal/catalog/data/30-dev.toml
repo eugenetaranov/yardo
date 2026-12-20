@@ -5,7 +5,8 @@
 id = "devcli"
 os = ["linux", "darwin"]
 tab = "dev"
-label = "Dev CLIs and linters (just, Task, watchexec, xh, hurl, shellcheck, shfmt, actionlint, gitleaks, pre-commit, …)"
+label = "Dev CLIs & linters"
+about = "just, Task, watchexec, xh, hurl, shellcheck, shfmt, actionlint, gitleaks, pre-commit, …"
 default = true
 
 [[item.step]]
@@ -20,7 +21,8 @@ tools = ["shellcheck@latest", "shfmt@latest", "actionlint@latest", "gitleaks@lat
 [[item]]
 id = "dbclients"
 tab = "dev"
-label = "DB clients (psql, pgcli, usql, mariadb, sqlite3, redis-cli)"
+label = "Database clients"
+about = "psql, pgcli, usql, mariadb, sqlite3, redis-cli"
 default = true
 source = "apt postgresql-client mariadb-client sqlite3 redis-tools · mise pgcli usql"
 
@@ -36,7 +38,8 @@ tools = ["uv@latest", "pipx:pgcli", "usql@latest"]
 id = "jiractl"
 os = ["linux", "darwin"]
 tab = "dev"
-label = "jiractl (Jira from the terminal: issues, saved JQL queries)"
+label = "Jira CLI (jiractl)"
+about = "Jira from the terminal: issues, saved JQL queries"
 
 [[item.step]]
 type = "mise"
@@ -46,7 +49,8 @@ tools = ["github:eugenetaranov/jiractl@latest"]
 id = "backup"
 os = ["linux", "darwin"]
 tab = "dev"
-label = "restic + rclone (backups, cloud storage)"
+label = "Backups (restic, rclone)"
+about = "restic for backups, rclone for cloud storage"
 
 [[item.step]]
 type = "mise"

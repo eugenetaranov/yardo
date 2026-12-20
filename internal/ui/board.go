@@ -13,14 +13,14 @@ import (
 	"github.com/eugenetaranov/yardo/internal/tui"
 )
 
-// The board is the Tools screen: the picker's tabs and checklist, where a
-// ticked box means picked (installed) and a mark beside it its health.
-// Space ticks a tool to install or unticks one to uninstall, d asks to
-// uninstall the row now, enter acts on the row (fix it, fill in its value,
-// change an answer, reinstall, log in, forget it), a applies the queue,
-// which shows on a line above the keys. Typing filters the list. The
-// machine's settings are the menu's (Settings). It's one of the app's
-// views (see App).
+// The board is the Tools screen: the picker's tabs and checklist, a mark
+// per row saying whether it's installed, how it is, or what's queued for
+// it. Space queues a tool to install or uninstall (on To do: to repair or
+// update), d asks to uninstall the row now, enter opens the row (repair
+// it, fill in its value, change an answer, reinstall, log in, stop
+// managing it), a applies the queue, which shows on a line above the
+// keys. Typing filters the list. The machine's settings are the menu's
+// (Settings). It's one of the app's views (see App).
 
 // HomeInfo is what the board's header says.
 type HomeInfo struct {
@@ -159,12 +159,14 @@ func Fixable(state string) bool {
 // BoardItem is one catalog item (or extra mise tool) on the board.
 type BoardItem struct {
 	ID, Label string
+	// About says more than the label, under the list for the cursor's row.
+	About string
 	// Tab is the section it's listed in (a catalog tab id, or ExtraTab).
 	Tab string
 	// Picked: it's among the saved picks (installed). Pending is "add",
-	// "uninstall", "forget" (yardo stops checking it; it stays installed),
+	// "uninstall", "forget" (yardo stops managing it; it stays installed),
 	// "update" (to its newer versions) or "fix" (applied again), these two
-	// from the Updates tab, when a change to it is queued.
+	// from the To do tab, when a change to it is queued.
 	Picked  bool
 	Pending string
 	// State is its status when picked (ok, down, drifted, partial,
@@ -285,6 +287,8 @@ type Board struct {
 	// SetChecking); check is u on the Updates tab, asking for one.
 	checking func() bool
 	check    bool
+	// asking is the question before applying, while it's up.
+	asking *Dialog
 }
 
 // SetChecking has the Updates tab say "Checking for updates…" while f
@@ -409,7 +413,7 @@ func (b *Board) visibleTabs() []Tab {
 	if !b.updating() {
 		return b.tabs
 	}
-	title := "Updates"
+	title := "To do"
 	if n := b.count(func(i *BoardItem) bool { return b.onUpdatesTab(i) }); n > 0 {
 		title += " " + strconv.Itoa(n)
 	}
@@ -506,7 +510,7 @@ func (b *Board) rows() []row {
 			return []row{{text: "Type a name: wire, vpn, docker, python…"}}
 		}
 		for _, i := range b.items {
-			if !b.inRow(i) && strings.Contains(strings.ToLower(fmt.Sprintf("%s %s", i.Label, i.ID)), q) {
+			if !b.inRow(i) && strings.Contains(strings.ToLower(fmt.Sprintf("%s %s %s", i.Label, i.ID, i.About)), q) {
 				out = append(out, row{item: i, where: b.tabTitle(i.Tab)})
 			}
 		}
@@ -688,8 +692,8 @@ func (b *Board) toggle(i *BoardItem) {
 }
 
 // untick queues uninstalling i. One yardo can't uninstall says why, and
-// offers to forget it (it stays installed); a protected one only says
-// why.
+// offers to stop managing it (it stays installed); a protected one only
+// says why.
 func (b *Board) untick(i *BoardItem) {
 	switch {
 	case i.Protected:
@@ -700,8 +704,8 @@ func (b *Board) untick(i *BoardItem) {
 			why = "its own installer or settings set it up"
 		}
 		b.dialog = &Dialog{Title: "yardo can't uninstall " + short(i.Label), YN: true, Sel: 1,
-			Lines: []string{capital(why) + ".", "Forget it instead? It stays installed, and yardo stops checking it."},
-			Opts:  [][2]string{{"Forget it (y)", "yes"}, {"Keep it (n)", "no"}},
+			Lines: []string{capital(why) + ".", "Stop managing it instead? It stays installed, and yardo stops checking it."},
+			Opts:  [][2]string{{"Stop managing (y)", "yes"}, {"Keep it (n)", "no"}},
 			On: func(v string) tea.Cmd {
 				if v == "yes" {
 					i.Pending = "forget"
@@ -765,9 +769,9 @@ func (b *Board) listKey(m tea.KeyMsg) tea.Cmd {
 		}
 	case "a":
 		if b.queued() == 0 {
-			b.flash = "Nothing queued. Space adds or uninstalls a tool."
+			b.flash = "Nothing queued. Space installs or uninstalls a tool."
 			if b.onUpdates() {
-				b.flash = "Nothing queued. Space queues a tool to fix or update."
+				b.flash = "Nothing queued. Space queues a tool to repair or update."
 			}
 			return nil
 		}
@@ -828,7 +832,7 @@ func (b *Board) searchKey(m tea.KeyMsg) tea.Cmd {
 		b.typing = false // into the rows, keeping the filter
 	case tea.KeyCtrlA:
 		if q := *b.search; ValidExtra(q) && !slices.ContainsFunc(b.items, func(i *BoardItem) bool { return i.ID == "mise:"+q }) {
-			b.items = append(b.items, &BoardItem{ID: "mise:" + q, Label: q + " (extra mise tool)", Tab: ExtraTab, Pending: "add", Source: "mise use -g " + q})
+			b.items = append(b.items, &BoardItem{ID: "mise:" + q, Label: q, About: "An extra mise tool", Tab: ExtraTab, Pending: "add", Source: "mise use -g " + q})
 			if !slices.ContainsFunc(b.tabs, func(t Tab) bool { return t.ID == ExtraTab }) {
 				b.tabs = append(b.tabs, Tab{ID: ExtraTab, Title: "Extra"})
 			}
@@ -843,7 +847,7 @@ func (b *Board) searchKey(m tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// act is enter on a row.
+// act is enter on a row: its panel. Space queues; enter opens.
 func (b *Board) act(r *row) tea.Cmd {
 	if r == nil {
 		return nil
@@ -853,7 +857,7 @@ func (b *Board) act(r *row) tea.Cmd {
 		i := r.item
 		switch {
 		case i.Pending != "" || !i.Picked:
-			b.toggle(i)
+			b.dialog = b.queuePanel(i)
 		case fixable(i):
 			b.dialog = b.itemPanel(i, []string{i.Detail}, [2]string{fixLabel(i.State), "fix"}, func() tea.Cmd {
 				return b.done(BoardFix, i.ID)
@@ -885,10 +889,53 @@ func (b *Board) act(r *row) tea.Cmd {
 	return nil
 }
 
+// queuePanel is the panel of an item that isn't installed, or has a
+// change queued: what it is, and queueing it or taking it off the queue.
+func (b *Board) queuePanel(i *BoardItem) *Dialog {
+	var lines []string
+	if i.About != "" {
+		lines = append(lines, i.About)
+	}
+	if i.Source != "" {
+		lines = append(lines, "How: "+i.Source)
+	}
+	title, opt := short(i.Label)+": not installed", "Install"
+	if i.Pending != "" {
+		title, opt = fmt.Sprintf("%s: %s", short(i.Label), pendingWord(i.Pending)), "Take it off the queue"
+	}
+	return &Dialog{Title: title, Lines: lines, Opts: [][2]string{{opt, "toggle"}},
+		On: func(v string) tea.Cmd {
+			if v == "toggle" {
+				b.toggle(i)
+			}
+			return nil
+		}}
+}
+
+// pendingWord is a queued change, as the queue panel's title says it.
+func pendingWord(p string) string {
+	switch p {
+	case "add":
+		return "will install"
+	case "uninstall":
+		return "will uninstall"
+	case "forget":
+		return "will stop managing (stays installed)"
+	case "update":
+		return "will update"
+	case "fix":
+		return "will repair"
+	}
+	return p
+}
+
 // itemPanel is a picked item's panel: lines, then first (choosing it calls
 // do), changing each of its answers, logging in or out (its parts),
-// uninstalling it and forgetting it. Any other value does nothing.
+// uninstalling it and no longer managing it. Any other value does nothing.
 func (b *Board) itemPanel(i *BoardItem, lines []string, first [2]string, do func() tea.Cmd) *Dialog {
+	if i.About != "" {
+		lines = append([]string{i.About}, lines...)
+	}
 	if vpnItems[i.ID] {
 		lines = append(lines, "More on Network (Home › Network): start and stop it, set it up, add a profile, remove it.")
 	}
@@ -914,7 +961,7 @@ func (b *Board) itemPanel(i *BoardItem, lines []string, first [2]string, do func
 		lines = append(lines, fmt.Sprintf("yardo can't uninstall it: %s.", i.KeepSay))
 	}
 	if !i.Protected {
-		opts = append(opts, [2]string{"Forget it: stays installed, yardo stops checking it", "forget"})
+		opts = append(opts, [2]string{"Stop managing (stays installed)", "forget"})
 	}
 	return &Dialog{Title: fmt.Sprintf("%s: %s", short(i.Label), stateWord(i.State)), Lines: lines, Opts: opts,
 		On: func(v string) tea.Cmd {
@@ -1019,13 +1066,13 @@ func (b *Board) confirm(full bool) {
 	for _, i := range b.items {
 		switch i.Pending {
 		case "forget":
-			lines = append(lines, fmt.Sprintf("  Forget %s: it stays installed", short(i.Label)))
+			lines = append(lines, fmt.Sprintf("⊘ Stop managing %s (stays installed)", short(i.Label)))
 		case "add":
 			lines = append(lines, "+ Install "+short(i.Label))
 		case "update":
 			lines = append(lines, fmt.Sprintf("↑ Update %s: %s", short(i.Label), strings.Join(i.Updates, ", ")))
 		case "fix":
-			lines = append(lines, fmt.Sprintf("~ Fix %s: %s", short(i.Label), stateWord(i.State)))
+			lines = append(lines, fmt.Sprintf("~ Repair %s: %s", short(i.Label), stateWord(i.State)))
 		}
 	}
 	lines = append(lines, "")
@@ -1049,6 +1096,7 @@ func (b *Board) confirm(full bool) {
 			}
 			return nil
 		}}
+	b.asking = b.dialog
 }
 
 // ShowResult opens the board on how an uninstall went: title, a line per
@@ -1103,25 +1151,52 @@ func stateWord(s string) string {
 	return s
 }
 
-// mark is a row's health mark and its style.
+// mark is a row's one mark, three cells with its brackets, and its style:
+// what's queued for it, else how it is, in the look's marks (see legend).
 func mark(i *BoardItem) (string, lipgloss.Style) {
-	if !i.Picked || i.State == "" || i.Pending != "" {
-		return " ", muted
-	}
+	g, st := glyph(i)
+	return "[" + g + "]", st
+}
+
+func glyph(i *BoardItem) (string, lipgloss.Style) {
 	m := tui.Cur.Mark
+	switch i.Pending {
+	case "add":
+		return "+", green
+	case "uninstall":
+		return "−", red
+	case "forget":
+		return "⊘", yellow
+	case "update":
+		return m.Update, green
+	case "fix":
+		return "~", green
+	}
 	switch {
+	case !i.Picked:
+		return " ", muted
 	case i.State == "down" || i.State == "missing":
 		return m.Down, red
 	case i.State == "partial" || i.State == "drifted" || i.State == "outdated":
-		return m.Partial, yellow
+		return m.Down, yellow
 	case i.State == "secret":
-		return m.Need, accent
-	case i.State == "unchecked":
-		return m.Unchecked, muted
+		return "!", accent
 	case len(i.Updates) > 0:
 		return m.Update, yellow
+	case i.State == "unchecked" || i.State == "":
+		return m.Unchecked, muted
 	}
 	return m.OK, green
+}
+
+// legend says the row marks, for the keys screen: how a tool is, and
+// what's queued for it.
+func legend() []Key {
+	m := tui.Cur.Mark
+	return []Key{
+		{Key: "marks", What: fmt.Sprintf("[%s] ok  [%s] broken  [!] fill in  [%s] newer  [ ] not installed", m.OK, m.Down, m.Update)},
+		{Key: "queued", What: "[+] install  [−] uninstall  [⊘] stop managing  [~] repair"},
+	}
 }
 
 // note is what a row says after its label, and its style.
@@ -1133,7 +1208,7 @@ func (b *Board) note(r row) (string, lipgloss.Style) {
 	}
 	switch {
 	case b.key() == UpdatesTab && i.Pending == "fix":
-		return fmt.Sprintf("will fix: %s: %s", stateWord(i.State), i.Detail), green
+		return fmt.Sprintf("will repair: %s: %s", stateWord(i.State), i.Detail), green
 	case b.key() == UpdatesTab && fixable(i):
 		return fmt.Sprintf("%s: %s", stateWord(i.State), i.Detail), red
 	case b.key() == UpdatesTab && secret(i) && i.Pending == "":
@@ -1157,7 +1232,7 @@ func (b *Board) note(r row) (string, lipgloss.Style) {
 	case i.Pending == "add":
 		return pre + "will install", green
 	case i.Pending == "forget":
-		return pre + "will forget it: stays installed", yellow
+		return pre + "will stop managing: stays installed", yellow
 	case i.Pending == "uninstall":
 		return pre + "will uninstall", red
 	case !i.Picked || i.State == "":
@@ -1191,17 +1266,17 @@ func updateFrom(source string) string {
 	return ""
 }
 
-// fixLabel is what fixing an item in state does, said as a choice.
+// fixLabel is what repairing an item in state does, said as a choice.
 func fixLabel(state string) string {
 	switch state {
 	case "down":
-		return "Fix it (start it again)"
+		return "Start it"
 	case "drifted":
-		return "Fix it (puts back yardo's version: your edits go)"
+		return "Reset to yardo's version (drops your edits)"
 	case "outdated":
-		return "Fix it (sets it up with this yardo's files)"
+		return "Update to this yardo's setup"
 	}
-	return "Fix it (sets it up again)"
+	return "Repair (sets it up again)"
 }
 
 func padTo(s string, w int) string {
@@ -1293,40 +1368,32 @@ func (b *Board) tabBar(w, y int) string {
 	return line
 }
 
-// queueSay is the queue in words: install Java · uninstall NetBird.
+// queueSay is the queue, each with its mark's sign: + Java · − NetBird.
 func (b *Board) queueSay() string {
+	sign := map[string]string{"add": "+ ", "forget": "⊘ ", "uninstall": "− ", "update": "↑ ", "fix": "~ "}
 	var q []string
 	for _, i := range b.items {
-		switch i.Pending {
-		case "add":
-			q = append(q, "install "+short(i.Label))
-		case "forget":
-			q = append(q, "forget "+short(i.Label))
-		case "uninstall":
-			q = append(q, "uninstall "+short(i.Label))
-		case "update":
-			q = append(q, "update "+short(i.Label))
-		case "fix":
-			q = append(q, "fix "+short(i.Label))
+		if s, ok := sign[i.Pending]; ok {
+			q = append(q, s+short(i.Label))
 		}
 	}
 	if n := b.count(func(i *BoardItem) bool { return i.Pending == "update" }); n > 1 {
 		// Updates are counted, not named: there can be many.
-		q = slices.DeleteFunc(q, func(s string) bool { return strings.HasPrefix(s, "update ") })
-		q = append(q, fmt.Sprintf("%d to update", n))
+		q = slices.DeleteFunc(q, func(s string) bool { return strings.HasPrefix(s, "↑ ") })
+		q = append(q, fmt.Sprintf("↑ %d updates", n))
 	}
 	return strings.Join(q, " · ")
 }
 
-// Path is where the board is: Home › Tools, and Updates on its Updates
-// tab (its tabs say the rest).
+// Path is where the board is: Home › Tools, and To do on its To do tab
+// (its tabs say the rest).
 func (b *Board) Path() string {
 	p := "Tools"
 	if b.fromMenu {
 		p = "Home › " + p
 	}
 	if b.search == nil && b.key() == UpdatesTab {
-		p += " › Updates"
+		p += " › To do"
 	}
 	return p
 }
@@ -1348,11 +1415,16 @@ func (b *Board) Back() string {
 
 // Keys are the footer's: what each key does on the row.
 func (b *Board) Keys() []Key {
+	if b.dialog != nil && b.dialog == b.asking {
+		// Before applying: y does it, n goes back.
+		what, _, _ := strings.Cut(b.dialog.Opts[0][0], " (")
+		return []Key{{Key: "y", What: strings.ToLower(what), Keep: true}, {Key: "n", What: "back", Keep: true}}
+	}
 	if b.dialog != nil {
 		return dialogKeys(b.dialog)
 	}
 	if b.search != nil && b.typing {
-		return []Key{{Key: "enter", What: "results"}, {Key: "space", What: "add/uninstall"}, {Key: "esc", What: "clear"}}
+		return []Key{{Key: "enter", What: "results"}, {Key: "space", What: "install/uninstall"}, {Key: "esc", What: "clear"}}
 	}
 	_, r := b.selected(b.rows())
 	var keys []Key
@@ -1362,14 +1434,14 @@ func (b *Board) Keys() []Key {
 		case r.item.Pending != "":
 			keys = append(keys, Key{Key: "space", What: "cancel"})
 		case fixable(r.item):
-			keys = append(keys, Key{Key: "space", What: "fix"}, Key{Key: "enter", What: "details"})
+			keys = append(keys, Key{Key: "enter", What: "details"}, Key{Key: "space", What: "repair"})
 		case secret(r.item):
 			keys = append(keys, Key{Key: "enter", What: "fill in"})
 			if newer(r.item) && !r.item.Pinned {
 				keys = append(keys, Key{Key: "space", What: "update"})
 			}
 		case !r.item.Pinned:
-			keys = append(keys, Key{Key: "space", What: "update"})
+			keys = append(keys, Key{Key: "enter", What: "details"}, Key{Key: "space", What: "update"})
 		}
 		keys = append(keys, Key{Key: "u", What: "check again"})
 		if n := b.queued(); n > 0 {
@@ -1377,23 +1449,27 @@ func (b *Board) Keys() []Key {
 		}
 		return append(keys, Key{Key: "tab", What: "next list", Keep: true}, Key{Key: "/", What: "search", Keep: true})
 	}
-	first := Key{Key: "enter", What: "details"}
-	switch {
-	case r == nil:
-	case r.item.Pending != "":
-		first = Key{Key: "space", What: "cancel"}
-	case !r.item.Picked:
-		first = Key{Key: "space", What: "add"}
-	case fixable(r.item):
-		first = Key{Key: "enter", What: "fix"}
-	case secret(r.item):
-		first = Key{Key: "enter", What: "fill in"}
-	case len(r.item.Changes) > 0:
-		first = Key{Key: "enter", What: "change"}
-	}
-	keys = append(keys, first)
-	if r != nil && r.item != nil && r.item.Picked && r.item.Pending == "" {
-		keys = append(keys, Key{Key: "space", What: "uninstall"})
+	// Enter opens the row, space queues it: always. Enter says so when
+	// opening leads somewhere (repair, fill in, change); plain details
+	// leave the room to space.
+	if r != nil && r.item != nil {
+		enter, space := "", "uninstall"
+		switch i := r.item; {
+		case i.Pending != "":
+			space = "cancel"
+		case !i.Picked:
+			space = "install"
+		case fixable(i):
+			enter = "repair"
+		case secret(i):
+			enter = "fill in"
+		case len(i.Changes) > 0:
+			enter = "change"
+		}
+		if enter != "" {
+			keys = append(keys, Key{Key: "enter", What: enter})
+		}
+		keys = append(keys, Key{Key: "space", What: space})
 	}
 	if n := b.queued(); n > 0 {
 		keys = append(keys, Key{Key: "a", What: fmt.Sprintf("apply %d", n), On: true})
@@ -1403,16 +1479,16 @@ func (b *Board) Keys() []Key {
 
 // Help are every key the board takes, for the keys screen.
 func (b *Board) Help() []Key {
-	return []Key{
-		{Key: "space", What: "tick a tool to install, untick one to uninstall; again takes it off the queue (on Updates: queue it to fix or update)"},
-		{Key: "u", What: "on Updates: check for updates again"},
-		{Key: "enter", What: "the row's details: fix, fill in, change, reinstall, log in, forget"},
+	return append([]Key{
+		{Key: "space", What: "queue a tool to install or uninstall; again takes it off the queue (on To do: to repair or update)"},
+		{Key: "u", What: "on To do: check for updates again"},
+		{Key: "enter", What: "open the row: repair, fill in, change, reinstall, log in, stop managing"},
 		{Key: "a", What: "apply the queue, asked first"},
 		{Key: "d", What: "uninstall the row, asked first"},
 		{Key: "/", What: "search (or just type, from the home)"},
 		{Key: "tab", What: "the next list (shift+tab: the previous); alone, without the tabs along the top, ←→ too"},
 		{Key: "ctrl+a", What: "in a search with no match: add it as an extra mise tool"},
-	}
+	}, legend()...)
 }
 
 // Toast is the line the board says above its keys.
@@ -1428,7 +1504,7 @@ func (b *Board) Typing() bool { return b.search != nil && b.typing && b.dialog =
 func (b *Board) View() string { return standalone(b, b.info, nil, "", b.width, b.height) }
 
 // Body is the board under the header, w by h: the tabs, the search, the
-// list, a dialog, the queue.
+// list, the cursor row's about, a dialog, the queue.
 func (b *Board) Body(w, h int) string {
 	b.hits = nil
 	rule := muted.Render(strings.Repeat("─", w-1))
@@ -1455,19 +1531,30 @@ func (b *Board) Body(w, h int) string {
 	out = append(out, rule)
 	head := len(out)
 
-	cur, _ := b.selected(rs)
+	cur, sel := b.selected(rs)
 	var pl []string
 	// The queue, on a line of its own above the keys.
 	var ql []string
-	if b.queued() > 0 && b.dialog == nil {
-		ql = append(ql, fmt.Sprintf(" %s%s%s", accentBd.Render("Queued: "), runewidth.Truncate(b.queueSay(), max(10, w-24), "…"), muted.Render("   a applies")))
+	if n := b.queued(); n > 0 && b.dialog == nil {
+		say := accentBd.Render(fmt.Sprintf("Queued (%d): ", n))
+		ql = append(ql, " "+say+runewidth.Truncate(b.queueSay(), max(10, w-2-lipgloss.Width(say)), "…"))
+	}
+	// What the cursor's row is, under the list: its about, else how it's
+	// installed. Room kept while any row has one, so the list stays put.
+	var al []string
+	if b.dialog == nil && slices.ContainsFunc(rs, func(x row) bool { return x.item != nil && (x.item.About != "" || x.item.Source != "") }) {
+		about := ""
+		if sel != nil && sel.item != nil {
+			about = cmpOr(sel.item.About, sel.item.Source)
+		}
+		al = append(al, "", "   "+muted.Render(runewidth.Truncate(about, max(10, w-4), "…")))
 	}
 	if b.dialog != nil {
 		pl = dialogLines(b.dialog, w, 0, nil)
 	}
-	listH := max(1, h-head-len(pl)-len(ql))
-	// Labels as wide as the longest one, leaving the notes beside them
-	// room (up to 2/5 of the screen) when any row has one.
+	listH := max(1, h-head-len(pl)-len(al)-len(ql))
+	// Labels as wide as the longest one; the notes beside them as wide as
+	// the longest note (none when no row has one), leaving the labels 20.
 	// Each row's note, worked out once.
 	type noted struct {
 		text  string
@@ -1483,11 +1570,10 @@ func (b *Board) Body(w, h int) string {
 		notes[n].text, notes[n].style = b.note(x)
 		noteMax = max(noteMax, runewidth.StringWidth(notes[n].text))
 	}
-	reserve := 0
-	if noteMax > 0 {
-		reserve = min(noteMax, max(30, w*2/5))
-	}
-	labelW := max(20, min(longest, w-14-reserve))
+	// A row: lead and mark (6), a space, the label, two spaces, the note.
+	const lead = 9
+	noteW := min(noteMax, max(0, w-1-lead-20))
+	labelW := max(min(20, longest), min(longest, w-1-lead-noteW))
 	top := 0
 	if cur >= listH {
 		top = cur - listH + 1
@@ -1502,23 +1588,7 @@ func (b *Board) Body(w, h int) string {
 			out = append(out, "  "+muted.Render(x.text))
 			continue
 		}
-		i, label := x.item, x.label()
-		box := "[ ]"
-		switch {
-		case i.Pending == "add":
-			box = "[+]"
-		case i.Pending == "forget":
-			box = "[ ]"
-		case i.Pending == "uninstall":
-			box = "[−]"
-		case i.Pending == "update":
-			box = "[↑]"
-		case i.Pending == "fix":
-			box = "[~]"
-		case i.Picked:
-			box = "[x]"
-		}
-		mk, ms := mark(i)
+		mk, ms := mark(x.item)
 		note, ns := notes[n].text, notes[n].style
 		// One cursor, as the menu's: the row in the accent colour, › at
 		// its start.
@@ -1526,8 +1596,10 @@ func (b *Board) Body(w, h int) string {
 		if n == cur && b.dialog == nil {
 			lead = " › "
 		}
-		plain := fmt.Sprintf("%s%s %s %s  ", lead, box, mk, padTo(label, labelW))
-		noteW := max(4, w-runewidth.StringWidth(plain)-1)
+		plain := fmt.Sprintf("%s%s %s", lead, mk, padTo(x.label(), labelW))
+		if noteW > 0 {
+			plain += "  "
+		}
 		k := n
 		b.hits = append(b.hits, Hit{Y0: len(out), Y1: len(out), Do: func() { b.cursor[b.key()], b.typing = k, false }})
 		// Each row a line, the selected one's note cut too: wrapped, it
@@ -1535,10 +1607,11 @@ func (b *Board) Body(w, h int) string {
 		if n == cur && b.dialog == nil {
 			out = append(out, rowOn.Render(padTo(plain+runewidth.Truncate(note, noteW, "…"), w-1)))
 		} else {
-			out = append(out, fmt.Sprintf("%s%s %s %s  ", lead, box, ms.Render(mk), padTo(label, labelW))+ns.Render(runewidth.Truncate(note, noteW, "…")))
+			out = append(out, lead+ms.Render(mk)+strings.TrimPrefix(plain, lead+mk)+ns.Render(runewidth.Truncate(note, noteW, "…")))
 		}
 	}
-	for len(out) < head+listH {
+	out = append(out, al...)
+	for len(out) < head+listH+len(al) {
 		out = append(out, "")
 	}
 	if b.dialog != nil {

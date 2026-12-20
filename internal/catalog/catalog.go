@@ -93,9 +93,12 @@ func (ch Choice) Held() []string {
 
 // Item is one thing the picker offers.
 type Item struct {
-	ID    string   `toml:"id"`
-	Tab   string   `toml:"tab"`
-	Label string   `toml:"label"`
+	ID    string `toml:"id"`
+	Tab   string `toml:"tab"`
+	Label string `toml:"label"`
+	// About says more than the short label: what's in it, what it asks.
+	// The board shows it for the row under the cursor.
+	About string   `toml:"about"`
 	Needs []string `toml:"needs"`
 	// After orders the item after these when they are installed too,
 	// without pulling them in (registries after the GitHub login, whose

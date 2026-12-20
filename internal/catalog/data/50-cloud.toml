@@ -12,7 +12,8 @@ os = ["linux", "darwin"]
 remove = "dpkg -r session-manager-plugin 2>/dev/null || true"
 remove_say = "removes the aws CLI, Session Manager, ssmsearch, rds-mysql, aws-profile, aws-sso and aws-whoami; your ~/.aws (profiles, keys, SSO logins) stays"
 tab = "cloud"
-label = "AWS tools (aws CLI, aws-profile and aws-sso for profiles and SSO logins, Session Manager + aws-ssm-connect, ssmsearch, rds-mysql)"
+label = "AWS CLI & helpers"
+about = "aws CLI, aws-profile and aws-sso for profiles and SSO logins, Session Manager + aws-ssm-connect, ssmsearch, rds-mysql"
 source = "mise aws-cli, github:eugenetaranov/aws-ssm-connect, github:eugenetaranov/ssmsearch, pipx:git+https://github.com/eugenetaranov/rds-mysql.git · session-manager-plugin 1.2.896.0 (AWS's .deb) · apt mariadb-client · ~/.config/yardo/aws.sh (aws-profile, aws-sso, aws-whoami: yardo aws)"
 
 [[item.step]]
@@ -82,7 +83,8 @@ line = '[ -r ~/.config/yardo/aws.sh ] && . ~/.config/yardo/aws.sh'
 id = "gcloud"
 os = ["linux", "darwin"]
 tab = "cloud"
-label = "Google Cloud CLI (large)"
+label = "Google Cloud CLI"
+about = "Large"
 
 [[item.step]]
 type = "mise"
@@ -92,7 +94,8 @@ tools = ["gcloud@latest"]
 id = "azure"
 os = ["linux", "darwin"]
 tab = "cloud"
-label = "Azure CLI (large)"
+label = "Azure CLI"
+about = "Large"
 
 [[item.step]]
 type = "mise"
@@ -122,7 +125,8 @@ tools = ["hcloud@latest"]
 id = "cloudflared"
 os = ["linux", "darwin"]
 tab = "cloud"
-label = "cloudflared (Cloudflare tunnels)"
+label = "cloudflared"
+about = "Cloudflare tunnels"
 
 [[item.step]]
 type = "mise"

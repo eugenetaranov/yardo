@@ -94,7 +94,8 @@ id = "omp"
 remove = "rm -f /usr/local/bin/omp"
 remove_say = "deletes /usr/local/bin/omp; its settings in your home stay"
 tab = "ai"
-label = "omp (oh-my-pi coding agent)"
+label = "omp"
+about = "oh-my-pi, a coding agent"
 source = "curl omp.sh/install → /usr/local/bin/omp"
 
 [[item.step]]
@@ -114,7 +115,8 @@ systemctl daemon-reload
 remove_say = "stops Ollama and uninstalls it; the models in /usr/share/ollama stay"
 tab = "aiext"
 scope = "system"
-label = "Ollama (local models; large, CPU-only without GPU passthrough)"
+label = "Ollama (local models)"
+about = "Large; CPU-only without GPU passthrough"
 source = "curl ollama.com/install.sh · listens on 127.0.0.1:11434"
 
 # The installer's unit listens on 127.0.0.1:11434; it stays that way.
@@ -133,7 +135,8 @@ when = "! lspci 2>/dev/null | grep -qiE 'nvidia|amd/ati'"
 id = "openspec"
 os = ["linux", "darwin"]
 tab = "aiext"
-label = "OpenSpec (spec-driven development CLI)"
+label = "OpenSpec"
+about = "Spec-driven development CLI"
 default = true
 needs = ["node"]
 
@@ -146,7 +149,8 @@ id = "ecc"
 os = ["linux", "darwin"]
 keep_say = "ECC's files sit among yours in ~/.claude; ~/.claude/ecc/install-state.json lists them"
 tab = "aiext"
-label = "ECC for Claude Code (~68 agents, rules, commands; no hooks)"
+label = "ECC agent pack (Claude Code)"
+about = "Everything Claude Code: ~68 agents, rules, commands; no hooks"
 needs = ["node", "claude"]
 source = "npx ecc-universal@2.2.3 install --profile minimal · npx ecc-universal uninstall to remove"
 
@@ -162,7 +166,8 @@ os = ["linux", "darwin"]
 keep_say = "its settings are mixed with yours in ~/.claude, ~/.codex and ~/.config/opencode: edit them there"
 tab = "agents"
 after = ["claude", "codex", "opencode"]
-label = "Agent notes and safety settings for this VM"
+label = "Agent notes & safety"
+about = "Agent notes and safety settings for this machine"
 default = true
 source = "notes: ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md (only if absent) · ~/.claude/settings.json deny rules: no sudo, force-push or reading SSH keys and tokens · ~/.codex/config.toml sandbox · ~/.config/opencode/opencode.json permissions: the same commands and reads denied"
 
@@ -195,7 +200,8 @@ id = "agentskills"
 os = ["linux", "darwin"]
 tab = "agents"
 after = ["agentcfg"]
-label = "Agent skills: git commits and branches, PR descriptions, Jira tickets and workflow"
+label = "Skills: git, PRs, Jira"
+about = "Git commits and branches, PR descriptions, Jira tickets and workflow"
 default = true
 source = "~/.agents/skills, ~/.claude/skills (Claude Code, Codex, Gemini CLI, OpenCode, Goose, omp)"
 
@@ -235,7 +241,8 @@ id = "communityskills"
 os = ["linux", "darwin"]
 tab = "agents"
 after = ["agentcfg"]
-label = "Community skills: debugging, verify before done, TDD, grill me, find bugs, humanizer, skill creator, webapp testing"
+label = "Community skills"
+about = "Debugging, verify before done, TDD, grill me, find bugs, humanizer, skill creator, webapp testing"
 source = "obra/superpowers systematic-debugging, verification-before-completion (MIT) · mattpocock/skills tdd, grill-me (MIT) · getsentry/skills find-bugs (Apache-2.0) · blader/humanizer (MIT) · anthropics/skills skill-creator, webapp-testing (Apache-2.0) · to ~/.agents/skills, ~/.claude/skills"
 
 [[item.step]]
@@ -250,7 +257,8 @@ skills = ["systematic-debugging", "verification-before-completion", "tdd", "gril
 id = "pages"
 tab = "web"
 after = ["agentcfg", "mcpjungle-install"]
-label = "Web pages from your agents: ~/pages at a link you open on your laptop"
+label = "Agent web pages"
+about = "~/pages at a link you open on your laptop"
 remove_say = "stops serving ~/pages; the pages themselves stay"
 source = "apt caddy (its own repository) · caddy file-server as you (yardo-pages@you) on port 9080, a file list at / · ~/designs at /designs/ (a link), when there · pages-url NAME prints the link (the address your SSH session came in at) · skill pages: agents save HTML there and give you the link"
 
@@ -275,7 +283,8 @@ id = "inbox"
 tab = "web"
 needs = ["pages"]
 after = ["pages", "claude", "codex", "opencode"]
-label = "Inbox: drop or paste screenshots in your browser for your agents (~/inbox)"
+label = "Screenshot inbox"
+about = "Drop or paste screenshots in your browser for your agents (~/inbox)"
 remove_say = "stops the inbox page; the files in ~/inbox stay"
 source = "yardo inbox serve as you (yardo-inbox@you, 127.0.0.1:10080) · at /inbox/ on your pages (the same link and login) · ~/inbox · a Screenshots section in CLAUDE.md and AGENTS.md"
 
@@ -295,7 +304,8 @@ id = "archify"
 tab = "agents"
 needs = ["pages", "node"]
 after = ["claude", "codex"]
-label = "Archify: interactive diagrams of a plan, system or repo (open them from ~/pages)"
+label = "Archify diagrams"
+about = "Interactive diagrams of a plan, system or repo; open them from ~/pages"
 remove_say = "removes the archify skill; diagrams in ~/pages stay"
 source = "tt-a1i/archify's archify folder (Apache-2.0) at a pinned commit, its hash checked (skills.lock.toml) → ~/.claude/skills, ~/.agents/skills"
 
@@ -308,7 +318,8 @@ id = "agentkeys"
 os = ["linux", "darwin"]
 remove_say = "takes your agent keys out of your shells; the file with them (~/.config/yardo/agent.env) stays"
 tab = "agents"
-label = "Agent API keys (Anthropic, OpenAI, Gemini)"
+label = "Agent API keys"
+about = "Anthropic, OpenAI, Gemini"
 source = "~/.config/yardo/agent.env (0600) · read by interactive shells"
 
 [[item.step]]
@@ -384,7 +395,8 @@ fi
 """
 remove_say = "stops your MCP gateway and removes it; your servers' settings in ~/.mcp stay"
 tab = "aiext"
-label = "MCPJungle MCP gateway (runs in Docker; its servers: MCP servers, on the menu)"
+label = "MCP gateway (MCPJungle)"
+about = "Runs in Docker; its servers are MCP servers, on the menu"
 needs = ["docker"]
 source = "release binary · systemd mcpjungle@<user> as mcp-<user> (a Mac: launchd dev.yardo.mcpjungle, as you)"
 
@@ -470,7 +482,8 @@ os = ["linux", "darwin"]
 part_of = "mcpjungle-install"
 keep_say = "its servers are yours to add and delete: Manage MCP servers, in the gateway's details"
 tab = "agents"
-label = "MCP servers on MCPJungle, added to your agents"
+label = "MCP servers for your agents"
+about = "MCP servers on MCPJungle, added to your agents"
 needs = ["mcpjungle-install"]
 source = "~/.mcp/<server>/env (0600) · mcp-sync · Claude Code, Codex, Gemini CLI, OpenCode, Goose"
 

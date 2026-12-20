@@ -6,7 +6,8 @@
 id = "mac-trackpad"
 os = ["darwin"]
 tab = "mac"
-label = "Trackpad: tap to click, three-finger drag, four-finger swipes between spaces (after you log in again)"
+label = "Trackpad"
+about = "Tap to click, three-finger drag, four-finger swipes between spaces (after you log in again)"
 source = "defaults · com.apple.AppleMultitouchTrackpad, the Magic Trackpad's"
 
 # Three-finger drag takes three fingers: swiping between spaces and
@@ -25,7 +26,8 @@ settings = { Clicking = true, TrackpadRightClick = true, TrackpadThreeFingerDrag
 id = "mac-keys"
 os = ["darwin"]
 tab = "mac"
-label = "Keyboard: fast key repeat (no accent menu on a held key), Tab reaches every control (after you log in again)"
+label = "Keyboard"
+about = "Fast key repeat (no accent menu on a held key), Tab reaches every control (after you log in again)"
 source = "defaults · NSGlobalDomain"
 
 [[item.step]]
@@ -37,7 +39,8 @@ settings = { KeyRepeat = 2, InitialKeyRepeat = 15, ApplePressAndHoldEnabled = fa
 id = "mac-layouts"
 os = ["darwin"]
 tab = "mac"
-label = "Switch keyboard layouts with 🌐/Fn or Control-Space"
+label = "Keyboard layouts"
+about = "Switch layouts with 🌐/Fn or Control-Space"
 source = "defaults · com.apple.HIToolbox, com.apple.symbolichotkeys"
 # Control-Space is macOS's own shortcut, only turned on: it stays.
 remove = "true"
@@ -64,7 +67,8 @@ check = "defaults read com.apple.symbolichotkeys AppleSymbolicHotKeys | awk '/^ 
 id = "mac-text"
 os = ["darwin"]
 tab = "mac"
-label = "Typing: no autocorrect, smart quotes or dashes, or automatic capitals (code and commands stay as typed)"
+label = "Typing"
+about = "No autocorrect, smart quotes or dashes, or automatic capitals (code and commands stay as typed)"
 source = "defaults · NSGlobalDomain"
 
 [[item.step]]
@@ -76,7 +80,8 @@ settings = { NSAutomaticSpellingCorrectionEnabled = false, NSAutomaticQuoteSubst
 id = "mac-dock"
 os = ["darwin"]
 tab = "mac"
-label = "Dock: hides itself (no delay), no recent apps, spaces keep their order"
+label = "Dock"
+about = "Hides itself (no delay), no recent apps, spaces keep their order"
 source = "defaults · com.apple.dock"
 
 [[item.step]]
@@ -89,7 +94,8 @@ restart = "Dock"
 id = "mac-finder"
 os = ["darwin"]
 tab = "mac"
-label = "Finder: path and status bars, list view, folders first, hidden files and every extension shown, new windows at home, no .DS_Store on network shares"
+label = "Finder"
+about = "Path and status bars, list view, folders first, hidden files and every extension shown, new windows at home, no .DS_Store on network shares"
 source = "defaults · com.apple.finder, NSGlobalDomain, com.apple.desktopservices"
 
 [[item.step]]
@@ -112,7 +118,8 @@ settings = { DSDontWriteNetworkStores = true }
 id = "mac-shots"
 os = ["darwin"]
 tab = "mac"
-label = "Screenshots: into ~/Pictures/screenshots, as PNG, without the window shadow"
+label = "Screenshots"
+about = "Into ~/Pictures/screenshots, as PNG, without the window shadow"
 source = "defaults · com.apple.screencapture"
 # The folder holds your screenshots: it stays.
 remove = "true"
@@ -136,7 +143,8 @@ restart = "SystemUIServer"
 id = "iterm2"
 os = ["darwin"]
 tab = "mac"
-label = "iTerm2, with a yardo profile: ⌥←/⌥→ jump words, ⌘←/⌘→ line start and end, ⌘⌫ deletes the line, left ⌥ is Meta, unlimited scrollback"
+label = "iTerm2 profile"
+about = "A yardo profile: ⌥←/⌥→ jump words, ⌘←/⌘→ line start and end, ⌘⌫ deletes the line, left ⌥ is Meta, unlimited scrollback"
 source = "brew cask (unless iTerm2 is there) · ~/Library/Application Support/iTerm2/DynamicProfiles/yardo.json"
 # iTerm2 itself goes only when Homebrew installed it; yardo's profile goes
 # (below): iTerm2's own one is the default again.

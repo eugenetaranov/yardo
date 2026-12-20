@@ -382,14 +382,15 @@ func TestAppChrome(t *testing.T) {
 }
 
 // One dialog: d on a tool and on an MCP server open the same frame,
-// with y and n in the footer.
+// with y and n in the footer (the board's question before applying says
+// what y does, and n goes back).
 func TestAppDialog(t *testing.T) {
 	a := testApp()
 	a.Board.items[0].Removable = true
 	goTo(a, "tools")
 	ak(a, "tab", "tab", "d") // DevOps: Docker
 	v := a.View()
-	if !strings.Contains(v, "╭ Uninstall 1 tool?") || !strings.Contains(v, "y yes") || !strings.Contains(v, "n no") {
+	if !strings.Contains(v, "╭ Uninstall 1 tool?") || !strings.Contains(v, "y uninstall") || !strings.Contains(v, "n back") {
 		t.Fatalf("uninstall:\n%s", v)
 	}
 	ak(a, "q")
@@ -415,7 +416,7 @@ func TestAppPaging(t *testing.T) {
 	ak(a, "G")
 	rs := a.Board.rows()
 	c, _ := a.Board.selected(rs)
-	if c != len(rs)-1 || !strings.Contains(a.View(), "› [x] ✓ Tool NB") {
+	if c != len(rs)-1 || !strings.Contains(a.View(), "› [✓] Tool NB") {
 		t.Errorf("G: on %d of %d\n%s", c, len(rs), a.View())
 	}
 	ak(a, "g")
@@ -447,7 +448,7 @@ func TestAppKeys(t *testing.T) {
 	}
 }
 
-// The mouse: a click on a tab opens it; on a row selects it, twice acts;
+// The mouse: a click on a tab opens it; on a row selects it, twice opens;
 // on a footer key presses it; the wheel on the home moves in Needs you.
 func TestAppMouse(t *testing.T) {
 	a := testApp()
@@ -479,8 +480,12 @@ func TestAppMouse(t *testing.T) {
 	}
 	at = at.Add(100 * time.Millisecond)
 	click(x, y)
+	if a.Board.dialog == nil {
+		t.Fatalf("double-click didn't open the row:\n%s", a.View())
+	}
+	ak(a, "enter") // Install
 	if a.Board.items[3].Pending != "add" {
-		t.Errorf("double-click didn't act: %q", a.Board.items[3].Pending)
+		t.Errorf("install from its panel: %q", a.Board.items[3].Pending)
 	}
 	x, y = find("? keys")
 	click(x, y)
@@ -520,7 +525,7 @@ func testUpdates(pinned bool) *App {
 	return a
 }
 
-// The home's Install N updates opens Tools on the Updates tab with every
+// The home's Install N updates opens Tools on the To do tab with every
 // update queued: a then y updates them all; space leaves one out; q goes
 // home with the queue kept.
 func TestAppUpdates(t *testing.T) {
@@ -528,10 +533,10 @@ func TestAppUpdates(t *testing.T) {
 	onNeedA(a, "updates")
 	ak(a, "enter")
 	v := ansi.Strip(a.View())
-	if !a.onBoard || a.Board.tabID != UpdatesTab || !strings.Contains(v, "Updates 3") {
+	if !a.onBoard || a.Board.tabID != UpdatesTab || !strings.Contains(v, "To do 3") {
 		t.Fatalf("enter on Install 3 updates:\n%s", v)
 	}
-	for _, want := range []string{"[↑]", "will update: terraform 1.9.8 → 1.10.1 · mise", "docker-ce 27.1 → 27.2 · apt", "Queued: 3 to update", "a apply 3"} {
+	for _, want := range []string{"[↑]", "will update: terraform 1.9.8 → 1.10.1 · mise", "docker-ce 27.1 → 27.2 · apt", "Queued (3): ↑ 3 updates", "a apply 3"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("tab lacks %q:\n%s", want, v)
 		}
@@ -669,7 +674,7 @@ func TestAppUpdatesCheck(t *testing.T) {
 	}
 }
 
-// Updates holds the fixes too, all queued from the home: a applies them
+// To do holds the fixes too, all queued from the home: a applies them
 // with the updates, in one run, after review.
 func TestAppFixes(t *testing.T) {
 	a := testUpdates(false)
@@ -679,7 +684,7 @@ func TestAppFixes(t *testing.T) {
 	if a.Board.tabID != UpdatesTab || a.Board.items[0].Pending != "fix" {
 		t.Fatalf("tab %s, docker %q", a.Board.tabID, a.Board.items[0].Pending)
 	}
-	if v := ansi.Strip(a.View()); !strings.Contains(v, "[~]") || !strings.Contains(v, "will fix: edited by hand") {
+	if v := ansi.Strip(a.View()); !strings.Contains(v, "[~]") || !strings.Contains(v, "will repair: edited by hand") {
 		t.Errorf("the fix:\n%s", v)
 	}
 	ak(a, "a", "y")
