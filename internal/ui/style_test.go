@@ -52,7 +52,7 @@ func TestSetLook(t *testing.T) {
 			t.Errorf("bridge lacks %q:\n%s", want, v)
 		}
 	}
-	if g, _ := mark(&BoardItem{Picked: true, State: "down"}); g != "✕" {
+	if g, _ := mark(&BoardItem{Picked: true, State: "down"}); g != "[✕]" {
 		t.Errorf("bridge marks down %q", g)
 	}
 	SetLook("nope", "#D97757")
@@ -60,7 +60,7 @@ func TestSetLook(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, " yardo  ·  vm") {
 		t.Errorf("an unknown theme isn't Classic:\n%s", v)
 	}
-	if g, _ := mark(&BoardItem{Picked: true, State: "ok"}); g != "✓" {
+	if g, _ := mark(&BoardItem{Picked: true, State: "ok"}); g != "[✓]" {
 		t.Errorf("classic marks ok %q", g)
 	}
 }

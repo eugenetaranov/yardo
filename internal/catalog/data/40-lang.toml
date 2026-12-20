@@ -5,7 +5,8 @@
 id = "go"
 os = ["linux", "darwin"]
 tab = "lang"
-label = "Go + gopls, delve, govulncheck, golangci-lint"
+label = "Go"
+about = "Go with gopls, delve, govulncheck, golangci-lint"
 
 [[item.step]]
 type = "mise"
@@ -15,7 +16,8 @@ tools = ["go@latest", "golangci-lint@latest", "go:golang.org/x/tools/gopls@lates
 id = "python"
 os = ["linux", "darwin"]
 tab = "lang"
-label = "Python 3.13 + uv + ruff"
+label = "Python 3.13"
+about = "Python 3.13 with uv and ruff"
 
 [[item.step]]
 type = "mise"
@@ -25,7 +27,8 @@ tools = ["python@3.13", "uv@latest", "ruff@latest"]
 id = "node"
 os = ["linux", "darwin"]
 tab = "lang"
-label = "Node.js LTS + pnpm + TypeScript"
+label = "Node.js LTS"
+about = "Node.js LTS with pnpm and TypeScript"
 
 [[item.step]]
 type = "mise"
@@ -35,7 +38,8 @@ tools = ["node@lts", "pnpm@latest", "npm:typescript@latest"]
 id = "java"
 os = ["linux", "darwin"]
 tab = "lang"
-label = "Java 25 (Temurin) + Maven + Gradle + Kotlin"
+label = "Java 25"
+about = "Java 25 (Temurin) with Maven, Gradle and Kotlin"
 
 [[item.step]]
 type = "mise"
@@ -48,7 +52,8 @@ os = ["linux", "darwin"]
 remove = "true"
 remove_say = "removes Rust (the toolchain, rust-analyzer) and cargo-binstall; what you installed with cargo stays in ~/.cargo"
 tab = "lang"
-label = "Rust (rustup) + rust-analyzer + cargo-binstall"
+label = "Rust"
+about = "Rust (rustup) with rust-analyzer and cargo-binstall"
 source = "mise use -g rust@stable cargo-binstall"
 
 [[item.step]]

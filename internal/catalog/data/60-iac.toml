@@ -5,7 +5,8 @@
 id = "terraform"
 os = ["linux", "darwin"]
 tab = "iac"
-label = "Terraform + terragrunt, tflint, terraform-docs, checkov"
+label = "Terraform toolkit"
+about = "Terraform with terragrunt, tflint, terraform-docs, checkov"
 
 [[item.step]]
 type = "mise"
@@ -45,7 +46,8 @@ tools = ["uv@latest", "pipx:ansible"]
 id = "tack"
 os = ["linux", "darwin"]
 tab = "iac"
-label = "tack (Ansible-like config management, one binary)"
+label = "tack"
+about = "Ansible-like config management, one binary"
 
 [[item.step]]
 type = "mise"

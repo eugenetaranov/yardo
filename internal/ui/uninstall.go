@@ -36,7 +36,7 @@ func (p UninstallPlan) Lines(full bool) []string {
 		case len(p.Off) > 0:
 			ls = append(ls, "Goes: "+strings.Join(p.Off, ", "))
 		case p.Say == "":
-			ls = append(ls, "Nothing of it is left to take off.")
+			ls = append(ls, "Nothing else to remove.")
 		}
 	}
 	if len(p.Stays) > 0 {

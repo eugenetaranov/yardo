@@ -59,7 +59,7 @@ func TestFindingsView(t *testing.T) {
 	for _, sz := range [][2]int{{120, 30}, {80, 30}} {
 		m := fxFindings()
 		v := fxBody(t, m, sz[0], sz[1])
-		order := []string{"Look at these (3)", "Hidden text", "run.js:30", "40 MB in all", "Fetches and runs code", "Context (1)", "Starts programs", "Folded notes (3)", "▸ Fetch or run (2)", "▸ Web addresses (1)"}
+		order := []string{"Needs your OK (3)", "Hidden text", "run.js:30", "40 MB in all", "Fetches and runs code", "Explains the above (1)", "Starts programs", "Notes (3)", "▸ Fetch or run (2)", "▸ Web addresses (1)"}
 		if sz[0] == 80 {
 			// One above the other: the list a third, the rest said.
 			order = append(order[:7:7], "↓ 2 more")

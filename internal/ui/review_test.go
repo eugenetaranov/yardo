@@ -216,7 +216,7 @@ func TestReviewSubTabs(t *testing.T) {
 	m, _ := reviewMenu(fxReview())
 	rk(m, "enter", "down", "enter")
 	v := rview(t, m, 120, 36)
-	has(t, "findings", v, "[Findings 3+]", "› ▲ Contacts the network", "/var/lib/yardo/quarantine/ada/7c1e/files/scripts/check-update.mjs:", "script it runs", "Context (1)", "▸ Web addresses (2)")
+	has(t, "findings", v, "[Findings 3+]", "› ▲ Contacts the network", "/var/lib/yardo/quarantine/ada/7c1e/files/scripts/check-update.mjs:", "script it runs", "Explains the above (1)", "▸ Web addresses (2)")
 	t.Logf("Findings, 120x36:\n%s", v)
 	rk(m, "right")
 	v = rview(t, m, 120, 36)

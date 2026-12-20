@@ -4,7 +4,8 @@
 [[item]]
 id = "etckeeper"
 tab = "system"
-label = "etckeeper (/etc history in git; install it first)"
+label = "etckeeper (/etc in git)"
+about = "Every change to /etc kept in git; install it first, so it sees the rest go in"
 default = true
 
 [[item.step]]
@@ -16,7 +17,8 @@ id = "essentials"
 os = ["linux", "darwin"]
 tab = "system"
 always = true
-label = "Essentials (git, curl, jq, gh, build tools)"
+label = "Essentials"
+about = "git, curl, jq, gh, build tools"
 
 [[item.step]]
 type = "apt"
@@ -32,7 +34,8 @@ formulae = ["wget", "jq", "gh"]
 [[item]]
 id = "debug"
 tab = "system"
-label = "Admin and debug tools (htop, btop, ncdu, duf, iotop, lsof, strace, tcpdump, mtr, dig, nmap, lnav, …)"
+label = "Admin & debug tools"
+about = "htop, btop, ncdu, duf, iotop, lsof, strace, tcpdump, mtr, dig, nmap, lnav, …"
 default = true
 source = "apt install htop bind9-dnsutils mtr-tiny traceroute tcpdump iperf3 ethtool nmap iftop lsof strace ltrace sysstat iotop-c ncdu duf pv lnav netcat-openbsd socat rsync btop"
 
@@ -66,7 +69,8 @@ systemctl disable --now docker.socket docker.service containerd.service 2>/dev/n
 remove_say = "stops Docker and uninstalls it, with its tools; images, containers and volumes in /var/lib/docker stay"
 tab = "k8s"
 scope = "system"
-label = "Docker Engine + Compose, lazydocker, dive, hadolint, crane, cosign"
+label = "Docker"
+about = "Docker Engine + Compose, lazydocker, dive, hadolint, crane, cosign"
 source = "apt docker-ce (download.docker.com repo) · log rotation, 10.200/16 networks · you in the docker group: anything run as you, coding agents and their skills included, can act as root on this machine"
 
 [[item.step]]
@@ -145,7 +149,8 @@ tools = ["lazydocker@latest", "dive@latest", "hadolint@latest", "crane@latest", 
 id = "podman"
 tab = "k8s"
 scope = "system"
-label = "Podman (rootless) + skopeo + buildah"
+label = "Podman (rootless)"
+about = "Podman, rootless, with skopeo and buildah"
 
 [[item.step]]
 type = "apt"
@@ -163,7 +168,8 @@ rm -rf /var/lib/tailscale
 remove_say = "logs this machine out of your tailnet, uninstalls Tailscale and deletes its state; the machine stays in your Tailscale admin console until you remove it there"
 tab = "net"
 scope = "system"
-label = "Tailscale (mesh VPN; log in from its details)"
+label = "Tailscale"
+about = "Mesh VPN; log in from its details"
 source = "curl tailscale.com/install.sh · log in from its details (enter)"
 
 [[item.step]]
@@ -181,7 +187,8 @@ remove = "tailscale logout 2>/dev/null || true"
 remove_say = "logs this machine out of your tailnet; Tailscale stays installed"
 tab = "logins"
 scope = "system"
-label = "Tailscale login (auth key; or 'sudo tailscale up' later)"
+label = "Tailscale login"
+about = "An auth key; or 'sudo tailscale up' later"
 needs = ["tailscale-install"]
 source = "tailscale up --auth-key"
 
@@ -199,7 +206,8 @@ rm -rf /etc/netbird /var/lib/netbird
 remove_say = "disconnects from NetBird, uninstalls it and deletes its keys; the peer stays in your NetBird dashboard until you delete it there"
 tab = "net"
 scope = "system"
-label = "NetBird (mesh VPN; log in from its details)"
+label = "NetBird"
+about = "Mesh VPN; log in from its details"
 source = "apt netbird (pkgs.netbird.io repo) · log in from its details (enter)"
 
 [[item.step]]
@@ -237,7 +245,8 @@ netbird logout 2>/dev/null || true
 remove_say = "disconnects this machine and logs it out of NetBird; NetBird stays installed"
 tab = "logins"
 scope = "system"
-label = "NetBird login (setup key, NetBird cloud or your own; or 'sudo netbird up' later)"
+label = "NetBird login"
+about = "A setup key, NetBird cloud or your own; or 'sudo netbird up' later"
 needs = ["netbird-install"]
 source = "netbird up --setup-key-file [--management-url]"
 
@@ -257,7 +266,8 @@ packages = ["nfs-common", "cifs-utils", "autofs"]
 id = "openvpn-client"
 tab = "net"
 scope = "system"
-label = "OpenVPN client (connect this machine to a VPN)"
+label = "OpenVPN client"
+about = "Connects this machine to an OpenVPN server"
 source = "apt openvpn · sudo openvpn --config <profile>.ovpn, or /etc/openvpn/client/<name>.conf + systemctl start openvpn-client@<name>"
 
 [[item.step]]
@@ -290,7 +300,8 @@ action = "daemon-reload"
 id = "wireguard-client"
 tab = "net"
 scope = "system"
-label = "WireGuard client (connect this machine to a VPN)"
+label = "WireGuard client"
+about = "Connects this machine to a WireGuard peer"
 source = "apt wireguard-tools · a config in /etc/wireguard/<name>.conf, then systemctl enable --now wg-quick@<name>"
 
 [[item.step]]
@@ -320,7 +331,8 @@ action = "daemon-reload"
 [[item]]
 id = "smb-designs"
 tab = "net"
-label = "~/designs on your laptop over Samba (Finder, Windows; over a VPN)"
+label = "Share ~/designs (Samba)"
+about = "~/designs on your laptop over Samba: Finder or Windows, over a VPN"
 remove_say = "stops sharing ~/designs and uninstalls Samba; ~/designs and its files stay"
 source = "apt samba · share designs: ~/designs, you only, files as you, SMB3 · your password in ~/.config/yardo/smb-password · ports 445, 139 only from the VPNs (nftables)"
 
@@ -337,7 +349,8 @@ type = "go:smb_designs"
 [[item]]
 id = "nfs-designs"
 tab = "net"
-label = "~/designs on your laptop over NFS (mount it on a Mac or Linux; over a VPN)"
+label = "Share ~/designs (NFS)"
+about = "~/designs on your laptop over NFS: mount it on a Mac or Linux, over a VPN"
 remove_say = "stops exporting ~/designs and uninstalls the NFS server; ~/designs and its files stay"
 source = "apt nfs-kernel-server · /etc/exports.d: ~/designs read-write, every client's files as you · ports 2049, 111 only from the VPNs (nftables)"
 
@@ -356,7 +369,8 @@ id = "devlimits"
 tab = "sysconf"
 scope = "system"
 always = true
-label = "Dev limits (inotify watches, open files, map count)"
+label = "Dev limits"
+about = "inotify watches, open files, map count"
 source = "/etc/sysctl.d, limits.d, system.conf.d: 60-yardo.conf"
 
 [[item.step]]
@@ -468,7 +482,8 @@ id = "autoupdates"
 tab = "sysconf"
 scope = "system"
 always = true
-label = "Security updates (automatic, no reboot; quiet service restarts)"
+label = "Security updates"
+about = "Automatic, no reboot; quiet service restarts"
 source = "unattended-upgrades · needrestart restarts services without asking · /etc/yardo/auto-upgrades keeps updates on past a launcher's boot-time switch-off"
 
 [[item.step]]
@@ -519,7 +534,8 @@ to = "/etc/needrestart/conf.d/yardo.conf"
 id = "yq"
 os = ["linux", "darwin"]
 tab = "sysconf"
-label = "yq (YAML, JSON and TOML, like jq)"
+label = "yq"
+about = "YAML, JSON and TOML, like jq"
 always = true
 needs = ["mise"]
 source = "mise yq"
@@ -533,7 +549,8 @@ tools = ["yq@latest"]
 [[item]]
 id = "autoupdate-tools"
 tab = "sysconf"
-label = "Weekly tool updates (mise up, krew upgrade; a systemd timer)"
+label = "Weekly tool updates"
+about = "mise up, krew upgrade; a systemd timer"
 always = true
 needs = ["mise"]
 source = "yardo-update@<user>.timer: weekly, as you · run now: sudo systemctl start yardo-update@<user>"
@@ -558,7 +575,8 @@ id = "sshharden"
 tab = "sysconf"
 scope = "system"
 always = true
-label = "SSH keys only (no passwords, no root login)"
+label = "SSH keys only"
+about = "No passwords, no root login"
 source = "/etc/ssh/sshd_config.d/10-yardo.conf · skipped (with a note) while you have no authorized key"
 
 # Skipped while the user has no SSH key; rolls back a config sshd rejects.
@@ -572,7 +590,8 @@ id = "fail2ban"
 tab = "sysconf"
 scope = "system"
 always = true
-label = "fail2ban (machines with a public IPv4)"
+label = "fail2ban"
+about = "On machines with a public IPv4"
 source = "apt fail2ban · sshd jail · Tailscale IPs never banned · only when an interface has a public IPv4"
 
 [[item.step]]

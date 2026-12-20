@@ -1,5 +1,6 @@
-# yardo catalog: the Git & SSH tab (Configure): git itself, the git hosts
-# (GitHub, GitLab, Bitbucket) and how this machine reaches them, dotfiles.
+# yardo catalog: the Git tab (Configure; on the board, Dev's Git section):
+# git itself, the git hosts (GitHub, GitLab, Bitbucket) and how this
+# machine reaches them, dotfiles.
 # `legacy` steps run the bundled bash installer until the item is ported.
 
 [[item]]
@@ -7,7 +8,8 @@ id = "gitid"
 os = ["linux", "darwin"]
 remove_say = "unsets the git settings yardo made, where they're still its own, and removes lazygit"
 tab = "git"
-label = "Git: name, email, your SSH key and defaults (rebase pulls, auto upstream, delta diffs, aliases), lazygit"
+label = "Git identity & defaults"
+about = "Name, email, your SSH key and defaults (rebase pulls, auto upstream, delta diffs, aliases), lazygit"
 default = true
 needs = ["essentials", "gitkey"]
 source = "git config --global user.name/email and defaults · SSH for your git hosts (~/.ssh/config.d/yardo-git) · aliases st co br sw lg amend · global ignores in ~/.config/git/ignore · mise use -g lazygit"
@@ -97,7 +99,8 @@ type = "go:git_identity"
 id = "github"
 os = ["linux", "darwin"]
 tab = "git"
-label = "GitHub: act (run Actions locally), git over the SSH key you pick; gh auth login is yours"
+label = "GitHub"
+about = "act (run Actions locally), git over the SSH key you pick; gh auth login is yours"
 needs = ["essentials", "gitkey"]
 source = "gh (essentials) · its SSH key: made, yours, pasted or none · GitHub's host keys in ~/.ssh/known_hosts · mise act (needs Docker to run) · log in yourself: gh auth login"
 
@@ -121,7 +124,8 @@ tools = ["act@latest"]
 id = "gitlab"
 os = ["linux", "darwin"]
 tab = "git"
-label = "GitLab: SSH key for git, glab (GitLab CLI)"
+label = "GitLab"
+about = "SSH key for git, glab (GitLab CLI)"
 needs = ["gitkey"]
 source = "git over SSH: its key made, yours, pasted or sent (yardo gitkey gitlab), or a forwarded agent · gitlab.com or your own"
 
@@ -133,7 +137,8 @@ tools = ["glab@latest"]
 id = "bitbucket"
 os = ["linux", "darwin"]
 tab = "git"
-label = "Bitbucket: SSH key for git"
+label = "Bitbucket"
+about = "SSH key for git"
 needs = ["gitkey"]
 source = "git over SSH at ssh.bitbucket.org (bitbucket.org remotes too): its key made, yours, pasted or sent (yardo gitkey bitbucket), or a forwarded agent · host keys pinned"
 
@@ -155,7 +160,8 @@ id = "dotfiles"
 os = ["linux", "darwin"]
 keep_say = "it's your own repo, linked into your home; yardo doesn't unlink it"
 tab = "git"
-label = "Your dotfiles repo (~/.dotfiles: its install script, or stow)"
+label = "Your dotfiles repo"
+about = "~/.dotfiles: its install script, or stow"
 last = true
 source = "git clone/pull · install.sh, bootstrap.sh or setup.sh, else stow each directory · runs last"
 

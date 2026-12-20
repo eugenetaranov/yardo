@@ -109,7 +109,7 @@ func TestExportAndProfile(t *testing.T) {
 	if err := cli([]string{"--state", dst, "--profile", f, "--profile", me2, "--yes", "--dry-run"}, &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Terraform") || !strings.Contains(out.String(), "DB clients") {
+	if !strings.Contains(out.String(), "Terraform") || !strings.Contains(out.String(), "Database clients") {
 		t.Errorf("dry run of the profile:\n%s", out.String())
 	}
 	if _, err := os.Stat(dst + "/answers.json"); err == nil {
@@ -146,7 +146,7 @@ func TestProfileLayersAndUser(t *testing.T) {
 	if strings.Count(got, "Dropped by the profile") != 1 {
 		t.Errorf("want one drop list (for %s):\n%s", me.Username, got)
 	}
-	for _, want := range []string{"Dropped by the profile (still installed, no longer re-applied):\n  - Terraform + terragrunt, tflint, terraform-docs, checkov (terraform)\n", "Would create user yardonewuser", "For user: yardonewuser\n"} {
+	for _, want := range []string{"Dropped by the profile (still installed, no longer re-applied):\n  - Terraform toolkit (terraform)\n", "Would create user yardonewuser", "For user: yardonewuser\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output missing %q:\n%s", want, got)
 		}
@@ -455,7 +455,7 @@ func TestStatusJSON(t *testing.T) {
 	if err := cli([]string{"--state", state, "status"}, &out, &errb); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out.String(), me.Username+": ") || !strings.Contains(out.String(), "DB clients") {
+	if !strings.HasPrefix(out.String(), me.Username+": ") || !strings.Contains(out.String(), "Database clients") {
 		t.Errorf("status:\n%s", out.String())
 	}
 }
