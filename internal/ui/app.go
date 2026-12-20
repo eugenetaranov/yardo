@@ -16,7 +16,7 @@ import (
 )
 
 // The app is yardo's one program: the menu (the home and its screens),
-// the board (Tools) and Connection (Network, Local settings) are its
+// the board (Tools) and Connection (Network, Connect) are its
 // views, in one alt screen. Moving between
 // them keeps each one's state (the board's queue, tab, cursors and
 // filter); only what needs the terminal (a question, a run) ends it.
@@ -236,11 +236,11 @@ var sharedKeys = []Key{
 	{Key: "End G", What: "the last row"},
 	{Key: "←→ h l", What: "the tab along the top before or after this one"},
 	{Key: "tab", What: "the next section, or Tools' next tab"},
-	{Key: "1–9", What: "the tabs along the top, by number"},
+	{Key: "1–7", What: "the tabs along the top, by number"},
 	{Key: "u", What: "Tools' Updates tab (nothing there: check for updates)"},
 	{Key: "enter", What: "open, or act on the row"},
 	{Key: "?", What: "these keys"},
-	{Key: "q", What: "back; on the home, quit"},
+	{Key: "esc q", What: "back; on the home, q quits"},
 	{Key: "ctrl+c", What: "quit, from anywhere"},
 	{Key: "mouse", What: "click selects, double-click opens, the wheel scrolls"},
 }
@@ -537,7 +537,7 @@ func (a *App) onTab() bool {
 	case a.onConn:
 		return true
 	}
-	return slices.Contains([]string{"home", "settings", "mcp", "skills", "lastrun", "history", "accounts"}, a.Menu.screen)
+	return slices.Contains([]string{"home", "settings", "mcp", "skills", "accounts"}, a.Menu.screen)
 }
 
 // navSel is the tab along the top the view is on: the board is Tools,
@@ -584,6 +584,8 @@ func (a *App) goTab(id string) tea.Cmd {
 	m := a.Menu
 	switch {
 	case a.onBoard && id == "tools", a.onConn && id == a.Conn.tab, !a.onBoard && !a.onConn && m.screen == id:
+		return nil
+	case !a.onBoard && !a.onConn && id == "agents" && (m.screen == "mcp" || m.screen == "skills"):
 		return nil
 	case a.onConn && (id == NetTab || id == LocalTab):
 		a.Conn.Show(id)
@@ -1041,13 +1043,18 @@ func navLines(tabs []tabItem, sel, w int) ([]string, []tabSpot) {
 }
 
 // footer is the keys' line, at line y: each key and what it does, then
-// ? and q (back says what q does; none, nor ?, when it's ""), which
-// always fit; and where each key is, to click. Keys that don't fit go,
-// the On and Keep ones last.
+// ? and esc (back says what esc and q do; none, nor ?, when it's ""),
+// which always fit; and where each key is, to click. Quitting says q, and
+// so does going back where esc is a key of the screen's own. Keys that
+// don't fit go, the On and Keep ones last.
 func footer(keys []Key, back string, w, y int) (string, []Hit) {
 	var tail []Key
 	if back != "" {
-		tail = []Key{{Key: "?", What: "keys"}, {Key: "q", What: back}}
+		k := "esc"
+		if back == "quit" || slices.ContainsFunc(keys, func(k Key) bool { return k.Key == "esc" }) {
+			k = "q"
+		}
+		tail = []Key{{Key: "?", What: "keys"}, {Key: k, What: back}}
 	}
 	render := func(k Key) string {
 		st, wt := keyOn, lipgloss.NewStyle()

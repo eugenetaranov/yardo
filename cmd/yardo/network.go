@@ -19,7 +19,7 @@ import (
 	"github.com/eugenetaranov/yardo/internal/ui"
 )
 
-// Network's and Local settings' data: the machine's networks, read from
+// Network's and Connect's data: the machine's networks, read from
 // the VPNs themselves and the profiles' files and units; and what to set
 // up on your computer, which `yardo connect` prints too.
 
@@ -367,7 +367,7 @@ func copyHint(term string) string {
 	return "Ghostty, kitty, WezTerm and Alacritty copy as is; iTerm2 needs it allowed (defaults write com.googlecode.iterm2 AllowClipboardAccess -bool true, then quit and reopen it); Terminal.app can't (hold fn to select). The lines stay here to select by hand."
 }
 
-// connData is Network's and Local settings' data, for user a.
+// connData is Network's and Connect's data, for user a.
 func (o *options) connData(ctx context.Context, a *answers.Answers, addrs []address, picked func(string) bool) ui.ConnData {
 	if goos == "darwin" { // the user's own computer: nothing to reach it by
 		return ui.ConnData{CopyHint: copyHint(os.Getenv("LC_TERMINAL"))}
@@ -385,7 +385,7 @@ func (o *options) connData(ctx context.Context, a *answers.Answers, addrs []addr
 // tsLink is a login link in what tailscale said.
 var tsLink = regexp.MustCompile(`https://\S+`)
 
-// connHooks are what Network and Local settings do, for user a.
+// connHooks are what Network and Connect do, for user a.
 func (o *options) connHooks(ctx context.Context, a *answers.Answers) ui.ConnHooks {
 	picked := func(id string) bool { return slices.Contains(a.Picks, id) }
 	read := func() []ui.Network {
@@ -542,7 +542,7 @@ elif claude mcp get "$name" >/dev/null 2>&1; then
   # kept in this script.
   token=$(ssh -t "$name" sudo cat %s | tr -d '\r' | tail -n 1)
   if [ -z "$token" ]; then
-    echo "claude: no token from $name (in sudo yardo, Local settings: n makes one); skipped." >&2
+    echo "claude: no token from $name (in sudo yardo, Connect: n makes one); skipped." >&2
   else
     claude mcp add --transport http "$name" %s --header "Authorization: Bearer $token" >/dev/null
     echo "claude: added the MCP server $name."

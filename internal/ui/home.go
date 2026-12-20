@@ -134,7 +134,7 @@ func (m *Menu) homeView(w, h int) string {
 	if len(conL) > 0 {
 		if n := min(len(conL), h-len(b)-3); n >= 1 {
 			add("")
-			add(box("Connection", "Local settings has the rest", cut(conL, n), fw, n, false)...)
+			add(box("Connection", "Connect has the rest", cut(conL, n), fw, n, false)...)
 		}
 	}
 	return strings.Join(b, "\n")
@@ -500,10 +500,10 @@ func (m *Menu) mcpLines() []string {
 }
 
 // everyday are the setups the home's Connection panel says, by id, and
-// what it calls them ("": their own name); Local settings has the rest.
+// what it calls them ("": their own name); Connect has the rest.
 var everyday = [][2]string{{"ssh", ""}, {"docker", ""}, {"mcp-other", "MCP"}, {"pages", ""}, {"inbox", ""}}
 
-// connectLines are the Connection panel's, w wide: of Local settings'
+// connectLines are the Connection panel's, w wide: of Connect's
 // setups, the everyday ones, each what to type on your computer, then
 // the key fact (where it goes, where its secret is kept).
 func (m *Menu) connectLines(w int) []string {
@@ -635,21 +635,11 @@ func (m *Menu) mcpSummary() string {
 }
 
 // navTabs are the tabs along the top (the home's rows), and their ids:
-// each with its count, and the mark of the first thing on it that needs
-// you.
+// Tools with its count, and each the mark of the first thing on it that
+// needs you.
 func (m *Menu) navTabs() ([]tabItem, []string) {
 	count := map[string]string{}
 	count["tools"] = fmt.Sprint(len(m.filter(func(i *BoardItem) bool { return i.Picked })))
-	n := 0
-	for _, s := range m.info.MCP {
-		if s.Yardo {
-			n++
-		}
-	}
-	count["mcp"] = fmt.Sprint(n)
-	if us := len(m.filter(func(i *BoardItem) bool { return problem(i) || secret(i) || newer(i) })); us > 0 {
-		count["updates"] = fmt.Sprint(us)
-	}
 	need := m.needs()
 	tabs, ids := []tabItem{{label: tui.Title("Home")}}, []string{"home"}
 	for _, r := range m.rows() {
@@ -672,10 +662,13 @@ func (m *Menu) tabOf() string {
 		return ""
 	case "access":
 		return NetTab
-	case "look", "shell":
+	case "look", "shell", "gitssh", "lastrun", "history":
 		return "settings"
 	}
 	s, _, _ := strings.Cut(m.screen, ":")
+	if s == "mcp" || s == "skills" {
+		return "agents"
+	}
 	return s
 }
 

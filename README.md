@@ -69,7 +69,7 @@ the coding agents with their settings and skills, git. Docker is Docker
 Desktop or OrbStack when one is installed (yardo starts it), else Colima,
 installed and started at login. What's a server's stays on Linux: the
 firewall, SSH hardening, fail2ban, system tuning, VPN profiles, pages and
-the Network and Local settings tabs. A profile that picks one of those
+the Network and Connect tabs. A profile that picks one of those
 says it's not available on macOS and applies the rest.
 
 A Mac's own settings are items too, each ticked on its own (System › Mac
@@ -99,13 +99,13 @@ account is created). Once something is set up, it opens on the home:
 
 ```
  yardo  ·  vm  ·  ada                                                       Ubuntu 24.04  ·  100.64.0.7
- [Home]  Tools 4   Accounts   MCP servers 4 ○   Skills 9   Network   Local settings   Settings   Last run
+ [Home]  Tools 4   Accounts   Agents ○   Network   Connect   Settings
 ──────────────────────────────────────────────────────────────────────────────────────────────────
  ▲ 3 things need you  ·  Install 1 update: node 22.12 → 24.11, gh 2.80 → 2.83
 
 ┌─ Needs you ────────────────────────────────────────────────────────────────── enter goes there ┐
-│ ›↑ Install 1 update                          Tools    ○ jira: fill in JIRA_API_TOKEN     MCP    │
-│  ▲ Check review again                       Skills                                              │
+│ ›↑ Install 1 update                          Tools    ○ jira: fill in JIRA_API_TOKEN  Agents    │
+│  ▲ Check review again                       Agents                                              │
 └─────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ Quick actions ─────────────────────────────────────────────────────────────────────────────────┐
@@ -128,7 +128,7 @@ account is created). Once something is set up, it opens on the home:
 │ MCP servers: github, jira-work ×2             │  │                                               │
 └───────────────────────────────────────────────┘  └───────────────────────────────────────────────┘
 
-┌─ Connection ─────────────────────────────────────────────────────── Local settings has the rest ┐
+┌─ Connection ────────────────────────────────────────────────────────────── Connect has the rest ┐
 │ SSH      ssh vm                              ada@vm.tail1234.ts.net · Host vm in ~/.ssh/config  │
 │ Docker   docker context use vm               over SSH, no port to open · -p ports: VPN only     │
 │ MCP      http://vm.tail1234.ts.net:8081/mcp  token: sudo cat ~/.mcp/clients/client.token        │
@@ -139,7 +139,7 @@ account is created). Once something is set up, it opens on the home:
 
 The tabs along the top are on every screen: the one you're on a block of
 the accent colour in brackets (it shows without colour too).
-←→ open the one before or after, `1`–`9` jump to one, a click opens one;
+←→ open the one before or after, `1`–`7` jump to one, a click opens one;
 a tab with something on it that needs you carries its mark.
 Under them, the home's panels:
 
@@ -168,7 +168,7 @@ Under them, the home's panels:
   the MCP gateway runs for its servers are counted on one line, by server.
 - **MCP servers** and **Connection**: the everyday lines to type on your
   computer (ssh, the Docker context, the gateway's URL and where its
-  token is, pages), the same rows as Local settings, which has the rest.
+  token is, pages), the same rows as Connect, which has the rest.
 
 The tabs:
 
@@ -182,21 +182,24 @@ The tabs:
   EKS clusters your AWS profiles reach); `n` adds one of the kind under
   the cursor. MCP servers are named after these, and their pickers use
   them.
-- **MCP servers** (the gateway's list: **space** turns one off or on immediately,
-  All servers asks for confirmation, **n** adds one, or
-  another instance of one, **e** edits its settings, **d** deletes one,
-  asking first), marked when one needs a value or didn't register.
-- **Skills**, marked when one changed or is held.
+- **Agents**: what your coding agents get, in two lists, tab going
+  between them. **MCP servers** (the gateway's list: **space** turns one
+  off or on immediately, All servers asks for confirmation, **n** adds
+  one, or another instance of one, **e** edits its settings, **d**
+  deletes one, asking first) and **Skills**. Marked when a server needs a
+  value or didn't register, or a skill changed or is held.
 - **Network** (below): the machine's networks, **Who can reach this machine** (who
   reaches the MCP gateway, pages and containers' published ports) and
   keys to add.
-- **Local settings** (below): what to set up on your own computer to use
-  this machine.
-- **Settings** (**Accept new hosts' SSH keys**; **Session on login**; the
-  **Look**, theme and accent colour; your **Git name and email**, each
-  git host's **SSH key**, the **Shell prompt** and the **Dotfiles repo**,
-  asked again, then applied).
-- **Last run**, marked while it failed.
+- **Connect** (below): how to reach this machine from your own computer:
+  the lines to set up there, and the MCP gateway's tokens.
+- **Settings**, in sections. **Look & shell**: the **Look** (theme,
+  accent colour), **Session on login**, the **Shell prompt** and the
+  **Dotfiles repo**. **Git & SSH**: your **Git name and email** and
+  **Accept new hosts' SSH keys**. **Activity**: **Last run** (Settings is
+  marked while it failed) and **History**, past runs and what changed.
+  What's asked (the git name, the prompt, the dotfiles) is asked again,
+  then applied.
 
 **u** opens the updates from any screen, or checks for newer versions
 when there are none.
@@ -212,8 +215,8 @@ searches all tools, mise's registry too, on Tools. Esc closes it.
 yardo looks for newer versions (apt and mise) in the background while
 the home is up, once a day; a run waits for it, as both use apt.
 
-**One program, one key map.** The home, Tools, the MCP servers, Skills,
-Network, Local settings, Settings and Last run are one screen that changes,
+**One program, one key map.** The home, Tools, Accounts, Agents,
+Network, Connect and Settings are one screen that changes,
 without a flicker: Tools keeps its queue, its tab, each tab's row and
 its filter while you go home and back (q on the home with changes queued
 asks once). Only a question that needs typing (a name, a key) and a run
@@ -228,11 +231,11 @@ same everywhere:
 |---|---|
 | ↑↓ (`j` `k`) | move |
 | ←→ (`h` `l`) | the tab along the top before or after, on any tab's own screen; deeper, pick a setting's choice |
-| `1`–`9` | go to a tab along the top, from any screen |
-| tab | Tools' next list, the next section (Network, Local settings), into Needs you (the home) |
+| `1`–`7` | go to a tab along the top, from any screen |
+| tab | Tools' next list, the next section (Network, Connect), Agents' other list, into Needs you (the home) |
 | enter | open the row, or do what it says |
 | space | tick: queue a tool, turn a server off or on (on its own screen too), go round a setting's choices |
-| `a` | apply what's queued or changed (Tools, Who can reach this machine, Look, Skills) |
+| `a` | apply what's queued or changed (Tools, Who can reach this machine, Look, Git & SSH, Skills) |
 | `n` | add (an MCP server, a skill, a Git account) |
 | `d` | delete or uninstall, asked first (a server or skill, on the list or its own screen; a key to add) |
 | `e` | edit (an MCP server's settings, on the list or its own screen) |
@@ -240,7 +243,7 @@ same everywhere:
 | `u` | the updates, from any screen; with none, check for them |
 | PgUp PgDn, Home End, `g` `G` | a screenful up or down, the first or last row |
 | `?` | every key of the screen, then the ones every screen shares (as in tmux) |
-| `q` | back; on the home, quit. A screen with changes not applied (Skills, Who can reach this machine, Look, Shell) says so first; a tab, `u` or a review open waits too |
+| esc, `q` | back (the bottom line says esc); on the home, `q` quits. A screen with changes not applied (Skills, Who can reach this machine, Look, Shell) says so first; a tab, `u` or a review open waits too |
 | ctrl+c | quit, from anywhere |
 
 Every question (apply, uninstall, delete, quit with a queue) is the same
@@ -255,8 +258,8 @@ types a q.
 
 **After a run** yardo comes back to the home, saying how it went on the
 line above the keys: `✓ Done: Docker Engine`, or `✗ Docker Engine failed ·
-Last run shows what happened`. **Last run** (a tab, marked while it
-failed) keeps what the run printed, from one session to the
+Last run shows what happened`. **Last run** (Settings › Activity, the
+tab marked while it failed) keeps what the run printed, from one session to the
 next: each step's result, the last lines of a failing step's output, the
 notes and hints, and the log's path. While a run is on, its line counts
 the steps: `12 of 43 · Docker Engine (1m20s)`.
@@ -708,7 +711,7 @@ installed by hand.
    `~/.mcp`, the gateway user's) and one for the agents on the VM, wired
    into them, and one for your computer, in `~/.mcp/clients/client.token`
    (read it with `sudo cat`; the home's Connection says where). More
-   computers: Local settings' **n** (or `mcp-sync client <name>`), sent as
+   computers: Connect's **n** (or `mcp-sync client <name>`), sent as
    `Authorization: Bearer <token>`; **d** there revokes one. Neither shows a token: it goes to
    `~/.mcp/clients/<name>.token`. Your
    computer only ever talks to the gateway: the servers' own tokens
@@ -834,7 +837,7 @@ installed by hand.
    skill's folder or a file in it is a link, that place is skipped and
    the run says so. Skill names must be lowercase letters, digits and
    hyphens.
-   **Turning skills off**: the home's Skills tab lists every skill in
+   **Turning skills off**: Agents › Skills lists every skill in
    either folder (yardo's, yardo's but edited, or not yardo's), and space
    on one, or on All skills, marks it off or on; `a` applies. From a shell:
    `sudo yardo skills` lists them, `sudo yardo skills off|on [<skill>…]`
@@ -847,7 +850,7 @@ installed by hand.
    you chose for it. If another copy of the same name was put in a skills
    folder meanwhile, turning it on leaves both and says which is in the way.
    **Skills and MCP servers from elsewhere** are held and checked before
-   they're installed. `n` on the Skills tab, or `sudo yardo skills add
+   they're installed. `n` on Agents › Skills, or `sudo yardo skills add
    owner/repo[/path][@ref]`, fetches a GitHub repository at a fixed
    commit; MCP servers › Add › Custom, or `sudo yardo mcp add
    <image | https URL | spec file>`, pulls an image by its digest (never
@@ -888,7 +891,7 @@ installed by hand.
    held. Installed, it's recorded with its source, pin and findings, and
    what you OK'd: an update shows only what's new since; mcp-sync
    registers a server from elsewhere only while its spec is the one you
-   approved, and a skill reads as checked on the Skills tab. Check it, on
+   approved, and a skill reads as checked on Agents › Skills. Check it, on
    a skill another tool put there, turns it off while a copy is checked.
    Then Claude reads it: `claude -p` with your own Claude Code login (no
    API key; it uses your plan, a cent or so on the quick model), as you,
@@ -960,7 +963,7 @@ installed by hand.
    port 10080), Caddy passes `/inbox/` to it, and Claude Code's
    `CLAUDE.md` and Codex's `AGENTS.md` get a Screenshots section, so "my
    last screenshot" means the newest file there. Its link is on the
-   home's Connection panel, in Local settings and in `yardo connect`.
+   home's Connection panel, in Connect and in `yardo connect`.
    Removing it leaves `~/inbox` as it is.
 5. **VPN logins** (in Tailscale's and NetBird's rows): the Tailscale login (an auth key, or `sudo tailscale
    up` later), the NetBird login (a setup key, on NetBird's cloud or your
@@ -1102,8 +1105,8 @@ changes before using it; don't alternate between versions.
 own MCPJungle gateway (`mcpjungle@<user>`, on port 8080, 8081, …), wired into
 their own agents.
 
-**History** shows setup and removal results, newest first. Open the History
-tab, press `/` and enter an item ID to filter (`Enter` on an empty filter
+**History** shows setup and removal results, newest first. Open Settings ›
+History, press `/` and enter an item ID to filter (`Enter` on an empty filter
 clears it). Use `]` and `[` to page, or `c` to compare live state. From
 the terminal, run `sudo yardo history`, `sudo yardo history docker` or
 `sudo yardo --user ada history`. On a Mac omit `sudo`.
@@ -1182,7 +1185,7 @@ home too. At home Tailscale finds the
 direct path over your LAN, so it's as fast as the LAN; away it goes
 through the tunnel. The name and address don't change when the laptop
 changes network, so ssh, known_hosts and VS Code Remote-SSH keep one host.
-Local settings' SSH row (and `yardo connect`) has the name and a ready
+Connect's SSH row (and `yardo connect`) has the name and a ready
 `~/.ssh/config` block (one `Host`, `HostKeyAlias`, keep-alives), **c**
 copies it; tmux on the VM keeps sessions across sleep. Things to avoid:
 - The VM's LAN address: VPN-only services (the MCP gateway, container
@@ -1218,7 +1221,7 @@ traffic to the local network go out the way they did before (a routing
 table of yardo's, set up each time the tunnel comes up), so ssh over the
 LAN still works, and Tailscale and NetBird keep their own routes.
 
-**Network and Local settings.** The home's **Connection** panel has the
+**Network and Connect.** The home's **Connection** panel has the
 short version (`ssh vm`, `docker context use vm`, the gateway's URL and
 where its token is). The **Network** tab is the machine's side:
 
@@ -1259,7 +1262,7 @@ where its token is). The **Network** tab is the machine's side:
   and the key alone on a line), until the host reads working on Tools or
   you dismiss it with **d**.
 
-The **Local settings** tab is your computer's side:
+The **Connect** tab is your computer's side:
 
 - **All of it, one script**: `ssh you@vm sudo yardo connect --script >
   yardo-vm.sh`, read it, then `sh yardo-vm.sh` on your computer. It adds

@@ -29,23 +29,23 @@ func skillsMenu() (*Menu, *[][]MCPAct) {
 	return m, ran
 }
 
-// The home has a Skills tab; its list shows each skill, where it's from
+// The home's Agents tab has the skills; their list shows each skill, where it's from
 // and whether it's on.
 func TestMenuSkills(t *testing.T) {
 	m, _ := skillsMenu()
 	v := ansi.Strip(m.View())
-	for _, want := range []string{"[Skills]", "All skills", "2 of 3", "archify", "not checked", "grill-me", "yardo's", "humanizer", "edited since", "○ off", "For Claude Code"} {
+	for _, want := range []string{"[Agents]", "Skills", "All skills", "2 of 3", "archify", "not checked", "grill-me", "yardo's", "humanizer", "edited since", "○ off", "For Claude Code"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q:\n%s", want, v)
 		}
 	}
 	mk(m, "q")
-	if m.screen != "home" || m.rows()[m.sel].id != "skills" {
+	if m.screen != "home" || m.rows()[m.sel].id != "agents" {
 		t.Errorf("q: on %s", m.screen)
 	}
 	m = testMenu(true)
-	if slices.ContainsFunc(m.rows(), func(r menuRow) bool { return r.id == "skills" }) {
-		t.Error("a Skills tab with no skills")
+	if slices.ContainsFunc(m.rows(), func(r menuRow) bool { return r.id == "agents" }) {
+		t.Error("an Agents tab with no skills")
 	}
 }
 
@@ -143,7 +143,7 @@ func TestMenuSkillsElsewhere(t *testing.T) {
 }
 
 // A checked skill changed since offers Restore and Check it again; one
-// with an update offers Update it; the home's Skills row says so.
+// with an update offers Update it; the home's Agents tab says so.
 func TestMenuSkillsDriftUpdate(t *testing.T) {
 	m := testMenu(true)
 	m.info.Skills = []SkillRow{
@@ -151,8 +151,8 @@ func TestMenuSkillsDriftUpdate(t *testing.T) {
 		{Name: "b-new", Source: "checked", Checked: "2026-11-24", Update: strings.Repeat("c", 40)},
 	}
 	m = NewMenu(m.info, "", m.items, nil, true)
-	i := slices.IndexFunc(m.rows(), func(r menuRow) bool { return r.id == "skills" })
-	if i < 0 || m.rows()[i].note != "Check a-drift again · update available: b-new" {
+	i := slices.IndexFunc(m.rows(), func(r menuRow) bool { return r.id == "agents" })
+	if i < 0 || m.rows()[i].note != "Check a-drift again · Skills: update available: b-new" {
 		t.Errorf("home's row: %+v", m.rows())
 	}
 	m.openTab("skills")

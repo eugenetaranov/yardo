@@ -793,8 +793,12 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 							}
 						}
 						board = &ui.BoardResult{Kind: ui.BoardApply, Settings: res.Settings}
-						// Who can reach this machine's settings come back to Network.
-						for _, k := range []string{"mcp", "ports", "sshnew"} {
+						// Who can reach this machine's settings come back to
+						// Network, accepting new hosts' keys to Settings.
+						if _, ok := res.Settings["sshnew"]; ok {
+							back = "settings"
+						}
+						for _, k := range []string{"mcp", "ports"} {
 							if _, ok := res.Settings[k]; ok {
 								back = "network"
 							}

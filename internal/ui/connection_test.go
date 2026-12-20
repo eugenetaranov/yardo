@@ -134,15 +134,15 @@ func TestConnectionView(t *testing.T) {
 		c.Show(LocalTab)
 		c.sel = 0
 		l := ansi.Strip(c.View())
-		for _, want := range []string{"Home › Local settings", "To use this machine", "All of it", "sh yardo-vm.sh", "SSH", "Claude Code",
+		for _, want := range []string{"Home › Connect", "To use this machine", "All of it", "sh yardo-vm.sh", "SSH", "Claude Code",
 			"Once per computer", "iTerm2 clipboard", "Gateway tokens", "~/.mcp/clients/laptop.token", "c copy"} {
 			if !strings.Contains(l, want) {
-				t.Errorf("%d columns: Local settings lacks %q:\n%s", w, want, l)
+				t.Errorf("%d columns: Connect lacks %q:\n%s", w, want, l)
 			}
 		}
 		for _, gone := range []string{"Networks", "Keys to add", "Laptop", "From your"} {
 			if strings.Contains(l, gone) {
-				t.Errorf("%d columns: Local settings has %q:\n%s", w, gone, l)
+				t.Errorf("%d columns: Connect has %q:\n%s", w, gone, l)
 			}
 		}
 		// In order: All of it, SSH, Claude Code, Once per computer, the clipboard, the tokens.
@@ -383,8 +383,8 @@ func TestOSC52(t *testing.T) {
 	}
 }
 
-// Network and Local settings open their tabs; q comes back home, onto
-// the tab; the strip and 1–9 go between them, each keeping its row.
+// Network and Connect open their tabs; q comes back home, onto
+// the tab; the strip and 1–7 go between them, each keeping its row.
 // Enter on Who can reach this machine opens the menu's screen, its q back on
 // Network.
 func TestAppConnection(t *testing.T) {
@@ -395,7 +395,7 @@ func TestAppConnection(t *testing.T) {
 	for _, row := range []string{NetTab, LocalTab} {
 		goTo(a, row)
 		v := ansi.Strip(a.View())
-		if !a.onConn || a.Conn.tab != row || !strings.Contains(v, map[string]string{NetTab: "[Network]", LocalTab: "[Local settings]"}[row]) ||
+		if !a.onConn || a.Conn.tab != row || !strings.Contains(v, map[string]string{NetTab: "[Network]", LocalTab: "[Connect]"}[row]) ||
 			!strings.Contains(v, map[string]string{NetTab: "Local network", LocalTab: "ada@10.0.0.5"}[row]) {
 			t.Fatalf("%s: not on its tab:\n%s", row, v)
 		}
@@ -408,8 +408,8 @@ func TestAppConnection(t *testing.T) {
 	_, ids := a.Menu.navTabs()
 	ak(a, fmt.Sprint(slices.Index(ids, NetTab)+1))
 	ak(a, fmt.Sprint(slices.Index(ids, LocalTab)+1))
-	if !a.onConn || a.Conn.tab != LocalTab || !strings.Contains(a.View(), "[Local settings]") {
-		t.Errorf("1–9:\n%s", a.View())
+	if !a.onConn || a.Conn.tab != LocalTab || !strings.Contains(a.View(), "[Connect]") {
+		t.Errorf("1–7:\n%s", a.View())
 	}
 	ak(a, fmt.Sprint(slices.Index(ids, NetTab)+1))
 	a.Conn.focus("access")

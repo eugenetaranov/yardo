@@ -92,7 +92,7 @@ func TestAppHop(t *testing.T) {
 	}
 }
 
-// The tabs along the top, on every screen: 1 to 9 jump to them (not
+// The tabs along the top, on every screen: 1 to 7 jump to them (not
 // while typing, or in a question), a click opens one; the body starts
 // under them, its clicks too.
 func TestAppNav(t *testing.T) {
@@ -373,7 +373,7 @@ func TestAppChrome(t *testing.T) {
 	ak(a, "a")
 	v := a.View()
 	ls := strings.Split(v, "\n")
-	if !strings.Contains(ls[len(ls)-2], "Nothing queued") || !strings.Contains(ls[len(ls)-1], "? keys") || !strings.Contains(ls[len(ls)-1], "q home") {
+	if !strings.Contains(ls[len(ls)-2], "Nothing queued") || !strings.Contains(ls[len(ls)-1], "? keys") || !strings.Contains(ls[len(ls)-1], "esc home") {
 		t.Errorf("flash took the footer:\n%s", v)
 	}
 	if strings.Contains(v, " >[") {
@@ -708,5 +708,34 @@ func TestAppReloadUpdates(t *testing.T) {
 	reload(true)
 	if a.Board.items[1].Pending != "" {
 		t.Errorf("reload after updating: terraform %q", a.Board.items[1].Pending)
+	}
+}
+
+// Seven tabs at most, in the strip's order, fitting 80 columns; 7 is
+// Settings. The footer's back is esc, but on the home, where q quits.
+func TestAppSevenTabs(t *testing.T) {
+	a := testApp()
+	a.Menu.items = append(a.Menu.items, &BoardItem{ID: "mcpjungle", Picked: true, State: "ok"})
+	a.Menu.setups = []Setup{{ID: "ssh", What: "SSH", How: "ssh vm"}}
+	a.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	_, ids := a.Menu.navTabs()
+	if s := strings.Join(ids, " "); s != "home tools accounts agents net local settings" {
+		t.Fatalf("tabs: %s", s)
+	}
+	ls := strings.Split(ansi.Strip(a.View()), "\n")
+	if !strings.Contains(ls[1], "Home") || !strings.Contains(ls[1], "Settings") || strings.Contains(ls[1], "›") {
+		t.Errorf("the strip at 80 columns: %q", ls[1])
+	}
+	if !strings.HasSuffix(strings.TrimRight(ls[len(ls)-1], " "), "q quit") {
+		t.Errorf("home's footer: %q", ls[len(ls)-1])
+	}
+	ak(a, "7")
+	ls = strings.Split(ansi.Strip(a.View()), "\n")
+	if a.Menu.screen != "settings" || !strings.HasSuffix(strings.TrimRight(ls[len(ls)-1], " "), "esc back") {
+		t.Errorf("7: on %s, %q", a.Menu.screen, ls[len(ls)-1])
+	}
+	a.Menu.info.Mac = true
+	if _, ids := a.Menu.navTabs(); slices.Contains(ids, NetTab) {
+		t.Errorf("Network on a Mac: %v", ids)
 	}
 }
