@@ -108,10 +108,16 @@ items = ["python", "node", "go"]
 [[choice]]
 id = "docker"
 title = "Docker"
-note = "and the MCP gateway, which runs in it"
 kind = "toggle"
-items = ["docker", "docker-ports", "mcpjungle-install", "mcpjungle"]
+items = ["docker", "docker-ports"]
 on = ["on"]
+
+[[choice]]
+id = "mcp"
+title = "MCP gateway"
+note = "MCPJungle; brings Docker"
+kind = "toggle"
+items = ["mcpjungle-install", "mcpjungle"]
 
 [[choice]]
 id = "k8s"
@@ -139,14 +145,12 @@ id = "agents"
 title = "Coding agents"
 kind = "multi"
 items = ["claude", "codex", "gemini", "opencode", "aider", "goose", "omp", "agentkeys"]
-on = ["claude"]
 
 [[choice]]
 id = "githost"
 title = "Git hosts"
 kind = "multi"
 items = ["github", "gitlab", "bitbucket"]
-on = ["github"]
 
 [[choice]]
 id = "mac"

@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
@@ -25,34 +26,75 @@ func keys() *huh.KeyMap {
 }
 
 // ErrBack is returned when the user goes back (shift+tab) from a prompt
-// AllowBack armed.
+// while Guided.
 var ErrBack = errors.New("back")
 
-// back: the next prompt goes back on shift+tab.
-var back bool
+// GuidedKeys are the keys every guided prompt shows under it.
+const GuidedKeys = "enter next · shift+tab back · esc quit setup"
 
-// AllowBack has the next prompt (only it) return ErrBack on shift+tab:
-// the first question after a screen goes back to it.
-func AllowBack(on bool) { back = on }
+// guided: prompts go back on shift+tab, and say so.
+var guided bool
+
+// asked counts the prompts shown.
+var asked int
+
+// Guided has every prompt, until Guided(false), return ErrBack on
+// shift+tab and show GuidedKeys under it: a first run's steps. It
+// returns what it was.
+func Guided(on bool) bool {
+	was := guided
+	guided = on
+	return was
+}
+
+// Asked is how many prompts have been shown: a step that showed none
+// was skipped.
+func Asked() int { return asked }
+
+// hinted is a form with a line of keys under it.
+type hinted struct {
+	*huh.Form
+	keys string
+}
+
+func (h hinted) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m, cmd := h.Form.Update(msg)
+	h.Form = m.(*huh.Form)
+	return h, cmd
+}
+
+func (h hinted) View() string {
+	if h.State != huh.StateNormal {
+		return h.Form.View()
+	}
+	return h.Form.View() + "\n  " + muted.Render(h.keys) + "\n"
+}
 
 func run(f huh.Field) error {
+	asked++
 	form := huh.NewForm(huh.NewGroup(f)).WithTheme(tui.Theme()).WithKeyMap(keys()).WithShowHelp(false)
+	if !guided {
+		err := form.Run()
+		if errors.Is(err, huh.ErrUserAborted) {
+			return ErrQuit
+		}
+		return err
+	}
+	// As huh's Run does, with the keys under it and shift+tab going back.
 	wentBack := false
-	if back {
-		back = false
-		form = form.WithProgramOptions(tea.WithFilter(func(_ tea.Model, msg tea.Msg) tea.Msg {
+	form.SubmitCmd, form.CancelCmd = tea.Quit, tea.Interrupt
+	m, err := tea.NewProgram(hinted{form, GuidedKeys}, tea.WithOutput(os.Stderr), tea.WithReportFocus(),
+		tea.WithFilter(func(_ tea.Model, msg tea.Msg) tea.Msg {
 			if k, ok := msg.(tea.KeyMsg); ok && k.Type == tea.KeyShiftTab {
 				wentBack = true
 				return tea.QuitMsg{}
 			}
 			return msg
-		}))
-	}
-	err := form.Run()
+		})).Run()
 	switch {
 	case wentBack:
 		return ErrBack
-	case errors.Is(err, huh.ErrUserAborted):
+	case errors.Is(err, tea.ErrInterrupted) || m != nil && m.(hinted).State == huh.StateAborted:
 		return ErrQuit
 	}
 	return err
