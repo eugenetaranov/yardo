@@ -24,7 +24,7 @@ func (m *Menu) quickActions() []menuRow {
 	case slices.ContainsFunc(m.items, func(i *BoardItem) bool { return i.ID == "mcpjungle" }):
 		out = append(out, menuRow{id: "qa:mcpsetup", label: "Set up MCP servers", note: "the gateway your coding agents reach their tools through"})
 	}
-	if slices.ContainsFunc(m.settingsRows(), func(r menuRow) bool { return r.id == "aws" }) {
+	if has("accounts") {
 		out = append(out, menuRow{id: "qa:aws", label: "+ Add AWS profile", note: "an SSO login, a role or keys, for the AWS CLI"})
 	}
 	if has("accounts") {

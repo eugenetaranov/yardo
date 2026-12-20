@@ -105,7 +105,7 @@ func TestMenuHome(t *testing.T) {
 // Needs you's rows go where each is done: a fix and a value to Tools'
 // Updates tab on the tool's row, nothing queued; the updates there,
 // queued; the keys to Network's; a skill to its screen; the last run's
-// failure to Last run. ↓ goes in, ↑ from the first out, one row at a
+// failure to Settings' Last run. ↓ goes in, ↑ from the first out, one row at a
 // time; tab along it and past the last out.
 func TestMenuNeedsYou(t *testing.T) {
 	m := testMenu(false)
@@ -121,13 +121,13 @@ func TestMenuNeedsYou(t *testing.T) {
 	if got := strings.Join(ids, " "); got != "why fix:docker key:keys:OPENAI_API_KEY updates keys skill:pdf held:skill:web" {
 		t.Errorf("needs: %s", got)
 	}
-	// Skills count: a tab mark, and the status line's number.
+	// Skills count: a tab mark (on Agents), and the status line's number.
 	v := ansi.Strip(m.View())
-	if !strings.Contains(v, "Skills ▲") || !strings.Contains(v, "7 things need you") || !strings.Contains(v, "Network ○") {
+	if !strings.Contains(v, "Agents ▲") || !strings.Contains(v, "7 things need you") || !strings.Contains(v, "Network ○") {
 		t.Errorf("marks:\n%s", v)
 	}
 	// One to a line, narrow: each with the tab it's on.
-	for _, want := range [][2]string{{"Check pdf again", "Skills"}, {"Review web", "Skills"}, {"Add 1 key to github.com", "Network"}, {"See why the last run failed", "Last run"}, {"Install 1 update", "Tools"}} {
+	for _, want := range [][2]string{{"Check pdf again", "Agents"}, {"Review web", "Agents"}, {"Add 1 key to github.com", "Network"}, {"See why the last run failed", "Settings"}, {"Install 1 update", "Tools"}} {
 		if l := lineWith(v, want[0]+" "); !strings.HasPrefix(l, "│") || !strings.HasSuffix(strings.TrimRight(l, " │"), want[1]) {
 			t.Errorf("%s: %q", want[0], l)
 		}
@@ -338,7 +338,7 @@ func TestMenuAccess(t *testing.T) {
 // The home's Connection panel is Local settings' everyday setups (SSH,
 // Docker, the gateway, pages), what to type and, lined up after it, the
 // key fact, from the same rows: the rest (All of it, Claude Code, the clipboard) aren't on
-// it. It isn't a stop: Local settings opens the screen (the app's).
+// it. It isn't a stop: Connect opens the screen (the app's).
 func TestHomeConnect(t *testing.T) {
 	m := testMenu(false)
 	m.setups = []Setup{
@@ -351,7 +351,7 @@ func TestHomeConnect(t *testing.T) {
 	}
 	m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
 	v := ansi.Strip(m.View())
-	for _, want := range []string{"─ Connection ", "Local settings has the rest", "SSH      ssh vm                        ada@vm.ts.net", "MCP      http://vm.ts.net:8081/mcp     token: sudo cat ~/.mcp/clients/client.token",
+	for _, want := range []string{"─ Connection ", "Connect has the rest", "SSH      ssh vm                        ada@vm.ts.net", "MCP      http://vm.ts.net:8081/mcp     token: sudo cat ~/.mcp/clients/client.token",
 		"Inbox    http://vm.ts.net:9081/inbox/  drop or paste screenshots for your agents"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("home lacks %q:\n%s", want, v)
@@ -442,22 +442,22 @@ func onNeed(m *Menu, id string) {
 	m.need = slices.IndexFunc(m.needList(), func(r menuRow) bool { return r.id == id })
 }
 
-// The home's MCP servers row (with the gateway only) opens the list:
+// The home's Agents tab (with the gateway) opens the MCP servers' list:
 // yardo's servers with their type and state, the ones found in ~/.mcp,
 // then Add a server.
 func TestMenuMCPList(t *testing.T) {
-	if strings.Contains(testMenu(true).View(), "MCP servers") {
-		t.Error("an MCP servers row without the gateway")
+	if strings.Contains(testMenu(true).View(), "Agents") {
+		t.Error("an Agents tab without the gateway or skills")
 	}
 	m := mcpMenu()
 	// The ones that need you mark the tab; the panel lists them all.
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "MCP servers 4 ○") || !strings.Contains(v, "MCP servers") ||
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Agents ○") || !strings.Contains(v, "MCP servers") ||
 		!strings.Contains(v, "● github") || !strings.Contains(v, "+ 1 more in ~/.mcp") {
 		t.Errorf("home:\n%s", v)
 	}
-	m.openTab("mcp")
+	m.openTab("agents")
 	v := m.View()
-	for _, want := range []string{"[MCP servers", "needs JIRA_API_TOKEN", "didn't register", "Also in ~/.mcp", "grafana-test", "· not on yardo's list",
+	for _, want := range []string{"[Agents", "MCP servers", "needs JIRA_API_TOKEN", "didn't register", "Also in ~/.mcp", "grafana-test", "· not on yardo's list",
 		"+ Add a server", "<name>__<tool>"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("list lacks %q:\n%s", want, v)
@@ -684,7 +684,7 @@ func TestMenuMCPServer(t *testing.T) {
 	}
 }
 
-// esc goes back a screen at a time, home onto the MCP servers row; from
+// esc goes back a screen at a time, home onto the Agents tab; from
 // the board, the list's esc goes back to it. Open shows a toast.
 func TestMenuMCPBack(t *testing.T) {
 	m := mcpMenu()
@@ -696,7 +696,7 @@ func TestMenuMCPBack(t *testing.T) {
 			t.Fatalf("esc: on %s, want %s", m.screen, want)
 		}
 	}
-	if m.rows()[m.sel].id != "mcp" {
+	if m.rows()[m.sel].id != "agents" {
 		t.Errorf("home on %q", m.rows()[m.sel].id)
 	}
 	m = mcpMenu().Open("mcp", "jira-work deleted.", true)
@@ -1317,8 +1317,8 @@ func TestMenuMCPOrphans(t *testing.T) {
 	if !strings.Contains(v, "▲ 3 orphaned containers · MCP servers › c") || !strings.Contains(v, "MCP servers") {
 		t.Errorf("home:\n%s", v)
 	}
-	if _, ok := m.needs()["mcp"]; !ok {
-		t.Error("the MCP servers tab isn't marked")
+	if _, ok := m.needs()["agents"]; !ok {
+		t.Error("the Agents tab isn't marked")
 	}
 	if !strings.Contains(v, "Clean up 3 orphaned containers") {
 		t.Errorf("Needs you's row:\n%s", v)
@@ -1423,17 +1423,19 @@ func TestMenuMCPConfirmAll(t *testing.T) {
 	}
 }
 
-// Last run: a tab, its screen saying when and how it went; on a failure,
-// marked, and Needs you's first, its screen with the failing step's
-// output and the log.
+// Last run: a row of Settings' Activity, its screen saying when and how
+// it went; on a failure, Settings marked, and Needs you's first, its
+// screen with the failing step's output and the log; q back to Settings.
 func TestMenuLastRun(t *testing.T) {
 	m := testMenu(true)
 	m.info.LastRun = &LastRun{When: "today at 14:05", OK: true, Lines: []RunLine{{Status: "ok", Text: "Go"}}}
-	if v := m.View(); strings.Contains(v, "See why the last run failed") || !strings.Contains(v, "Last run") {
+	if v := m.View(); strings.Contains(v, "See why the last run failed") || !slices.ContainsFunc(m.settingsRows(), func(r menuRow) bool { return r.id == "lastrun" && r.head == "Activity" }) {
 		t.Errorf("worked:\n%s", v)
 	}
-	m.openTab("lastrun")
-	if v := ansi.Strip(m.View()); m.screen != "lastrun" || !strings.Contains(v, "today at 14:05  ✓ it worked") {
+	m.openTab("settings")
+	m.sel = slices.IndexFunc(m.settingsRows(), func(r menuRow) bool { return r.id == "lastrun" })
+	mk(m, "enter")
+	if v := ansi.Strip(m.View()); m.screen != "lastrun" || !strings.Contains(v, "[Settings") || !strings.Contains(v, "today at 14:05  ✓ it worked") {
 		t.Errorf("worked, its screen:\n%s", v)
 	}
 	m = testMenu(true)
@@ -1441,18 +1443,18 @@ func TestMenuLastRun(t *testing.T) {
 		Lines: []RunLine{{Status: "ok", Text: "Go"}, {Status: "fail", Text: "apt: one transaction failed", Tail: []string{"E: Unable to locate package nope"}}},
 		Notes: []string{"Docker: log out and in"}}
 	m = NewMenu(m.info, "", m.items, nil, true)
-	if m.needList()[m.need].id != "why" || !strings.Contains(ansi.Strip(m.View()), "Last run ✗") {
+	if m.needList()[m.need].id != "why" || !strings.Contains(ansi.Strip(m.View()), "Settings ✗") {
 		t.Fatalf("not on its row in Needs you:\n%s", m.View())
 	}
 	mk(m, "enter")
 	v := m.View()
-	for _, want := range []string{"[Last run", "yesterday at 09:12", "✗ apt: one transaction failed", "E: Unable to locate package nope", "Docker: log out and in", "/var/log/yardo.log"} {
+	for _, want := range []string{"[Settings", "Last run", "yesterday at 09:12", "✗ apt: one transaction failed", "E: Unable to locate package nope", "Docker: log out and in", "/var/log/yardo.log"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("Last run lacks %q:\n%s", want, v)
 		}
 	}
 	mk(m, "q")
-	if m.screen != "home" {
+	if m.screen != "settings" || m.settingsRows()[m.sel].id != "lastrun" {
 		t.Errorf("q: on %s", m.screen)
 	}
 }
@@ -1620,5 +1622,93 @@ func TestMacTabs(t *testing.T) {
 		if has == mac {
 			t.Errorf("Mac %v: Network tab %v", mac, has)
 		}
+	}
+}
+
+// Agents is the MCP servers and the skills: the tab opens the servers,
+// tab goes to the skills and back (the switch over them says which, a
+// click on it too), not with skills changed and not applied; esc goes
+// home onto Agents. With only one of them, no switch.
+func TestMenuAgents(t *testing.T) {
+	m := mcpMenu()
+	if m.agentsSwitch() != "" || slices.ContainsFunc(m.Keys(), func(k Key) bool { return k.Key == "tab" }) {
+		t.Error("a switch with no skills")
+	}
+	m.info.Skills = []SkillRow{{Name: "pdf", Source: "checked"}}
+	m.openTab("agents")
+	v := ansi.Strip(m.View())
+	if m.screen != "mcp" || !strings.Contains(v, "MCP servers  ·  Skills") || m.Path() != "Home › Agents › MCP servers" {
+		t.Fatalf("Agents: on %s, %s:\n%s", m.screen, m.Path(), v)
+	}
+	if !slices.Contains(m.Keys(), Key{Key: "tab", What: "Skills"}) {
+		t.Errorf("keys: %+v", m.Keys())
+	}
+	mk(m, "tab")
+	if m.screen != "skills" || m.Path() != "Home › Agents › Skills" || m.tabOf() != "agents" {
+		t.Fatalf("tab: on %s", m.screen)
+	}
+	mk(m, " ")
+	mk(m, "tab")
+	if m.screen != "skills" || !strings.Contains(m.Toast(), "Apply first") {
+		t.Errorf("tab with a skill changed: on %s, %q", m.screen, m.Toast())
+	}
+	m.unstageSkills()
+	mk(m, "tab")
+	if m.screen != "mcp" {
+		t.Errorf("tab back: on %s", m.screen)
+	}
+	m.View()
+	if n := slices.IndexFunc(m.Hits(), func(h Hit) bool { return h.Key == "tab" }); n < 0 || m.Hits()[n].Y0 != 1 {
+		t.Errorf("no click on the switch: %+v", m.Hits())
+	}
+	mk(m, "esc")
+	if m.screen != "home" || m.rows()[m.sel].id != "agents" {
+		t.Errorf("esc: on %s, %s", m.screen, m.rows()[m.sel].id)
+	}
+}
+
+// Settings has its sections: Look & shell, Git & SSH (the git name, and
+// accepting new hosts' keys, out of Network's Who can reach this
+// machine) and Activity (Last run, History); each row opens its screen,
+// esc comes back onto it.
+func TestMenuSettingsSections(t *testing.T) {
+	m := testMenu(true)
+	m.items = append(m.items, &BoardItem{ID: "gitid", Label: "Git identity", Picked: true, State: "ok", Changes: [][2]string{{"Git name", "git"}}})
+	m.settings = append(m.settings, &BoardSetting{Key: "sshnew", Label: "Accept new hosts' SSH keys", Section: GitSection, Value: "off",
+		Choices: [][2]string{{"off", "ask me (ssh's way)"}, {"on", "accept new, refuse changed"}}})
+	m.info.LastRun = &LastRun{When: "today at 14:05", OK: true}
+	m.info.History = func(string, int) ([]string, error) { return []string{"setup · ok"}, nil }
+	if slices.ContainsFunc(m.access(), func(s *BoardSetting) bool { return s.Key == "sshnew" }) {
+		t.Error("new hosts' keys on Who can reach this machine")
+	}
+	var got []string
+	for _, r := range m.settingsRows() {
+		got = append(got, r.head+"/"+r.id)
+	}
+	if s := strings.Join(got, " "); s != "Look & shell/look Git & SSH/change:git /gitssh Activity/lastrun /history" {
+		t.Errorf("rows: %s", s)
+	}
+	m.openTab("settings")
+	v := ansi.Strip(m.View())
+	for _, want := range []string{"Look & shell", "Git & SSH", "Accept new hosts' SSH keys  ask me (ssh's way)", "Activity", "History"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("Settings lacks %q:\n%s", want, v)
+		}
+	}
+	for _, id := range []string{"gitssh", "history", "lastrun"} {
+		m.screen, m.sel = "settings", slices.IndexFunc(m.settingsRows(), func(r menuRow) bool { return r.id == id })
+		mk(m, "enter")
+		if m.screen != id || m.tabOf() != "settings" || !strings.HasPrefix(m.Path(), "Home › Settings › ") {
+			t.Errorf("%s: on %s, %s", id, m.screen, m.Path())
+		}
+		mk(m, "esc")
+		if m.screen != "settings" || m.settingsRows()[m.sel].id != id {
+			t.Errorf("%s: esc on %s", id, m.screen)
+		}
+	}
+	m.screen, m.sel = "settings", slices.IndexFunc(m.settingsRows(), func(r menuRow) bool { return r.id == "gitssh" })
+	mk(m, "enter", "right", "a")
+	if !m.ended || m.result.Kind != MenuApply || m.result.Settings["sshnew"] != "on" {
+		t.Errorf("apply: %+v", m.result)
 	}
 }

@@ -85,7 +85,7 @@ func (m *Menu) accKey(k string, up, down, back bool) tea.Cmd {
 		return m.quit(MenuResult{Kind: MenuGit, ID: "enter"})
 	case k == "enter" && r.kind == "k8s":
 		c := m.info.Kube[r.n]
-		m.toast = fmt.Sprintf("%s is in %s: a Kubernetes MCP server picks it (MCP servers › Add › Kubernetes).", c.Name, c.Note)
+		m.toast = fmt.Sprintf("%s is in %s: a Kubernetes MCP server picks it (Agents › MCP servers › Add › Kubernetes).", c.Name, c.Note)
 	}
 	return nil
 }

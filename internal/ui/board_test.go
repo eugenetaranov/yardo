@@ -278,11 +278,11 @@ func TestBoardOpen(t *testing.T) {
 // From the menu, q goes home, the queue kept; alone, q asks first.
 func TestBoardFromMenu(t *testing.T) {
 	b := testBoard(false)
-	if v := b.View(); !strings.Contains(v, "q quit") || strings.Contains(v, "q home") {
+	if v := b.View(); !strings.Contains(v, "q quit") || strings.Contains(v, "esc home") {
 		t.Errorf("standalone footer:\n%s", v)
 	}
 	b.SetFromMenu(true)
-	if v := b.View(); !strings.Contains(v, "q home") || strings.Contains(v, "q quit") {
+	if v := b.View(); !strings.Contains(v, "esc home") || strings.Contains(v, "q quit") {
 		t.Errorf("from the menu footer:\n%s", v)
 	}
 	b.Open("group:System")

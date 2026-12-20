@@ -161,7 +161,7 @@ func paste(w io.Writer, indent string, lines ...string) {
 func printConnect(w io.Writer, a *answers.Answers, addrs []address, ts *steps.TSStatus, term string, tokens []string, pages bool) {
 	host, _ := os.Hostname()
 	ctxName := strings.SplitN(host, ".", 2)[0]
-	// The lines to paste are Local settings'.
+	// The lines to paste are Connect's.
 	ss := laptopSetups(a, addrs, tokens, true, pages, ctxName)
 	fmt.Fprintf(w, "Connecting to %s from your laptop (as %s)\n\n", host, a.User)
 	fmt.Fprintln(w, "This machine's addresses:")

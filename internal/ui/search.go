@@ -57,11 +57,9 @@ func (m *Menu) everything() []found {
 		act(fmt.Sprintf("Install %s", plural(n, "update", "updates")), "Tools › Updates, each queued", "update upgrade newer",
 			func() tea.Cmd { return m.quit(MenuResult{Kind: MenuUpdatesTab}) })
 	}
-	if slices.ContainsFunc(m.settingsRows(), func(r menuRow) bool { return r.id == "aws" }) {
-		act("Manage AWS profiles", "add, edit, delete or log in", "aws profile sso login account",
-			func() tea.Cmd { return m.quit(MenuResult{Kind: MenuAWS}) })
-	}
 	if slices.ContainsFunc(m.rows(), func(r menuRow) bool { return r.id == "accounts" }) {
+		act("Manage AWS profiles", "Accounts: add, edit, delete or log in", "aws profile sso login account",
+			func() tea.Cmd { m.open("accounts"); return nil })
 		act("Manage Git accounts", "hosts, keys and identities", "git github gitlab ssh key identity account",
 			func() tea.Cmd { return m.quit(MenuResult{Kind: MenuGit}) })
 	}
@@ -78,11 +76,9 @@ func (m *Menu) everything() []found {
 		act("Turn skills on or off", "Skills: space on one, a applies", "skill disable enable off on",
 			func() tea.Cmd { m.open("skills"); return nil })
 	}
-	for _, r := range m.rows() {
-		if r.id == "lastrun" {
-			act("Last run", "how it went, and its log", "log history failed error run",
-				func() tea.Cmd { m.open("lastrun"); return nil })
-		}
+	if m.info.LastRun != nil {
+		act("Last run", "how it went, and its log", "log history failed error run",
+			func() tea.Cmd { m.open("lastrun"); return nil })
 	}
 	// The MCP servers there are: their state is found too ("token" finds
 	// the ones that need one).

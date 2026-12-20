@@ -264,13 +264,13 @@ var changes = map[string][2]string{
 
 // sshAcceptNew is the Settings row for accepting new hosts' SSH keys.
 func sshAcceptNew(a *answers.Answers) *ui.BoardSetting {
-	return &ui.BoardSetting{Key: "sshnew", Label: "Accept new hosts' SSH keys", Value: cmp.Or(a.SSHAcceptNew, "off"), Choices: [][2]string{
+	return &ui.BoardSetting{Key: "sshnew", Label: "Accept new hosts' SSH keys", Section: ui.GitSection, Value: cmp.Or(a.SSHAcceptNew, "off"), Choices: [][2]string{
 		{"off", "ask me (ssh's way)"}, {"on", "accept new, refuse changed"}}}
 }
 
 // screen is what the menu and the board show: every item, ticked when
 // picked, with its health; the settings (who can reach what, the look);
-// Network's and Local settings' (conn).
+// Network's and Connect's (conn).
 type screen struct {
 	info     ui.HomeInfo
 	sub      string

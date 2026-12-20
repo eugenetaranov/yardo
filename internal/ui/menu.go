@@ -20,9 +20,9 @@ import (
 // Needs you first ("Start Docker", "Fill in OPENAI_API_KEY", "Install 3
 // updates"), each a row that goes where it's done; and along the top, on
 // every screen, the tabs that open everything else: Tools (the board),
-// MCP servers, Skills, Network, Local settings, Settings and Last run (1
-// to 9 jump to them), each with something in it that needs you carrying
-// its mark. Typing on the home searches the tools. Each tab opens one
+// Accounts, Agents (the MCP servers and the skills), Network, Connect and
+// Settings (1 to 7 jump to them), each with something in it that needs
+// you carrying its mark. Typing on the home searches the tools. Each tab opens one
 // focused screen; q comes back. On the home, q quits. It's one of the
 // app's views (see App).
 
@@ -95,11 +95,13 @@ type MenuResult struct {
 }
 
 // menuRow is one of the home's (or Settings') rows: item and input are
-// what a fix or fill-in row acts on.
+// what a fix or fill-in row acts on; head, the heading of the section a
+// Settings row starts.
 type menuRow struct {
 	id, label, note string
 	item            *BoardItem
 	input           string
+	head            string
 }
 
 // UpdatesMsg is a check for newer versions, done: each item's (by ID),
@@ -143,11 +145,11 @@ type Menu struct {
 	rv       *review
 	rvFrom   string
 
-	screen string // home, settings, access, look, shell, lastrun, mcp, mcp:server, mcp:add, mcp:name, skills, skills:skill, review
+	screen string // home, settings, access, look, shell, gitssh, lastrun, mcp, mcp:server, mcp:add, mcp:name, skills, skills:skill, review
 	sel    int
 	// need is the home's cursor in Needs you (-1: on the tabs, at sel).
 	need int
-	// setups are Local settings' (the app's Connection's): the home's
+	// setups are Connect's (the app's Connection's): the home's
 	// Connection panel says the everyday ones.
 	setups []Setup
 	// The MCP screens: the server and catalog row chosen, the name typed
@@ -208,6 +210,10 @@ func (m *Menu) changed() map[string]string {
 // access are the settings Who can reach this machine shows: who can reach what.
 func (m *Menu) access() []*BoardSetting { return m.section("") }
 
+// GitSection is git's and ssh's settings' Section (accepting new hosts'
+// keys): Settings' Git & SSH.
+const GitSection = "__git__"
+
 // section are the settings in section (LookSection: the accent colour).
 func (m *Menu) section(sec string) []*BoardSetting {
 	var out []*BoardSetting
@@ -226,6 +232,8 @@ func (m *Menu) choices() []*BoardSetting {
 		return m.section(LookSection)
 	case "shell":
 		return m.section(ShellSection)
+	case "gitssh":
+		return m.section(GitSection)
 	}
 	return m.access()
 }
@@ -380,19 +388,15 @@ func (m *Menu) needList() []menuRow {
 }
 
 // needTab is the tab along the top what needs you (by its row's id) is
-// on: the last run's failure on Last run, the MCP servers' on MCP
-// servers, the skills' on Skills, the keys to add on Network, the rest
-// (fixes, values, updates) on Tools.
+// on: the last run's failure on Settings (its Last run), the MCP
+// servers' and the skills' on Agents, the keys to add on Network, the
+// rest (fixes, values, updates) on Tools.
 func needTab(id string) string {
 	switch {
 	case id == "why":
-		return "lastrun"
-	case strings.HasPrefix(id, "held:skill:"):
-		return "skills"
-	case strings.HasPrefix(id, "mcp"), strings.HasPrefix(id, "held:mcp:"):
-		return "mcp"
-	case strings.HasPrefix(id, "skill:"):
-		return "skills"
+		return "settings"
+	case strings.HasPrefix(id, "mcp"), strings.HasPrefix(id, "held:"), strings.HasPrefix(id, "skill:"):
+		return "agents"
 	case id == "keys":
 		return NetTab
 	}
@@ -452,6 +456,11 @@ func (m *Menu) openTab(id string) tea.Cmd {
 		return m.quit(MenuResult{Kind: MenuTools})
 	case NetTab, LocalTab:
 		return m.quit(MenuResult{Kind: MenuConnection, ID: id})
+	case "agents":
+		id = "skills"
+		if m.hasMCP() {
+			id = "mcp"
+		}
 	}
 	m.open(id)
 	return nil
@@ -468,10 +477,10 @@ func (m *Menu) queued() int {
 	return n
 }
 
-// rows are the home's tabs: Tools, MCP servers (with the gateway), Skills
-// (when there are any), Network, Local settings (with something to set
-// up), Settings and Last run. A tab's note starts with what on it needs
-// you.
+// rows are the home's tabs: Tools, Accounts, Agents (the MCP servers,
+// with the gateway, and the skills, when there are any), Network,
+// Connect (with something to set up) and Settings. A tab's note starts
+// with what on it needs you.
 func (m *Menu) rows() []menuRow {
 	need := m.needs()
 	tab := func(id, label, note string) menuRow {
@@ -522,6 +531,9 @@ func (m *Menu) rows() []menuRow {
 	}
 	out = append(out, tab("tools", "Tools", tools))
 	out = append(out, tab("accounts", "Accounts", m.accountsNote()))
+	// Agents: what the coding agents get, the MCP servers' and the
+	// skills' notes said one after the other.
+	var agents []string
 	if m.hasMCP() {
 		var names []string
 		off := 0
@@ -542,7 +554,7 @@ func (m *Menu) rows() []menuRow {
 				note += fmt.Sprintf(" · %d off", off)
 			}
 		}
-		out = append(out, tab("mcp", "MCP servers", note))
+		agents = append(agents, "MCP servers: "+note)
 	}
 	if n := len(m.info.Skills); n > 0 {
 		on := 0
@@ -566,31 +578,72 @@ func (m *Menu) rows() []menuRow {
 		if len(upd) > 0 {
 			note = "update available: " + strings.Join(upd, ", ")
 		}
-		out = append(out, tab("skills", "Skills", note))
+		agents = append(agents, "Skills: "+note)
+	}
+	if len(agents) > 0 {
+		out = append(out, tab("agents", "Agents", strings.Join(agents, " · ")))
 	}
 	if !m.info.Mac {
 		out = append(out, tab(NetTab, "Network", "what this machine is on: start, stop, add, remove · who can reach what · keys to add"))
 	}
 	if len(m.setups) > 0 {
-		out = append(out, tab(LocalTab, "Local settings", "to use this machine from your computer: SSH, Docker, Claude Code, Codex, pages · c copies"))
+		out = append(out, tab(LocalTab, "Connect", "to use this machine from your computer: SSH, Docker, Claude Code, Codex, pages · c copies"))
 	}
-	out = append(out, tab("settings", "Settings", "AWS profiles, git, prompt, look"))
+	note := "look, shell, git & SSH"
 	if l := m.info.LastRun; l != nil {
-		out = append(out, tab("lastrun", "Last run", fmt.Sprintf("%s · %s", l.When, l.say())))
+		note += fmt.Sprintf(" · last run %s · %s", l.When, l.say())
 	}
-	if m.info.History != nil {
-		out = append(out, tab("history", "History", "Past runs and what changed"))
+	return append(out, tab("settings", "Settings", note))
+}
+
+// agentsTabs are the Agents tab's two screens, as they're there: the MCP
+// servers (with the gateway), the skills (when there are any).
+func (m *Menu) agentsTabs() []string {
+	var out []string
+	if m.hasMCP() {
+		out = append(out, "mcp")
+	}
+	if len(m.info.Skills) > 0 {
+		out = append(out, "skills")
 	}
 	return out
+}
+
+// agentsSwitch is the line over the Agents tab's screens when it has
+// both: each one's name, the one shown in the accent colour.
+func (m *Menu) agentsSwitch() string {
+	as := m.agentsTabs()
+	if len(as) < 2 {
+		return ""
+	}
+	cur, _, _ := strings.Cut(m.screen, ":")
+	var out []string
+	for _, a := range as {
+		name := map[string]string{"mcp": "MCP servers", "skills": "Skills"}[a]
+		if a == cur {
+			out = append(out, accentBd.Render(name))
+		} else {
+			out = append(out, muted.Render(name))
+		}
+	}
+	return "  " + strings.Join(out, muted.Render("  ·  ")) + muted.Render("    tab switches")
 }
 
 // changeLabels name the answers Settings can change (BoardItem.Changes'
 // keys); the MCP servers have their own row.
 var changeLabels = map[string]string{"git": "Git name and email", "prompt": "Shell prompt", "dotfiles": "Dotfiles repo"}
 
-// settingsRows are Settings' rows.
+// settingsRows are Settings' rows, in sections: Look & shell, Git & SSH
+// (the git name, accepting new hosts' keys) and Activity (Last run,
+// History).
 func (m *Menu) settingsRows() []menuRow {
 	var out []menuRow
+	// head starts a section with the rows after n, when there are any.
+	head := func(n int, h string) {
+		if n < len(out) {
+			out[n].head = h
+		}
+	}
 	// now is what ss are set to; named, each says its name (a row named
 	// after its one setting says only its value).
 	now := func(ss []*BoardSetting, named bool) string {
@@ -620,17 +673,40 @@ func (m *Menu) settingsRows() []menuRow {
 		}
 		out = append(out, menuRow{id: "shell", label: label, note: now(ss, len(ss) > 1)})
 	}
-	for _, i := range m.items {
-		if !i.Picked {
-			continue
-		}
-		for _, c := range i.Changes {
-			if l, ok := changeLabels[c[1]]; ok {
-				out = append(out, menuRow{id: "change:" + c[1], label: l, note: "asks, then applies it again", item: i})
+	change := func(git bool) {
+		for _, i := range m.items {
+			if !i.Picked {
+				continue
+			}
+			for _, c := range i.Changes {
+				if l, ok := changeLabels[c[1]]; ok && (c[1] == "git") == git {
+					out = append(out, menuRow{id: "change:" + c[1], label: l, note: "asks, then applies it again", item: i})
+				}
 			}
 		}
 	}
-	return append(out, menuRow{id: "aws", label: "AWS profiles", note: "add, edit, delete or log in"})
+	change(false)
+	head(0, "Look & shell")
+	// Git & SSH: the name on commits, then ssh's trust in new hosts.
+	n := len(out)
+	change(true)
+	if gs := m.section(GitSection); len(gs) > 0 {
+		label := gs[0].Label
+		if len(gs) > 1 {
+			label = "SSH"
+		}
+		out = append(out, menuRow{id: "gitssh", label: label, note: now(gs, len(gs) > 1)})
+	}
+	head(n, "Git & SSH")
+	n = len(out)
+	if l := m.info.LastRun; l != nil {
+		out = append(out, menuRow{id: "lastrun", label: "Last run", note: fmt.Sprintf("%s · %s", l.When, l.say())})
+	}
+	if m.info.History != nil {
+		out = append(out, menuRow{id: "history", label: "History", note: "past runs and what changed"})
+	}
+	head(n, "Activity")
+	return out
 }
 
 // Short is a label without its details: what's in parentheses, or after
@@ -766,7 +842,7 @@ func (m *Menu) move(n int) {
 		if m.need >= 0 {
 			m.need = clamp(m.need+n, 0, len(m.homeList())-1)
 		}
-	case "settings", "access", "look", "shell", "mcp:server", "mcp:add", "mcp:spec", "lastrun", "history", "skills:skill", "search", "accounts":
+	case "settings", "access", "look", "shell", "gitssh", "mcp:server", "mcp:add", "mcp:spec", "lastrun", "history", "skills:skill", "search", "accounts":
 		m.sel = clamp(m.sel+n, -toEnd, toEnd)
 	case "skills":
 		m.sel = clamp(m.sel+n, -1, len(m.info.Skills)-1)
@@ -817,7 +893,7 @@ func (m *Menu) normalize() {
 		m.need = clamp(m.need, -1, len(m.homeList())-1)
 	case "settings":
 		m.sel = clamp(m.sel, 0, len(m.settingsRows())-1)
-	case "access", "look", "shell":
+	case "access", "look", "shell", "gitssh":
 		m.sel = clamp(m.sel, 0, len(m.choices())) // Apply is the last
 	case "lastrun":
 		m.sel = clamp(m.sel, 0, max(0, len(m.lastRunLines(m.width))-m.listRoom()))
@@ -870,7 +946,7 @@ func (m *Menu) open(screen string) {
 	case "history":
 		m.history = historyView{}
 		m.loadHistory()
-	case "access", "look", "shell":
+	case "access", "look", "shell", "gitssh":
 		m.pick = map[string]string{}
 	case "mcp":
 		m.sortMCP()
@@ -878,7 +954,8 @@ func (m *Menu) open(screen string) {
 }
 
 // back goes up a screen (Settings' own go back to it, Who can reach this machine to
-// Network, the rest home), onto the row of the screen it came from.
+// Network, the rest home), onto the row of the screen it came from (an
+// Agents screen, onto Agents).
 func (m *Menu) back() {
 	from := m.screen
 	m.screen, m.sel, m.dialog, m.need = "home", 0, nil, -1
@@ -888,8 +965,10 @@ func (m *Menu) back() {
 	}
 	rows := m.rows
 	switch from {
-	case "look", "shell":
+	case "look", "shell", "gitssh", "lastrun", "history":
 		m.screen, rows = "settings", m.settingsRows
+	case "mcp", "skills":
+		from = "agents"
 	}
 	for n, r := range rows() {
 		if r.id == from {
@@ -913,13 +992,13 @@ func (m *Menu) checkUpdates() tea.Cmd {
 }
 
 // unapplied says why the screen can't be left by a tab or u: changes not
-// applied (Skills, Who can reach this machine, Look, Shell), or a review open; "" when
+// applied (Skills, Who can reach this machine, Look, Shell, Git & SSH), or a review open; "" when
 // it can.
 func (m *Menu) unapplied() string {
 	switch {
 	case len(m.skPend) > 0:
 		return "Apply first (a), or turn back what you changed."
-	case (m.screen == "access" || m.screen == "look" || m.screen == "shell") && len(m.changed()) > 0:
+	case slices.Contains([]string{"access", "look", "shell", "gitssh"}, m.screen) && len(m.changed()) > 0:
 		return "Apply first (a), or q to leave without the changes."
 	case m.screen == "review" && m.rv != nil:
 		return "Leave the review first (esc): what's held stays held."
@@ -942,6 +1021,17 @@ func (m *Menu) key(k string) tea.Cmd {
 	// esc only says so. up and down move; normalize keeps the cursor on a
 	// row.
 	back := k == "esc" || k == "q"
+	// tab goes between the Agents tab's two screens.
+	if (m.screen == "mcp" || m.screen == "skills") && (k == "tab" || k == "shift+tab") {
+		if as := m.agentsTabs(); len(as) > 1 {
+			if why := m.unapplied(); why != "" {
+				m.toast = why
+				return nil
+			}
+			m.open(as[(slices.Index(as, m.screen)+1)%len(as)])
+		}
+		return nil
+	}
 	switch m.screen {
 	case "history":
 		m.historyKey(k, up, down, back)
@@ -949,7 +1039,7 @@ func (m *Menu) key(k string) tea.Cmd {
 		if m.need >= 0 {
 			return m.needKey(k, up, down)
 		}
-		// The tabs are the app's (←→, 1–9, a click); here, Needs you.
+		// The tabs are the app's (←→, 1–7, a click); here, Needs you.
 		switch {
 		case (down || k == "tab") && len(m.homeList()) > 0:
 			m.need = 0
@@ -971,14 +1061,12 @@ func (m *Menu) key(k string) tea.Cmd {
 			m.sel--
 		case down:
 			m.sel++
-		case k == "enter" && r.id == "aws":
-			return m.quit(MenuResult{Kind: MenuAWS})
 		case k == "enter" && strings.HasPrefix(r.id, "change:"):
 			return m.quit(MenuResult{Kind: MenuChange, ID: r.item.ID, Change: strings.TrimPrefix(r.id, "change:")})
 		case k == "enter":
 			m.open(r.id)
 		}
-	case "access", "look", "shell":
+	case "access", "look", "shell", "gitssh":
 		as := m.choices()
 		n := len(as)
 		leaving := m.leaving
@@ -1136,22 +1224,27 @@ func (m *Menu) Path() string {
 			return "Home › Settings › " + ss[0].Label
 		}
 		return "Home › Settings › Shell"
+	case "gitssh":
+		if gs := m.section(GitSection); len(gs) == 1 {
+			return "Home › Settings › " + gs[0].Label
+		}
+		return "Home › Settings › SSH"
 	case "lastrun":
-		return "Home › Last run"
+		return "Home › Settings › Last run"
 	case "search":
 		return "Home › Search"
 	case "history":
-		return "Home › History"
+		return "Home › Settings › History"
 	case "accounts":
 		return "Home › Accounts"
 	case "skills", "skills:skill":
-		return "Home › " + m.skillsPath()
+		return "Home › Agents › " + m.skillsPath()
 	case "review":
 		if m.rv != nil {
 			return "Home › " + m.rv.Path()
 		}
 	}
-	return "Home › " + m.mcpPath()
+	return "Home › Agents › " + m.mcpPath()
 }
 
 // Back is what q does.
@@ -1189,7 +1282,7 @@ func (m *Menu) Keys() []Key {
 		return []Key{{Key: "u", What: "updates"}, {Key: "/", What: "search", Keep: true}}
 	case "settings":
 		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "open"}}
-	case "access", "look", "shell":
+	case "access", "look", "shell", "gitssh":
 		return []Key{{Key: "↑↓", What: "setting"}, {Key: "←→ space", What: "choose"}, {Key: "a", What: "apply", On: len(m.changed()) > 0}}
 	case "lastrun":
 		return []Key{{Key: "↑↓", What: "scroll"}}
@@ -1200,14 +1293,29 @@ func (m *Menu) Keys() []Key {
 		return []Key{{Key: "↑↓", What: "scroll"}, {Key: "/", What: "item ID"}, {Key: "] [", What: "older/newer"}, {Key: "c", What: "compare"}}
 	case "accounts":
 		return m.accountsKeys()
-	case "skills", "skills:skill":
+	case "skills":
+		return m.agentsKeys(m.skillsKeys())
+	case "skills:skill":
 		return m.skillsKeys()
 	case "review":
 		if m.rv != nil {
 			return m.rv.Keys()
 		}
+	case "mcp":
+		return m.agentsKeys(m.mcpKeys())
 	}
 	return m.mcpKeys()
+}
+
+// agentsKeys are an Agents screen's keys, with tab to the other one when
+// there are two.
+func (m *Menu) agentsKeys(keys []Key) []Key {
+	as := m.agentsTabs()
+	if len(as) < 2 {
+		return keys
+	}
+	other := as[(slices.Index(as, m.screen)+1)%len(as)]
+	return append(keys, Key{Key: "tab", What: map[string]string{"mcp": "MCP servers", "skills": "Skills"}[other]})
 }
 
 // Help are the screen's keys, for the keys screen.
@@ -1247,10 +1355,16 @@ func (m *Menu) Body(w, h int) string {
 		rs := m.settingsRows()
 		col := labelCol(rs, w)
 		for n, r := range rs {
+			if r.head != "" {
+				if n > 0 {
+					add("")
+				}
+				add("  " + bold.Render(r.head))
+			}
 			m.hit(at(), 0, 0, m.selects(n))
 			add(m.row(n == m.sel, r, col, w)...)
 		}
-	case "access", "look", "shell":
+	case "access", "look", "shell", "gitssh":
 		as := m.choices()
 		for n, s := range as {
 			on := n == m.sel
@@ -1315,11 +1429,11 @@ func (m *Menu) Body(w, h int) string {
 		start := clamp(m.sel, 0, max(0, len(ls)-room))
 		add(ls[start:min(len(ls), start+room)]...)
 	case "mcp", "mcp:server", "mcp:add", "mcp:spec", "mcp:name":
-		add(m.mcpView(w, h-len(b))...)
+		add(m.agentsView(m.mcpView, w, h-len(b))...)
 	case "search":
 		add(m.searchView(w, h-len(b))...)
 	case "skills", "skills:skill":
-		add(m.skillsView(w, h-len(b))...)
+		add(m.agentsView(m.skillsView, w, h-len(b))...)
 	}
 	if m.dialog != nil {
 		dl := dialogLines(m.dialog, w, 0, nil)
@@ -1330,6 +1444,24 @@ func (m *Menu) Body(w, h int) string {
 		m.hits = dh
 	}
 	return strings.Join(b, "\n")
+}
+
+// agentsView is an Agents screen's lines, room tall, drawn by view: on
+// its list, under the switch between its two (view's hits moved down
+// to match; a click on the switch is tab).
+func (m *Menu) agentsView(view func(w, room int) []string, w, room int) []string {
+	sw := m.agentsSwitch()
+	if sw == "" || (m.screen != "mcp" && m.screen != "skills") {
+		return view(w, room)
+	}
+	n := len(m.hits)
+	ls := view(w, room-2)
+	for i := n; i < len(m.hits); i++ {
+		m.hits[i].Y0 += 2
+		m.hits[i].Y1 += 2
+	}
+	m.hits = append(m.hits, Hit{Y0: 1, Y1: 1, Key: "tab"})
+	return append([]string{sw, ""}, ls...)
 }
 
 // labelCol is how wide rs' labels are laid out: the longest, at least 25

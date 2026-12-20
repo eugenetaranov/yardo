@@ -17,7 +17,7 @@ import (
 // Connection is two tabs along the top. Network is how this machine is
 // connected: its networks, started, stopped, set up and removed from
 // here; who can reach what (Who can reach this machine, the menu's screen); and the
-// keys runs made, to add elsewhere. Local settings is what to set up on
+// keys runs made, to add elsewhere. Connect is what to set up on
 // your own computer to use it, and the MCP gateway's tokens. What needs
 // no typing runs in the background, the screen kept; a login's key and a
 // new profile leave it (ConnResult) and come back. It's one of the app's
@@ -124,7 +124,7 @@ type ConnHooks struct {
 type ConnResult struct{ Do, ID string }
 
 // connRow is one of the screen's rows: on Network, kind net, add (a
-// profile), access (a setting) or key; on Local settings, setup, once,
+// profile), access (a setting) or key; on Connect, setup, once,
 // token or newtoken; n its index in its list.
 type connRow struct {
 	kind string
@@ -162,7 +162,7 @@ func (connLink) forConn() {}
 // linkPoll is how often the screen looks whether a login by link is done.
 var linkPoll = 2 * time.Second
 
-// The tabs Connection is: Network and Local settings, by id.
+// The tabs Connection is: Network and Connect, by id.
 const (
 	NetTab   = "net"
 	LocalTab = "local"
@@ -233,7 +233,7 @@ func (c *Connection) focus(kind string) {
 // Path is where the screen is: its tab.
 func (c *Connection) Path() string {
 	if c.tab == LocalTab {
-		return "Home › Local settings"
+		return "Home › Connect"
 	}
 	return "Home › Network"
 }
@@ -1032,7 +1032,7 @@ func (c *Connection) netLines(w int, add func(int, ...string), head func(string,
 	}
 }
 
-// localLines are Local settings': what to set up on your computer (All
+// localLines are Connect's: what to set up on your computer (All
 // of it first), what's once per computer, the gateway's tokens; add,
 // head and mark are Body's.
 func (c *Connection) localLines(w int, add func(int, ...string), head func(string, string), mark func(int, string, int) string) {
