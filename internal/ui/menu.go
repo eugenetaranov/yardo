@@ -785,7 +785,7 @@ func (m *Menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case n == 0:
 			m.toast = "No updates: everything is current."
 		case m.asked:
-			m.toast = plural(n, "update", "updates") + " found: they're on Tools › Updates."
+			m.toast = plural(n, "update", "updates") + " found: they're on Tools › To do."
 		}
 		m.asked = false
 		m.normalize()
@@ -1325,7 +1325,7 @@ func (m *Menu) Help() []Key {
 		return []Key{{Key: "←→", What: "along the tabs at the top"},
 			{Key: "↓ tab", What: "into Needs you, then Quick actions (↑ back to the tabs, esc too)"},
 			{Key: "enter", What: "open the tab, or go where the thing that needs you is done"},
-			{Key: "u", What: "Tools' Updates tab; with nothing there, check for updates"}, {Key: "a letter, /", What: "search everything: actions, MCP servers, skills, tools, settings"}, {Key: "q", What: "quit"}}
+			{Key: "u", What: "Tools › To do; with nothing there, check for updates"}, {Key: "a letter, /", What: "search everything: actions, MCP servers, skills, tools, settings"}, {Key: "q", What: "quit"}}
 	case "review":
 		if m.rv != nil {
 			return m.rv.Help()

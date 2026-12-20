@@ -237,7 +237,7 @@ var sharedKeys = []Key{
 	{Key: "←→ h l", What: "the tab along the top before or after this one"},
 	{Key: "tab", What: "the next section, or Tools' next tab"},
 	{Key: "1–7", What: "the tabs along the top, by number"},
-	{Key: "u", What: "Tools' Updates tab (nothing there: check for updates)"},
+	{Key: "u", What: "Tools › To do (nothing there: check for updates)"},
 	{Key: "enter", What: "open, or act on the row"},
 	{Key: "?", What: "these keys"},
 	{Key: "esc q", What: "back; on the home, q quits"},

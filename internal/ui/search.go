@@ -54,7 +54,7 @@ func (m *Menu) everything() []found {
 		act(strings.TrimPrefix(q.label, "+ "), q.note, words, func() tea.Cmd { return m.doQuick(id) })
 	}
 	if n := len(m.filter(newer)); n > 0 {
-		act(fmt.Sprintf("Install %s", plural(n, "update", "updates")), "Tools › Updates, each queued", "update upgrade newer",
+		act(fmt.Sprintf("Install %s", plural(n, "update", "updates")), "Tools › To do, each queued", "update upgrade newer",
 			func() tea.Cmd { return m.quit(MenuResult{Kind: MenuUpdatesTab}) })
 	}
 	if slices.ContainsFunc(m.rows(), func(r menuRow) bool { return r.id == "accounts" }) {
@@ -123,7 +123,7 @@ func (m *Menu) everything() []found {
 		if i.Picked {
 			note = "installed"
 		}
-		out = append(out, found{"Tools", i.Label, note, i.Label + " " + i.ID, func() tea.Cmd {
+		out = append(out, found{"Tools", i.Label, note, i.Label + " " + i.ID + " " + i.About, func() tea.Cmd {
 			return m.quit(MenuResult{Kind: MenuTools, Search: &id})
 		}})
 	}
