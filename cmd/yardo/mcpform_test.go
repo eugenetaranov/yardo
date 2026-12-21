@@ -112,3 +112,42 @@ func TestDatabaseCredentialsStayMasked(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPFormRetryPreservesCredentials(t *testing.T) {
+	spec := &mcp.Spec{Name: "mysql", Keys: []string{"MYSQL_PORT", "MYSQL_PASS"}}
+	n := 0
+	k := &asker{envRead: func(string) ([]byte, error) { return nil, nil }, form: func(_, intro string, fs []*ui.Field) error {
+		n++
+		switch n {
+		case 1:
+			fs[0].Value = "65536"
+			fs[1].Value = "private"
+		case 2:
+			if !strings.Contains(intro, "65535") || strings.Contains(intro, "private") || fs[1].Value != "private" {
+				t.Fatal("lost or exposed secret on retry")
+			}
+			fs[0].Value = "3306"
+		default:
+			t.Fatal("form failed to recover")
+		}
+		return nil
+	}}
+	_, _, ok, err := k.askForm(context.Background(), spec, "mysql")
+	if err != nil || !ok || n != 2 {
+		t.Fatalf("%d %v %v", n, ok, err)
+	}
+	for _, f := range []*ui.Field{{URL: true, Value: "https://"}, {Value: "key\nOTHER=value"}} {
+		if fieldIssue([]*ui.Field{f}) == "" {
+			t.Error("accepted invalid field")
+		}
+	}
+}
+
+func TestAWSManualKeysVisible(t *testing.T) {
+	s := &mcp.Spec{Name: "aws", Optional: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}}
+	for _, f := range mcpFields(s, nil) {
+		if f.Advanced || !f.Required || !f.Secret {
+			t.Errorf("manual credentials hidden or unmasked: %+v", f)
+		}
+	}
+}

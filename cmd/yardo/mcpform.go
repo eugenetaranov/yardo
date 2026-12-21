@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/eugenetaranov/yardo/internal/mcp"
@@ -30,7 +32,7 @@ func fieldLabel(spec, key string) string {
 	}
 	for n, w := range words {
 		switch {
-		case acronyms[w]:
+		case w == "" || acronyms[w]:
 		case n == 0:
 			words[n] = w[:1] + strings.ToLower(w[1:])
 		default:
@@ -53,6 +55,18 @@ func mcpFields(s *mcp.Spec, env []byte) []*ui.Field {
 		}
 		f := &ui.Field{Key: key, Label: fieldLabel(s.Name, key), Help: strings.Join(help, "\n"), Advanced: advanced,
 			Secret: mcp.IsSecret(key), Required: slices.Contains(s.Required, key), URL: strings.HasSuffix(key, "_URL")}
+		// Reaching the generic AWS form means the user chose separate keys.
+		// Keep their inputs and any conflicting profile visible together.
+		if s.Name == "aws" {
+			switch key {
+			case "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY":
+				f.Advanced = false
+				f.Required = true
+			case "AWS_PROFILE":
+				f.Advanced = false
+				f.Help = "Clear this profile to use separate keys. To change an existing key pair to a profile, remove the keys in the settings file first."
+			}
+		}
 		v := steps.EnvGet(env, key)
 		if f.Secret {
 			f.Kept = v != ""
@@ -97,6 +111,41 @@ func mcpChanges(fields []*ui.Field, env []byte) [][2]string {
 	return out
 }
 
+// Validate without including user input in messages, even for non-secret fields.
+func fieldIssue(fields []*ui.Field) string {
+	var profile, keys bool
+	for _, f := range fields {
+		if strings.ContainsAny(f.Value, "\r\n\x00") {
+			return f.Label + " must fit on one line."
+		}
+		v := strings.TrimSpace(f.Value)
+		if f.Key == "AWS_PROFILE" && v != "" {
+			profile = true
+		}
+		if f.Key == "AWS_ACCESS_KEY_ID" && f.Required && (v != "" || f.Kept) {
+			keys = true
+		}
+		if v == "" {
+			continue
+		}
+		switch {
+		case f.URL:
+			u, err := url.Parse(v)
+			if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+				return f.Label + " needs an HTTP or HTTPS address including a host."
+			}
+		case strings.HasSuffix(f.Key, "_PORT"):
+			if port, err := strconv.ParseUint(v, 10, 16); err != nil || port == 0 {
+				return f.Label + " must be a number from 1 to 65535."
+			}
+		}
+	}
+	if profile && keys {
+		return "Clear the profile to use separate AWS keys, or press Esc to cancel."
+	}
+	return ""
+}
+
 // Choices when required values are left empty.
 const (
 	fillInNow   = "Go back and fill them in"
@@ -120,9 +169,14 @@ func (k *asker) askForm(ctx context.Context, s *mcp.Spec, name string) (kv [][2]
 		form = ui.Form
 	}
 	intro := strings.TrimSpace(s.Description + "\n\nEsc leaves its settings as they were. For every option at once: Open its settings file, on its screen.")
+	issue := ""
 	for {
-		if err := form(name+": its settings", intro, fields); err != nil {
+		if err := form(name+": its settings", issue+intro, fields); err != nil {
 			return nil, "", false, err
+		}
+		if issue = fieldIssue(fields); issue != "" {
+			issue += "\n\n"
+			continue
 		}
 		miss := missing(fields)
 		if len(miss) == 0 {
