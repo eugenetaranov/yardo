@@ -109,3 +109,18 @@ func TestMCPDoKube(t *testing.T) {
 		t.Errorf("writes: %q %v", c.says("k"), c.env())
 	}
 }
+
+func TestKubeOptionHonorsSavedFile(t *testing.T) {
+	cs := []kubeContext{{file: "config", name: "prod"}, {file: "team", name: "prod"}, {file: "team", name: "dev", current: true}}
+	for _, tc := range []struct{ context, file, want string }{
+		{"prod", "~/.kube/team", cs[1].label()},
+		{"", "~/.kube/team", cs[2].label()},
+		{"dev", "", cs[2].label()},
+		{"", "", cs[0].label()},
+		{"prod", "~/.kube/missing", kubeOwnFile},
+	} {
+		if got := defaultKubeOption(cs, "k8s-prod", tc.context, tc.file); got != tc.want {
+			t.Errorf("%+v got %s", tc, got)
+		}
+	}
+}

@@ -156,7 +156,7 @@ func TestMCPCreateProfile(t *testing.T) {
 			profiles = []awsProfile{{name: "old"}}
 		}
 		created := false
-		p, ok, err := chooseMCPProfile("aws", func() []awsProfile { return profiles }, func() error {
+		p, ok, err := chooseMCPProfile("aws", "", func() []awsProfile { return profiles }, func() error {
 			created = true
 			profiles = append(profiles, awsProfile{name: "new", kind: "SSO"})
 			return nil
@@ -178,7 +178,7 @@ func TestMCPCreateProfile(t *testing.T) {
 // A server named after a profile has it chosen first.
 func TestMCPProfileNamedAfter(t *testing.T) {
 	ps := []awsProfile{{name: "development", kind: "SSO"}, {name: "Production", kind: "SSO"}}
-	p, ok, err := chooseMCPProfile("aws-production", func() []awsProfile { return ps }, func() error { return nil },
+	p, ok, err := chooseMCPProfile("aws-production", "", func() []awsProfile { return ps }, func() error { return nil },
 		func(_ string, _ []string, def string) (string, error) { return def, nil })
 	if err != nil || !ok || p.name != "Production" {
 		t.Errorf("got %+v, %v, %v", p, ok, err)
@@ -218,5 +218,15 @@ func TestAccounts(t *testing.T) {
 	}
 	if len(kube) != 2 || kube[0].Name != "staging" || kube[0].State != "current" || kube[0].Note != "~/.kube/config" {
 		t.Errorf("kube: %+v", kube)
+	}
+}
+
+func TestProfileSelectionHonorsCurrentAccount(t *testing.T) {
+	ps := []awsProfile{{name: "first"}, {name: "development"}, {name: "production"}}
+	for _, current := range []string{"development", "missing"} {
+		p, ok, err := chooseMCPProfile("aws-production", current, func() []awsProfile { return ps }, nil, func(_ string, _ []string, def string) (string, error) { return def, nil })
+		if err != nil || current == "development" && (!ok || p.name != current) || current == "missing" && ok {
+			t.Fatalf("%s: %+v %v %v", current, p, ok, err)
+		}
 	}
 }

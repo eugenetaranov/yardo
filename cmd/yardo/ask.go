@@ -58,6 +58,8 @@ type asker struct {
 	edit    func(name string) (bool, error)
 	mcpSync func(args ...string) error
 	cleanup func() (int, error)
+	// MCP defaults when starting from Accounts. The user still confirms the choice.
+	mcpAccount, mcpKubeconfig string
 	// awsPick, kubePick and mcpEnv are seams too: askAWS's and askKube's
 	// picks (ok false: its settings open instead), and setting keys in a
 	// server's env.

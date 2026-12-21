@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eugenetaranov/yardo/internal/steps"
 	"github.com/eugenetaranov/yardo/internal/ui"
 	"gopkg.in/yaml.v3"
 )
@@ -177,6 +178,22 @@ func (c kubeChoice) says(name string) string {
 	return fmt.Sprintf("%s uses the context %s in ~/.kube/%s: %s. (Later: sudo yardo mcp edit %s)", name, c.context, c.file, what, name)
 }
 
+// The same context name can appear in more than one kubeconfig.
+func defaultKubeOption(cs []kubeContext, name, context, file string) string {
+	for _, c := range cs {
+		if file != "" && file != "~/.kube/"+c.file {
+			continue
+		}
+		if context != "" && context == c.name || context == "" && file != "" && c.current || context == "" && file == "" && namedAfter(name, "k8s", c.name) {
+			return c.label()
+		}
+	}
+	if context != "" || file != "" || len(cs) == 0 {
+		return kubeOwnFile
+	}
+	return cs[0].label()
+}
+
 // askKube picks the context the Kubernetes server uses, from the
 // kubeconfigs under ~/.kube, and whether the agent may change things; ok
 // is false for another kubeconfig (or none to pick from): its settings
@@ -199,6 +216,12 @@ func (k *asker) askKube(ctx context.Context, name string) (kubeChoice, bool, err
 		fmt.Fprintf(k.out, "%s: no kubeconfigs under ~/.kube (aws eks update-kubeconfig makes one for EKS); its settings open instead.\n", name)
 		return kubeChoice{}, false, nil
 	}
+	env, _ := k.readEnv(ctx, name)
+	savedFile, savedContext := steps.EnvGet(env, "KUBECONFIG"), steps.EnvGet(env, "K8S_CONTEXT")
+	file, context := savedFile, savedContext
+	if k.mcpAccount != "" {
+		file, context = k.mcpKubeconfig, k.mcpAccount
+	}
 	var c kubeContext
 	for {
 		opts := make([]string, 0, len(cs)+2)
@@ -209,12 +232,7 @@ func (k *asker) askKube(ctx context.Context, name string) (kubeChoice, bool, err
 			opts = append(opts, kubeFindEKS)
 		}
 		opts = append(opts, kubeOwnFile)
-		def := opts[0]
-		for n, c := range cs {
-			if namedAfter(name, "k8s", c.name) {
-				def = opts[n]
-			}
-		}
+		def := defaultKubeOption(cs, name, context, file)
 		pick, err := ui.Choose(name+": the Kubernetes context it uses (from ~/.kube)", opts, def)
 		if err != nil || pick == kubeOwnFile {
 			return kubeChoice{}, false, err
@@ -240,8 +258,9 @@ func (k *asker) askKube(ctx context.Context, name string) (kubeChoice, bool, err
 			return kubeChoice{}, false, err
 		}
 	}
-	writes, err := ui.Confirm("Let the agent change things in this cluster?",
-		"Yes: apply, scale and delete too, as the kubeconfig's credentials allow. No: read-only tools only.", false)
+	allowWrites := savedFile == "~/.kube/"+c.file && savedContext == c.name && steps.EnvGet(env, "ALLOW_ONLY_READONLY_TOOLS") == "false"
+	writes, err := ui.Confirm("Let the agent change things in "+c.short()+"?",
+		"Yes: apply, scale and delete too, as the kubeconfig's credentials allow. No: read-only tools only.", allowWrites)
 	if err != nil {
 		return kubeChoice{}, false, err
 	}

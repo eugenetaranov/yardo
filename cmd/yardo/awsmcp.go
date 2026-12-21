@@ -115,7 +115,7 @@ const createAWSProfile = "+ Create AWS profile"
 
 // Reload after creation. SSO can create several profiles, so let the user
 // confirm the account before granting the server access to it.
-func chooseMCPProfile(name string, load func() []awsProfile, create func() error, choose func(string, []string, string) (string, error)) (awsProfile, bool, error) {
+func chooseMCPProfile(name, current string, load func() []awsProfile, create func() error, choose func(string, []string, string) (string, error)) (awsProfile, bool, error) {
 	ps := load()
 	preferred := ""
 	for {
@@ -126,9 +126,13 @@ func chooseMCPProfile(name string, load func() []awsProfile, create func() error
 		opts = append(opts, createAWSProfile, awsOwnKeys)
 		if preferred == "" {
 			preferred = opts[0]
-			// The profile the server was named after (aws-production).
+			// A saved or explicitly chosen account takes precedence over the
+			// instance name. Never silently substitute the first account.
+			if current != "" {
+				preferred = awsOwnKeys
+			}
 			for _, p := range ps {
-				if namedAfter(name, "aws", p.name) {
+				if current == p.name || current == "" && namedAfter(name, "aws", p.name) {
 					preferred = p.label()
 				}
 			}
@@ -164,7 +168,18 @@ func (k *asker) askAWS(ctx context.Context, name string) (awsChoice, bool, error
 	if k.awsPick != nil {
 		return k.awsPick(name)
 	}
-	p, ok, err := chooseMCPProfile(name, func() []awsProfile { return awsProfiles(homeOf(k.a.User)) }, func() error {
+	env, _ := k.readEnv(ctx, name)
+	saved := steps.EnvGet(env, "AWS_PROFILE")
+	current := k.mcpAccount
+	if current == "" {
+		current = saved
+	}
+	if steps.EnvGet(env, "AWS_ACCESS_KEY_ID") != "" || steps.EnvGet(env, "AWS_SECRET_ACCESS_KEY") != "" {
+		// These credentials override AWS_PROFILE. Preserve them unless
+		// the user explicitly removes them in the advanced editor.
+		return awsChoice{}, false, nil
+	}
+	p, ok, err := chooseMCPProfile(name, current, func() []awsProfile { return awsProfiles(homeOf(k.a.User)) }, func() error {
 		return userAWS(ctx, k.a.User, "profile", "add")
 	}, ui.Choose)
 	if err != nil || !ok {
@@ -178,12 +193,18 @@ func (k *asker) askAWS(ctx context.Context, name string) (awsChoice, bool, error
 	if awsconf.IsAdmin(who) {
 		role = "This one is an admin role: it can change or delete anything you can."
 	}
-	apis, err := ui.Confirm("Let the agent call AWS APIs in this account?",
-		fmt.Sprintf("Yes: it does what the role allows. %s No: read-only, AWS's docs and guides only.", role), true)
+	if who == "" {
+		role = "Sign-in failed. Check the profile and retry before enabling API access."
+	}
+	apis, err := ui.Confirm("Let the agent call AWS APIs using "+p.name+"?",
+		fmt.Sprintf("Yes: it does what the role allows. %s No: read-only, AWS's docs and guides only.", role), who != "" && saved == p.name && steps.EnvGet(env, "READ_OPERATIONS_ONLY") == "false")
 	if err != nil {
 		return awsChoice{}, false, err
 	}
 	c := awsChoice{profile: p.name, region: p.region, apis: apis}
+	if region := steps.EnvGet(env, "AWS_REGION"); saved == p.name && region != "" {
+		c.region = region
+	}
 	if c.region == "" {
 		c.region = "us-east-1"
 	}
