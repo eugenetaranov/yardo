@@ -85,3 +85,38 @@ func TestSearchOpensSelectedAccount(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchRestoresOriginAndGuardsDrafts(t *testing.T) {
+	a := testApp()
+	a.Menu.open("accounts")
+	ak(a, "down", "/", "query", "esc")
+	if a.Menu.screen != "accounts" || a.Menu.sel != 1 {
+		t.Fatal(a.View())
+	}
+	goTo(a, NetTab)
+	ak(a, "/")
+	if a.onConn || a.Menu.screen != "search" {
+		t.Fatal(a.View())
+	}
+	ak(a, "esc")
+	if !a.onConn || a.Conn.tab != NetTab {
+		t.Fatal(a.View())
+	}
+	a.onConn = false
+	a.Menu.open("access")
+	ak(a, "right", "/")
+	if a.Menu.screen != "access" || !strings.Contains(a.Menu.toast, "Apply first") {
+		t.Fatal(a.View())
+	}
+}
+
+func TestSearchHeldServerUsesReview(t *testing.T) {
+	m := mcpMenu()
+	m.info.MCP = append(m.info.MCP, MCPServer{Name: "pending-mcp", State: "held"})
+	m.sortMCP()
+	m.openSearch("pending-mcp")
+	mk(m, "enter")
+	if !m.ended || m.result.MCP.Do != "review" || m.result.MCP.Entry != "pending-mcp" {
+		t.Fatal(m.View())
+	}
+}

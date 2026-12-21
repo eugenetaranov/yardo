@@ -30,8 +30,30 @@ var searchGroups = []string{"Actions", "Accounts", "MCP servers", "Add an MCP se
 // perGroup is how many results a group shows at most.
 const perGroup = 6
 
+type searchOrigin struct {
+	screen    string
+	sel, need int
+}
+
+func (m *Menu) closeSearch() tea.Cmd {
+	from := m.searchFrom
+	m.query = nil
+	if from.screen == NetTab || from.screen == LocalTab {
+		return m.quit(MenuResult{Kind: MenuConnection, ID: from.screen})
+	}
+	m.screen, m.sel, m.need = cmpOr(from.screen, "home"), from.sel, from.need
+	return nil
+}
+
 // openSearch opens the search with q typed.
 func (m *Menu) openSearch(q string) {
+	if why := m.unapplied(); why != "" {
+		m.toast = why
+		return
+	}
+	if m.screen != "search" {
+		m.searchFrom = searchOrigin{m.screen, m.sel, m.need}
+	}
 	m.screen, m.sel, m.query, m.need = "search", 0, []rune(q), -1
 }
 
@@ -121,8 +143,8 @@ func (m *Menu) everything() []found {
 		words := strings.Join([]string{s.Name, s.Spec, s.About, mcpStateWords(s)}, " ")
 		out = append(out, found{"MCP servers", s.Name, mcpWord(s), words, func() tea.Cmd {
 			m.open("mcp")
-			m.mcpSel, m.screen, m.sel, m.serverFrom = n, "mcp:server", 0, ""
-			return nil
+			m.sel = n
+			return m.key("enter")
 		}})
 	}
 	if m.hasMCP() {
@@ -145,8 +167,8 @@ func (m *Menu) everything() []found {
 		}
 		out = append(out, found{"Skills", s.Name, note, "skill " + s.Name + " " + note, func() tea.Cmd {
 			m.open("skills")
-			m.skSel, m.screen, m.sel = n, "skills:skill", 0
-			return nil
+			m.sel = n
+			return m.key("enter")
 		}})
 	}
 	for _, i := range m.items {
@@ -266,15 +288,14 @@ func (m *Menu) searchKey(msg tea.KeyMsg) tea.Cmd {
 	case tea.KeyCtrlC:
 		return m.quit(MenuResult{Kind: MenuQuit})
 	case tea.KeyEsc:
-		m.screen, m.query, m.need = "home", nil, -1
+		return m.closeSearch()
 	case tea.KeyUp, tea.KeyShiftTab:
 		m.sel = max(0, m.sel-1)
 	case tea.KeyDown, tea.KeyTab:
 		m.sel = min(len(rs)-1, m.sel+1)
 	case tea.KeyBackspace, tea.KeyCtrlH:
 		if len(m.query) == 0 {
-			m.screen, m.need = "home", -1
-			return nil
+			return m.closeSearch()
 		}
 		m.query, m.sel = m.query[:len(m.query)-1], 0
 	case tea.KeyRunes, tea.KeySpace:

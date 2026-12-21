@@ -465,6 +465,13 @@ func (a *App) key(v tea.KeyMsg) tea.Cmd {
 			return a.send(v)
 		}
 		switch k {
+		case "/":
+			if a.onConn {
+				a.Menu.openSearch("")
+				a.Menu.searchFrom = searchOrigin{screen: a.Conn.tab}
+				a.onConn = false
+				return nil
+			}
 		case "?":
 			a.keys = true
 			return nil

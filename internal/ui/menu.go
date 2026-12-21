@@ -160,6 +160,7 @@ type Menu struct {
 	// mcp:spec shows; serverFrom, the screen a server's goes back to.
 	addQuery   []rune
 	query      []rune // the search's (screen search)
+	searchFrom searchOrigin
 	specFor    string
 	serverFrom string
 	name       []rune
