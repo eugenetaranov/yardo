@@ -175,7 +175,7 @@ func (c kubeChoice) says(name string) string {
 	if c.writes {
 		what = "reads and writes (apply, scale, delete), as its credentials allow"
 	}
-	return fmt.Sprintf("%s uses the context %s in ~/.kube/%s: %s. (Later: sudo yardo mcp edit %s)", name, c.context, c.file, what, name)
+	return fmt.Sprintf("%s uses the context %s in ~/.kube/%s: %s. (Later: "+addonCLI()+" mcp edit %s)", name, c.context, c.file, what, name)
 }
 
 // The same context name can appear in more than one kubeconfig.

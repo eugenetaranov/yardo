@@ -1831,7 +1831,7 @@ func (o *options) fillMCP(ctx context.Context, r *run.Runner, a *answers.Answers
 			fmt.Fprintln(stdout, says)
 			continue
 		}
-		fmt.Fprintf(stdout, "\n%s: its settings open in the editor. Fill in the values, uncomment the options you want, save and quit. (Later: sudo yardo mcp edit %s)\n", n, n)
+		fmt.Fprintf(stdout, "\n%s: its settings open in the editor. Fill in the values, uncomment the options you want, save and quit. (Later: "+addonCLI()+" mcp edit %s)\n", n, n)
 		if err := editMCP(ctx, a.User, n); err != nil {
 			return err
 		}

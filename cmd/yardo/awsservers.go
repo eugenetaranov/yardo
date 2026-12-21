@@ -79,7 +79,7 @@ func awsServerPicks(c *awsconf.Config, names []string, tty bool, ask awsAsker) (
 	}
 	if len(names) == 0 {
 		if !tty {
-			return nil, errors.New("name the profiles: sudo yardo mcp aws PROFILE… (aws-profile lists them)")
+			return nil, errors.New("name the profiles: " + addonCLI() + " mcp aws PROFILE… (aws-profile lists them)")
 		}
 		if len(usable) == 0 {
 			return nil, errors.New("no AWS profiles in ~/.aws: aws-profile add makes one")
@@ -178,7 +178,7 @@ func (o *options) mcpAWS(ctx context.Context, stdout io.Writer, st *answers.Stor
 		return nil
 	}
 	if !slices.Contains(a.Picks, "mcpjungle") {
-		return errors.New("the MCP gateway isn't installed: sudo yardo, then AI › MCP servers")
+		return errors.New("the MCP gateway isn't installed: " + addonCLI() + ", then Tools › MCP gateway")
 	}
 	a.MCPServers = append(a.MCPServers, adds...)
 	if err := st.Save(a); err != nil {

@@ -285,7 +285,7 @@ func (e *awsEnv) addSSO(ctx context.Context, c *awsconf.Config) error {
 		return err
 	}
 	e.say("Added %s, signing in with %s.", strings.Join(names, ", "), l.ID())
-	e.say("To give agents these accounts: sudo yardo mcp aws %s", strings.Join(names, " "))
+	e.say("To give agents these accounts: "+addonCLI()+" mcp aws %s", strings.Join(names, " "))
 	return nil
 }
 

@@ -785,7 +785,7 @@ func (e *awsEnv) usedBy(profile string) {
 	if len(uses) > 0 {
 		e.say("%s is used by:\n  %s\nThey aren't changed: edit them after.", profile, strings.Join(uses, "\n  "))
 	} else if err != nil {
-		e.say("(Which MCP servers use %s: sudo yardo mcp status.)", profile)
+		e.say("(Which MCP servers use %s: "+addonCLI()+" mcp status.)", profile)
 	}
 }
 

@@ -99,7 +99,7 @@ func (c awsChoice) says(name string) string {
 	if c.apis {
 		what = "AWS APIs in your account, as the profile's role allows"
 	}
-	return fmt.Sprintf("%s signs with the AWS profile %s, in %s: %s. (Later: sudo yardo mcp edit %s)", name, c.profile, c.region, what, name)
+	return fmt.Sprintf("%s signs with the AWS profile %s, in %s: %s. (Later: "+addonCLI()+" mcp edit %s)", name, c.profile, c.region, what, name)
 }
 
 // awsMode is what an AWS server registered read-only (or not) can do, for

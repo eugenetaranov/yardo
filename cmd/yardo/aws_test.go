@@ -346,7 +346,7 @@ region = eu-west-1
 	if login != "sso login --use-device-code --sso-session example" {
 		t.Errorf("login %q", login)
 	}
-	if !strings.Contains(out.String(), "sudo yardo mcp aws dev-admin example-prod-ViewOnlyAccess") {
+	if !strings.Contains(out.String(), addonCLI()+" mcp aws dev-admin example-prod-ViewOnlyAccess") {
 		t.Errorf("said %q", out.String())
 	}
 }
