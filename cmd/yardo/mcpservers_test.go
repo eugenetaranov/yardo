@@ -349,3 +349,21 @@ func TestMacAddonCommands(t *testing.T) {
 		t.Fatal(msg)
 	}
 }
+
+func TestEditSyncError(t *testing.T) {
+	failed := errors.New("sync failed")
+	for _, tc := range []struct {
+		state   string
+		down    bool
+		err     error
+		wantErr bool
+	}{
+		{"ok", false, failed, false}, {"off", false, nil, false}, {"waiting", false, nil, true},
+		{"ok", true, nil, true}, {"failed", false, failed, true}, {"", false, nil, true},
+	} {
+		got := editSyncError("jira", map[string]syncState{"jira": {state: tc.state}}, tc.down, tc.err)
+		if (got != nil) != tc.wantErr {
+			t.Errorf("%+v: %v", tc, got)
+		}
+	}
+}

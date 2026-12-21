@@ -706,7 +706,7 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 		return err
 	}
 	a.User = u
-	show := func(names []string) {
+	show := func(names []string) (map[string]syncState, bool) {
 		s, down := o.mcpStatus(ctx, a)
 		if down {
 			fmt.Fprintln(stdout, "✗ The MCP gateway isn't answering: "+addonCLI()+", then Fix it.")
@@ -727,6 +727,7 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 				fmt.Fprintln(stdout, "    from "+f.says())
 			}
 		}
+		return s, down
 	}
 	switch args[0] {
 	case "edit":
@@ -755,8 +756,9 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 			return err
 		}
 		fmt.Fprintf(stdout, "Registering %s…\n", args[1])
-		_ = o.mcpSyncNow(ctx, a, io.Discard)
-		show([]string{args[1]})
+		syncErr := o.mcpSyncNow(ctx, a, io.Discard)
+		states, down := show([]string{args[1]})
+		return editSyncError(args[1], states, down, syncErr)
 	case "sync", "update":
 		var err error
 		if args[0] == "update" {
@@ -800,4 +802,17 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 		return fmt.Errorf("unknown: yardo mcp %s (yardo mcp, mcp edit <server>, mcp sync, mcp update, mcp status, mcp on|off|restart [server ...], mcp cleanup)", args[0])
 	}
 	return nil
+}
+
+// Sync runs for every configured server. Prefer the edited server's
+// verified state when another server caused a nonzero exit.
+func editSyncError(name string, states map[string]syncState, down bool, syncErr error) error {
+	state := states[name].state
+	if !down && (state == "ok" || state == "off") {
+		return nil
+	}
+	if syncErr != nil {
+		return fmt.Errorf("%s settings saved, but MCP sync failed: %w", name, syncErr)
+	}
+	return fmt.Errorf("%s settings saved, but registration was not verified", name)
 }
