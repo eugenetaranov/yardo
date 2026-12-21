@@ -505,6 +505,17 @@ func (c *Connection) key(v tea.KeyMsg) tea.Cmd {
 		}
 	case "token", "newtoken":
 		switch {
+		case k == "enter" && r.kind == "token":
+			token := c.d.Tokens[r.n]
+			c.dialog = &Dialog{Title: token.Name + " · Gateway token", Lines: []string{token.File},
+				Opts: [][2]string{{"Create another token", "n"}, {"Revoke this token…", "d"}, {"Back", ""}},
+				On: func(action string) tea.Cmd {
+					if len(c.rows()) == 0 || c.row() != r || c.d.Tokens[r.n] != token {
+						c.toast = "Tokens changed. Select the token again."
+						return nil
+					}
+					return c.key(keyMsg(action))
+				}}
 		case k == "n" || k == "enter" && r.kind == "newtoken":
 			c.naming, c.name = true, nil
 		case k == "d" && r.kind == "token":
@@ -580,6 +591,12 @@ func (c *Connection) netKey(k string, r connRow) tea.Cmd {
 		}
 	case k == "enter" && n.State == "login":
 		c.result, c.ended = ConnResult{Do: "login", ID: n.ID}, true
+	case k == "enter" && acts:
+		c.networkActions(n, r)
+		return nil
+	case k == "enter":
+		c.toast = n.Name + " is managed outside Yardo."
+		return nil
 	case k == " " && n.State == "login":
 		c.toast = n.Name + " isn't set up: enter sets it up."
 	case k == " ":
@@ -623,6 +640,32 @@ func (c *Connection) netKey(k string, r connRow) tea.Cmd {
 			}}
 	}
 	return nil
+}
+
+// networkActions sends the same shortcuts through netKey so warnings and
+// busy checks also apply when a network changes during an open dialog.
+func (c *Connection) networkActions(n Network, r connRow) {
+	toggle := "Start"
+	if n.State == "up" {
+		toggle = "Stop"
+	}
+	opts := [][2]string{{toggle, " "}}
+	if n.profile() {
+		boot := "Start at boot"
+		if n.Boot == "on" {
+			boot = "Disable start at boot"
+		}
+		opts = append(opts, [2]string{boot, "b"})
+	}
+	opts = append(opts, [2]string{"Remove…", "d"}, [2]string{"Back", ""})
+	c.dialog = &Dialog{Title: n.Name + " · Network", Opts: opts, Sel: len(opts) - 1,
+		On: func(action string) tea.Cmd {
+			if len(c.rows()) == 0 || c.row() != r || c.d.Networks[r.n] != n {
+				c.toast = "Network changed. Select it again."
+				return nil
+			}
+			return c.netKey(action, r)
+		}}
 }
 
 // linkOf is n's login link, while it waits for one.
@@ -790,6 +833,9 @@ func (c *Connection) Keys() []Key {
 		case n.mesh() || n.profile():
 			ks = append(ks, Key{Key: "space", What: "start"})
 		}
+		if n.State != "login" && (n.profile() || n.mesh()) {
+			ks = append([]Key{{Key: "enter", What: "manage"}}, ks...)
+		}
 		if n.profile() {
 			ks = append(ks, Key{Key: "b", What: map[bool]string{true: "not at boot", false: "at boot"}[n.Boot == "on"]})
 		}
@@ -811,7 +857,7 @@ func (c *Connection) Keys() []Key {
 		}
 		return append(ks, Key{Key: "tab", What: "next section"})
 	case "token":
-		return []Key{{Key: "d", What: "revoke"}, {Key: "n", What: "new token"}, {Key: "tab", What: "next section"}}
+		return []Key{{Key: "enter", What: "manage"}, {Key: "d", What: "revoke"}, {Key: "n", What: "new token"}, {Key: "tab", What: "next section"}}
 	case "newtoken":
 		return []Key{{Key: "enter", What: "new token"}, {Key: "tab", What: "next section"}}
 	}

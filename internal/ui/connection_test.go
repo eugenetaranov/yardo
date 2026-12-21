@@ -264,13 +264,14 @@ func TestConnectionRemove(t *testing.T) {
 	if len(acts) != 1 || acts[0] != "remove wg:office" {
 		t.Errorf("remove: %v", acts)
 	}
-	// Logged in: enter asks nothing. Not set up: nothing to remove;
+	// Logged in: enter opens management. Not set up: nothing to remove;
 	// enter leaves to set it up.
 	onConnRow(c, "net", 0)
 	ck(c, "enter")
-	if c.ended || c.dialog != nil {
+	if c.ended || c.dialog == nil {
 		t.Errorf("enter on a connected Tailscale: %+v", c.result)
 	}
+	ck(c, "esc")
 	onConnRow(c, "net", 1)
 	ck(c, "d")
 	if c.dialog != nil {
@@ -427,5 +428,40 @@ func TestAppConnection(t *testing.T) {
 	a.Conn.focus("net")
 	if cmd := ak(a, "n"); !isQuit(cmd) || a.result.Conn == nil || a.result.Conn.Do != "profile" {
 		t.Errorf("n: %+v", a.result)
+	}
+}
+
+func TestNetworkActionMenus(t *testing.T) {
+	var acts []string
+	c := testConn(&acts)
+	onConnRow(c, "net", 0)
+	ck(c, "enter", "enter")
+	if len(acts) != 0 || c.dialog != nil {
+		t.Fatal("default action should be safe")
+	}
+	ck(c, "enter", "up", "up", "enter")
+	if c.dialog == nil || c.dialog.Title != "Stop Tailscale?" || !strings.Contains(c.View(), "this ends this session") {
+		t.Fatal(c.View())
+	}
+	ck(c, "esc")
+	onConnRow(c, "net", 2)
+	ck(c, "enter", "up", "up", "enter")
+	if !slices.Equal(acts, []string{"noboot wg:office"}) {
+		t.Fatal(acts)
+	}
+	ck(c, "enter")
+	c.d.Networks[2].State = "up"
+	ck(c, "up", "up", "up", "enter")
+	if len(acts) != 1 || !strings.Contains(c.toast, "changed") {
+		t.Fatal("acted on stale selection", acts)
+	}
+	onConnRow(c, "token", 0)
+	ck(c, "enter", "down", "enter")
+	if c.dialog == nil || c.dialog.Title != "Revoke laptop's token?" {
+		t.Fatal(c.View())
+	}
+	ck(c, "enter")
+	if len(acts) != 1 {
+		t.Fatal("unexpected revocation")
 	}
 }
