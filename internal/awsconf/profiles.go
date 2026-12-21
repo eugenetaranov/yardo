@@ -94,7 +94,9 @@ var arnRole = regexp.MustCompile(`^arn:aws[a-z-]*:iam::(\d{12}):role/(?:.*/)?([^
 
 // Profiles are every profile, config's first (in its order), then those
 // only in credentials, default first.
-func (c *Config) Profiles() []Profile {
+func (c *Config) Profiles() []Profile { return c.profiles(false) }
+
+func (c *Config) profiles(disabled bool) []Profile {
 	type merged struct {
 		keys             map[string]string
 		inConfig, inCred bool
@@ -109,6 +111,9 @@ func (c *Config) Profiles() []Profile {
 		return all[n]
 	}
 	for _, s := range c.config.sections {
+		if s.disabled != disabled {
+			continue
+		}
 		if n := profileOf(s.name); n != "" {
 			m := get(n)
 			m.inConfig = true
@@ -118,6 +123,9 @@ func (c *Config) Profiles() []Profile {
 		}
 	}
 	for _, s := range c.creds.sections {
+		if s.disabled != disabled {
+			continue
+		}
 		m := get(s.name)
 		m.inCred = true
 		for k, v := range s.keys() {
@@ -126,7 +134,7 @@ func (c *Config) Profiles() []Profile {
 	}
 	sessions := map[string]map[string]string{}
 	for _, s := range c.config.sections {
-		if n, ok := strings.CutPrefix(s.name, "sso-session "); ok {
+		if n, ok := strings.CutPrefix(s.name, "sso-session "); ok && !s.disabled {
 			sessions[strings.TrimSpace(n)] = s.keys()
 		}
 	}
@@ -231,7 +239,7 @@ func (c *Config) Logins() []Login {
 	var out []Login
 	idx := map[string]int{}
 	for _, s := range c.config.sections {
-		if n, ok := strings.CutPrefix(s.name, "sso-session "); ok {
+		if n, ok := strings.CutPrefix(s.name, "sso-session "); ok && !s.disabled {
 			k := s.keys()
 			idx["s:"+n] = len(out)
 			out = append(out, Login{Name: strings.TrimSpace(n), StartURL: k["sso_start_url"], Region: k["sso_region"]})

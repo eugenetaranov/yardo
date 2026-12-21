@@ -180,6 +180,10 @@ func flags(args []string, withValue ...string) (pos []string, f map[string]strin
 	f = map[string]string{}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if a == "--" {
+			pos = append(pos, args[i+1:]...)
+			break
+		}
 		if !strings.HasPrefix(a, "-") || a == "-" {
 			pos = append(pos, a)
 			continue
@@ -218,6 +222,8 @@ func (e *awsEnv) profileCmd(ctx context.Context, args []string, stdout io.Writer
 		return e.profileUse(arg(0), f["out"], stdout)
 	case "add":
 		return e.profileAdd(ctx, arg(0), arg(1))
+	case "enable", "disable":
+		return e.profileToggle(arg(0), sub == "disable", f["yes"] != "" || f["y"] != "")
 	case "edit":
 		return e.profileEdit(ctx, arg(0), arg(1), arg(2))
 	case "rm", "delete", "remove":
@@ -311,6 +317,9 @@ func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer, 
 		for _, p := range c.Profiles() {
 			fmt.Fprintln(stdout, e.profileRow(c, p))
 		}
+		for _, name := range c.DisabledProfiles() {
+			fmt.Fprintln(stdout, name+"  ·  disabled")
+		}
 		return nil
 	}
 	for {
@@ -384,6 +393,9 @@ func (e *awsEnv) profileUse(name, out string, stdout io.Writer) error {
 	}
 	p, ok := c.Profile(name)
 	if !ok {
+		if slices.Contains(c.DisabledProfiles(), name) {
+			return fmt.Errorf("%s is disabled. Enable it in Accounts first", name)
+		}
 		return fmt.Errorf("no AWS profile %s (aws-profile lists them)", name)
 	}
 	if p.Region == "" && os.Getenv("AWS_REGION")+os.Getenv("AWS_DEFAULT_REGION") == "" {
@@ -665,19 +677,19 @@ func (e *awsEnv) profileRm(name string, yes bool) error {
 	if err != nil {
 		return err
 	}
-	if name, err = e.need(name, "a profile name", "Delete which profile", profileNames(c)); err != nil {
+	if name, err = e.need(name, "a profile name", "Delete which profile", append(profileNames(c), c.DisabledProfiles()...)); err != nil {
 		return err
 	}
-	if !c.Has(name) {
-		return fmt.Errorf("no AWS profile %s", name)
+	if !yes && !e.tty {
+		return fmt.Errorf("deleting %s asks first: run it in a terminal, or add --yes", name)
+	}
+	if err := c.CheckRemoval(name); err != nil {
+		return err
 	}
 	login, hasLogin := c.LoginOf(name)
 	e.usedBy(name)
 	if !yes {
-		if !e.tty {
-			return fmt.Errorf("deleting %s asks first: run it in a terminal, or add --yes", name)
-		}
-		ok, err := asked(e.ask.Confirm("Delete "+name+"?", "From ~/.aws/config and ~/.aws/credentials; a copy of each is kept beside it.", false))
+		ok, err := asked(e.ask.Confirm("Delete "+name+"?", profileImpact(name)+"Remove this local profile and its saved credentials. Backups stay beside the files. AWS access is not revoked.", false))
 		if err != nil || !ok {
 			if err == nil {
 				err = errAWSCancelled
@@ -686,7 +698,7 @@ func (e *awsEnv) profileRm(name string, yes bool) error {
 		}
 	}
 	c.Remove(name)
-	if hasLogin && login.Name != "" {
+	if hasLogin && login.Name != "" && !c.DisabledUsesSession(login.Name) {
 		if l, ok := c.FindLogin(login.Name); ok && len(l.Profiles) == 0 {
 			drop := yes
 			if !yes && e.tty {

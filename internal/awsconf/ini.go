@@ -22,8 +22,10 @@ type file struct {
 
 // section is one [name] and the lines up to the next.
 type section struct {
-	name  string // inside the brackets, trimmed: "profile x", "default", "sso-session y"
-	lines []string
+	disabled bool
+	trailing []string // unmarked comments after a disabled section
+	name     string   // inside the brackets, trimmed: "profile x", "default", "sso-session y"
+	lines    []string
 }
 
 func readFile(path string) (*file, error) {
@@ -42,13 +44,21 @@ func readFile(path string) (*file, error) {
 	lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 	var cur *section
 	for _, l := range lines {
-		if name, ok := header(l); ok {
-			cur = &section{name: name}
+		line, disabled := strings.CutPrefix(l, disabledPrefix)
+		if name, ok := header(line); ok {
+			cur = &section{name: name, disabled: disabled}
 			f.sections = append(f.sections, cur)
 		}
 		if cur == nil {
 			f.pre = append(f.pre, l)
 		} else {
+			if cur.disabled {
+				if !disabled || len(cur.trailing) > 0 {
+					cur.trailing = append(cur.trailing, l)
+					continue
+				}
+				l = line
+			}
 			cur.lines = append(cur.lines, l)
 		}
 	}
@@ -68,7 +78,13 @@ func (f *file) text() string {
 	var all []string
 	all = append(all, f.pre...)
 	for _, s := range f.sections {
-		all = append(all, s.lines...)
+		for _, line := range s.lines {
+			if s.disabled {
+				line = disabledPrefix + line
+			}
+			all = append(all, line)
+		}
+		all = append(all, s.trailing...)
 	}
 	if len(all) == 0 {
 		return ""
@@ -155,6 +171,12 @@ func (f *file) add(name string, kv [][2]string) *section {
 func (f *file) remove(name string) bool {
 	for i, s := range f.sections {
 		if s.name == name {
+			if i == 0 {
+				f.pre = append(f.pre, s.trailing...)
+			} else {
+				prev := f.sections[i-1]
+				prev.trailing = append(prev.trailing, s.trailing...)
+			}
 			f.sections = append(f.sections[:i], f.sections[i+1:]...)
 			return true
 		}
@@ -197,7 +219,7 @@ func (f *file) backup(now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	p := fmt.Sprintf("%s.bak-%s", f.path, now.Format("20060102-150405"))
+	p := fmt.Sprintf("%s.bak-%s", f.path, now.Format("20060102-150405.000000000"))
 	if err := os.WriteFile(p, b, 0o600); err != nil {
 		return "", err
 	}
