@@ -373,7 +373,6 @@ func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer, 
 		}
 		if off && (key == "e" || key == "l" || key == "w") {
 			e.say("%s is disabled. Press x to enable it first.", name)
-			pause(e)
 			continue
 		}
 		switch key {
@@ -397,19 +396,6 @@ func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer, 
 		if err != nil && !errors.Is(err, errAWSCancelled) {
 			e.say("%v", err)
 		}
-		if !errors.Is(err, errAWSCancelled) && (key == "manage" || key == "l" || key == "w" || err != nil) {
-			pause(e)
-		}
-	}
-}
-
-// pause waits for enter, so what a command said is read before the list
-// comes back.
-func pause(e *awsEnv) {
-	if e.tty {
-		fmt.Fprint(e.out, tui.Muted("Enter to go back to the list."))
-		var b [1]byte
-		_, _ = os.Stdin.Read(b[:])
 	}
 }
 

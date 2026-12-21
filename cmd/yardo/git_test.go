@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -181,5 +182,20 @@ func TestGitRowUserConfig(t *testing.T) {
 	}
 	if r := gitRow(k, gs[0], gitTest{}, false); strings.Contains(r, "config sets") {
 		t.Errorf("github: %s", r)
+	}
+}
+
+// lastSaid keeps the last line with something on it, colours stripped,
+// and passes everything through.
+func TestLastSaid(t *testing.T) {
+	var out bytes.Buffer
+	l := &lastSaid{w: &out}
+	fmt.Fprint(l, "Testing github.com…\n")
+	fmt.Fprint(l, "\x1b[32m✓ github.com: signed in as devbox\x1b[0m\n\n")
+	if l.last != "✓ github.com: signed in as devbox" {
+		t.Errorf("last %q", l.last)
+	}
+	if !strings.Contains(out.String(), "Testing github.com…") {
+		t.Errorf("passed through %q", out.String())
 	}
 }

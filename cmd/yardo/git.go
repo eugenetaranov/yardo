@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 
 	"github.com/eugenetaranov/yardo/internal/answers"
@@ -794,22 +795,23 @@ func (r *gitRun) screen(ctx context.Context) error {
 		if err != nil && !errors.Is(err, ui.ErrQuit) {
 			fmt.Fprintln(r.out, "✗ "+err.Error())
 		}
-		if !r.asked || err != nil {
-			gitPause(r.out)
-		}
 	}
 }
 
-// gitPause waits for enter, so what was said is read before the list.
-func gitPause(out io.Writer) {
-	fmt.Fprint(out, "\nEnter: back to the list.")
-	b := make([]byte, 1)
-	for {
-		if n, err := os.Stdin.Read(b); err != nil || n == 0 || b[0] == '\n' || b[0] == '\r' {
-			break
+// lastSaid passes writes through to w and keeps the last line that
+// said something: what an action ended on, for the home's toast.
+type lastSaid struct {
+	w    io.Writer
+	last string
+}
+
+func (l *lastSaid) Write(b []byte) (int, error) {
+	for _, s := range strings.Split(ansi.Strip(string(b)), "\n") {
+		if s = strings.TrimSpace(s); s != "" {
+			l.last = s
 		}
 	}
-	fmt.Fprintln(out)
+	return l.w.Write(b)
 }
 
 // gitCmd is sudo yardo git [list|add|edit|rm|key|test] [ACCOUNT].

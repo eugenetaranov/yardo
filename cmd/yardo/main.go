@@ -815,9 +815,8 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 							args = []string{"profile", res.Change, "--", res.ID}
 						}
 						if err := userAWS(ctx, a.User, args...); err != nil {
-							fmt.Fprintln(stdout, "AWS action did not complete.")
+							toast = "✗ AWS action did not complete."
 						}
-						gitPause(stdout)
 						d = nil
 						if res.Change == "" {
 							open = "accounts"
@@ -831,14 +830,15 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 						d, open = nil, "accounts"
 						continue
 					case ui.MenuGit:
-						if r, err := o.gitSession(cat, st, stdout); err != nil {
+						said := &lastSaid{w: stdout}
+						if r, err := o.gitSession(cat, st, said); err != nil {
 							toast = "✗ " + err.Error()
 						} else if res.Change != "" || res.ID == "n" {
 							err := r.selectedAction(ctx, res.ID, res.Change)
 							if err != nil && !errors.Is(err, ui.ErrQuit) {
 								toast = "✗ " + err.Error()
 							} else if err == nil && !r.asked {
-								gitPause(stdout)
+								toast = said.last // the list hides what it said
 							}
 						} else if err := r.screen(ctx); err != nil {
 							toast = "✗ " + err.Error()
