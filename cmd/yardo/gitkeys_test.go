@@ -179,3 +179,46 @@ func TestQuestionsGitKey(t *testing.T) {
 		t.Error("the run has no gitkey")
 	}
 }
+
+func TestBackFromSSHKeyDetails(t *testing.T) {
+	for _, method := range []string{keyUse, keyMake, keyPaste} {
+		t.Run(method, func(t *testing.T) {
+			a := &answers.Answers{GitHub: answers.GitHost{Key: "~/.ssh/work"}}
+			k, _ := keyAsker(t, a, nil)
+			putKey(t, k.home, "identities/github", "-----BEGIN OPENSSH PRIVATE KEY-----\nold\n")
+			picks := 0
+			k.password = func(string, string) (string, error) { return "", ui.ErrBack }
+			k.choose = func(title string, opts []string, sel string) (string, error) {
+				if !slices.Contains(opts, keyMake) {
+					return "", ui.ErrBack
+				}
+				picks++
+				if picks == 1 {
+					return method, nil
+				}
+				if picks != 2 || sel != method || a.GitHub.Key != "~/.ssh/work" {
+					t.Fatal("lost the previous choice on back")
+				}
+				return keyNone, nil
+			}
+			c := &choices{secrets: creds.New()}
+			if err := k.askGitKey(c, "github"); err != nil || picks != 2 || a.GitHub.Key != answers.NoKey {
+				t.Fatalf("picks %d, error %v", picks, err)
+			}
+		})
+	}
+}
+
+func TestRevisitPastedSSHKey(t *testing.T) {
+	a := &answers.Answers{}
+	k, _ := keyAsker(t, a, []string{keyPaste, keyKeepPaste, keyNone}, pasted)
+	c := &choices{secrets: creds.New()}
+	for _, keep := range []bool{true, true, false} {
+		if err := k.askGitKey(c, "github"); err != nil {
+			t.Fatal(err)
+		}
+		if (c.secrets.GitKeys["github"] != nil) != keep {
+			t.Fatalf("expected pasted key retained %v", keep)
+		}
+	}
+}

@@ -17,12 +17,13 @@ import (
 
 // The git host key page's options.
 const (
-	keyMake    = "Make a new key (made during the install; its public key is shown at the end)"
-	keyUse     = "Use a key on this machine"
-	keyPaste   = "Paste a key"
-	keyNone    = "No key here (a forwarded agent, or HTTPS)"
-	keyUseIt   = "Use it"
-	keyReplace = "Replace it (the old one is moved aside)"
+	keyKeepPaste = "Keep the key pasted during this setup"
+	keyMake      = "Make a new key (made during the install; its public key is shown at the end)"
+	keyUse       = "Use a key on this machine"
+	keyPaste     = "Paste a key"
+	keyNone      = "No key here (a forwarded agent, or HTTPS)"
+	keyUseIt     = "Use it"
+	keyReplace   = "Replace it (the old one is moved aside)"
 )
 
 // gitHostNames are the git host items' names.
@@ -73,14 +74,20 @@ func (k *asker) askGitKey(c *choices, id string) error {
 	case g.Key != "" && g.Key != answers.IdentityKey(id):
 		sel = keyUse
 	}
+	opts := []string{keyMake, keyUse, keyPaste, keyNone}
+	if c.secrets.GitKeys[id] != nil {
+		opts = append(opts, keyKeepPaste)
+		sel = keyKeepPaste
+	}
 	for {
-		ch, err := k.chooseOne(fmt.Sprintf("%s's SSH key, for git to %s", name, host), []string{keyMake, keyUse, keyPaste, keyNone}, sel)
+		ch, err := k.chooseOne(fmt.Sprintf("%s's SSH key, for git to %s", name, host), opts, sel)
 		if err != nil {
 			return err
 		}
+		sel = ch
 		switch ch {
-		case keyMake:
-			return k.useIdentity(c, id, nil)
+		case keyKeepPaste:
+			return nil
 		case keyUse:
 			keys := k.localKeys()
 			if len(keys) == 0 {
@@ -92,24 +99,33 @@ func (k *asker) askGitKey(c *choices, id string) error {
 			if !slices.Contains(keys, cur) {
 				cur = keys[0]
 			}
-			if g.Key, err = k.whichKey(fmt.Sprintf("Which key, for %s?", host), keys, cur); err != nil {
-				return err
+			var path string
+			path, err = k.whichKey(fmt.Sprintf("Which key, for %s?", host), keys, cur)
+			if err == nil {
+				g.Key = path
 			}
-			return nil
-		case keyPaste:
-			key, err := k.pasteKey(host)
-			if err != nil {
-				return err
-			}
-			if key == nil {
-				sel = keyPaste
-				continue // empty: back to the choice
-			}
-			return k.useIdentity(c, id, key)
-		default:
+		case keyNone:
 			g.Key = answers.NoKey
-			return nil
+		case keyMake:
+			err = k.useIdentity(c, id, nil)
+		case keyPaste:
+			var key []byte
+			key, err = k.pasteKey(host)
+			if err == nil {
+				if key == nil {
+					continue
+				}
+				err = k.useIdentity(c, id, key)
+			}
 		}
+		if errors.Is(err, ui.ErrBack) {
+			continue
+		}
+		if err == nil && (ch == keyUse || ch == keyNone) {
+			delete(c.secrets.GitKeys, id)
+			delete(c.secrets.GitReplace, id)
+		}
+		return err
 	}
 }
 
@@ -184,25 +200,27 @@ func normalizeKey(v string) ([]byte, error) {
 // the user picks Replace it.
 func (k *asker) useIdentity(c *choices, id string, key []byte) error {
 	p := answers.IdentityKey(id)
+	// Commit a new selection only after the replacement prompt succeeds.
+	cur, err := os.ReadFile(k.expand(p))
+	replace := false
+	if err == nil && (key == nil || !bytes.Equal(cur, key)) {
+		ch, err := k.chooseOne(fmt.Sprintf("%s is there already: %s", p, keyInfo(k.expand(p))), []string{keyUseIt, keyReplace}, keyUseIt)
+		if err != nil {
+			return err
+		}
+		replace = ch == keyReplace
+		if !replace {
+			key = nil
+		}
+	}
 	k.a.GitHostOf(id).Key = p
 	delete(c.secrets.GitKeys, id)
 	delete(c.secrets.GitReplace, id)
-	cur, err := os.ReadFile(k.expand(p))
-	if err != nil || key != nil && bytes.Equal(cur, key) {
-		if key != nil {
-			c.secrets.GitKeys[id] = key
-		}
-		return nil
-	}
-	ch, err := k.chooseOne(fmt.Sprintf("%s is there already: %s", p, keyInfo(k.expand(p))), []string{keyUseIt, keyReplace}, keyUseIt)
-	if err != nil {
-		return err
-	}
-	if ch == keyReplace {
+	if replace {
 		c.secrets.GitReplace[id] = true
-		if key != nil {
-			c.secrets.GitKeys[id] = key
-		}
+	}
+	if key != nil {
+		c.secrets.GitKeys[id] = key
 	}
 	return nil
 }
