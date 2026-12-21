@@ -69,8 +69,7 @@ const (
 	MenuReviewed
 	// MenuGit opens the Git accounts screen (Result.ID n: adding one).
 	MenuGit
-	// MenuAWS opens the AWS profiles screen; Result.ID add adds one,
-	// login:<profile> logs that profile in.
+	// MenuAWS adds a profile or runs Change on the exact profile ID.
 	MenuAWS
 	// MenuKube finds the EKS clusters in the AWS accounts (Result.ID eks),
 	// making kubeconfigs for them.

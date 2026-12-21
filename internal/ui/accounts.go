@@ -23,7 +23,9 @@ type Account struct {
 	// State is ok (signed in, or nothing to sign in to), expired (an SSO
 	// login that ran out or never was), or current (the kubeconfig's
 	// current context).
-	State string
+	State  string
+	SSO    bool   // the profile or its source uses SSO
+	Detail string // AWS account and role, when known
 }
 
 // accRow is a row of the Accounts tab: a kind's heading, one of its
@@ -49,7 +51,7 @@ func (m *Menu) accRows() []accRow {
 	}
 	section("aws", "AWS", len(m.info.AWS), true)
 	section("git", "Git", len(m.info.GitRows), true)
-	section("k8s", "Kubernetes", len(m.info.Kube), len(m.info.AWS) > 0)
+	section("k8s", "Kubernetes", len(m.info.Kube), m.canFindEKS())
 	return out
 }
 
@@ -79,10 +81,30 @@ func (m *Menu) accKey(k string, up, down, back bool) tea.Cmd {
 		return m.addAccount(r.kind)
 	case r.add():
 		return nil
-	case k == "enter" && r.kind == "aws" && m.info.AWS[r.n].State == "expired":
-		return m.quit(MenuResult{Kind: MenuAWS, ID: "login:" + m.info.AWS[r.n].Name})
-	case (k == "enter" || k == "e" || k == "d") && r.kind == "aws":
-		return m.quit(MenuResult{Kind: MenuAWS})
+	case r.kind == "aws":
+		a := m.info.AWS[r.n]
+		run := func(verb string) tea.Cmd { return m.quit(MenuResult{Kind: MenuAWS, Change: verb, ID: a.Name}) }
+		actions := profileActions(a)
+		if k == "enter" {
+			d := &Dialog{Title: "AWS · " + a.Name, On: run}
+			if a.Detail != "" {
+				d.Lines = []string{a.Detail}
+			}
+			for _, act := range actions {
+				d.Opts = append(d.Opts, [2]string{act.label, act.verb})
+			}
+			d.Opts = append(d.Opts, [2]string{"Back", ""})
+			m.dialog = d
+			return nil
+		}
+		for _, act := range actions {
+			if act.key == k || k == " " && act.key == "x" {
+				return run(act.verb)
+			}
+		}
+		if k == "e" && a.State == "disabled" {
+			m.toast = "Enable this profile before editing it."
+		}
 	case r.kind == "git":
 		if r.n >= len(m.info.GitIDs) {
 			m.toast = "Refresh Accounts to manage this host."
@@ -122,7 +144,7 @@ func (m *Menu) addAccount(kind string) tea.Cmd {
 	case "git":
 		return m.quit(MenuResult{Kind: MenuGit, ID: "n"})
 	case "k8s":
-		if len(m.info.AWS) == 0 {
+		if !m.canFindEKS() {
 			m.toast = "Copy a kubeconfig into ~/.kube, or add an AWS profile to find your EKS clusters."
 			return nil
 		}
@@ -135,11 +157,16 @@ func (m *Menu) addAccount(kind string) tea.Cmd {
 func accWord(a Account) string {
 	switch a.State {
 	case "expired":
-		return accent.Render("○ login expired: enter logs in")
+		return accent.Render("○ login expired")
+	case "disabled":
+		return muted.Render("○ disabled")
 	case "current":
 		return green.Render("● current")
 	}
-	return green.Render("●")
+	if a.SSO {
+		return green.Render("● SSO session valid")
+	}
+	return ""
 }
 
 // accountsView is the tab's lines.
@@ -162,7 +189,7 @@ func (m *Menu) accountsView(w, room int) []string {
 				lines, at = append(lines, ""), append(at, -1)
 			}
 			lines, at = append(lines, fmt.Sprintf("  %s  %s", bold.Render(padTo(r.head, 20)), muted.Render(counts[r.kind]))), append(at, -1)
-			if r.kind == "k8s" && len(m.info.Kube) == 0 && len(m.info.AWS) == 0 {
+			if r.kind == "k8s" && len(m.info.Kube) == 0 && !m.canFindEKS() {
 				lines, at = append(lines, "     "+muted.Render("None in ~/.kube. Copy a kubeconfig there, or add an AWS profile to find EKS clusters.")), append(at, -1)
 			}
 			continue
@@ -214,6 +241,11 @@ func (m *Menu) accountsKeys() []Key {
 		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "add"}}
 	}
 	r := rs[m.sel]
+	if r.kind == "aws" {
+		for _, act := range profileActions(m.info.AWS[r.n]) {
+			keys = append(keys, Key{Key: act.key, What: act.verb})
+		}
+	}
 	if r.kind == "git" {
 		if r.n < len(m.info.GitIDs) && !strings.HasPrefix(m.info.GitIDs[r.n], "shared:") {
 			keys = append(keys, Key{Key: "e", What: "edit"})
@@ -246,4 +278,23 @@ func (m *Menu) accountsNote() string {
 		return "AWS profiles, Git accounts (GitHub, GitLab, Bitbucket, your own) and Kubernetes contexts"
 	}
 	return strings.Join(parts, " · ")
+}
+
+func (m *Menu) canFindEKS() bool {
+	return slices.ContainsFunc(m.info.AWS, func(a Account) bool { return a.State != "disabled" && a.State != "external" })
+}
+
+type profileAction struct{ key, verb, label string }
+
+func profileActions(a Account) []profileAction {
+	var actions []profileAction
+	if a.State == "disabled" {
+		actions = append(actions, profileAction{"x", "enable", "Enable local profile…"})
+	} else {
+		if a.SSO || a.State == "expired" {
+			actions = append(actions, profileAction{"s", "login", "Log in with SSO"})
+		}
+		actions = append(actions, profileAction{"e", "edit", "Edit profile"}, profileAction{"w", "identity", "Check identity"}, profileAction{"x", "disable", "Disable local profile…"})
+	}
+	return append(actions, profileAction{"d", "delete", "Delete local profile…"})
 }

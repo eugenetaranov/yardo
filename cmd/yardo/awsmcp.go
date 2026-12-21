@@ -329,18 +329,22 @@ func awsHint(spec, detail string) string {
 func accounts(home string, now time.Time) (aws, kube []ui.Account) {
 	if c, err := awsconf.Load(home); err == nil {
 		for _, p := range c.Profiles() {
-			if p.Kind == awsconf.KindOther {
-				continue
-			}
 			note := p.Kind
 			if p.Region != "" {
 				note += " · " + p.Region
 			}
 			state := "ok"
-			if l, ok := c.LoginOf(p.Name); ok && p.Kind == awsconf.KindSSO && !awsconf.LoginState(home, l, now).Valid {
+			l, sso := c.LoginOf(p.Name)
+			if p.Kind == awsconf.KindOther {
+				state = "external"
+			}
+			if sso && !awsconf.LoginState(home, l, now).Valid {
 				state = "expired"
 			}
-			aws = append(aws, ui.Account{Name: p.Name, Note: note, State: state})
+			aws = append(aws, ui.Account{Name: p.Name, Note: note, State: state, SSO: sso, Detail: strings.TrimSpace(p.Account + " " + p.Role)})
+		}
+		for _, name := range c.DisabledProfiles() {
+			aws = append(aws, ui.Account{Name: name, State: "disabled"})
 		}
 	}
 	for _, c := range kubeContexts(home) {

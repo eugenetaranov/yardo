@@ -1564,7 +1564,7 @@ func TestMenuMCPAWSLogin(t *testing.T) {
 }
 
 // The Accounts tab, after Tools: AWS profiles (an SSO one logged out
-// logs in on enter), Git accounts (enter: their screen), Kubernetes
+// can log in from the menu), Git accounts (enter: their screen), Kubernetes
 // contexts, each kind with its add row.
 func TestMenuAccounts(t *testing.T) {
 	m := testMenu(true)
@@ -1587,8 +1587,8 @@ func TestMenuAccounts(t *testing.T) {
 			t.Errorf("tab lacks %q:\n%s", want, v)
 		}
 	}
-	mk(m, "down", "enter") // production: logged out
-	if !m.ended || m.result.Kind != MenuAWS || m.result.ID != "login:production" {
+	mk(m, "down", "enter", "enter") // production: logged out
+	if !m.ended || m.result.Kind != MenuAWS || m.result.ID != "production" || m.result.Change != "login" {
 		t.Errorf("enter on production: %+v", m.result)
 	}
 	m.ended = false

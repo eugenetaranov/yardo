@@ -345,6 +345,17 @@ func (a *App) Reload(d AppData) {
 	nb.excluded = b.excluded
 	nb.tabID, nb.tab, nb.cursor, nb.search, nb.typing = b.tabID, b.tab, b.cursor, b.search, false
 	nm.screen, nm.sel, nm.need, nm.mcpSel, nm.addSel, nm.fromBoard, nm.skSel = m.screen, m.sel, m.need, m.mcpSel, m.addSel, m.fromBoard, m.skSel
+	// Disabled profiles move to the end. Follow the name, not its old row.
+	if m.screen == "accounts" && m.sel >= 0 && m.sel < len(m.info.AWS) {
+		name := m.info.AWS[m.sel].Name
+		nm.sel = len(nm.info.AWS) // Add profile if it was removed
+		for j, profile := range nm.info.AWS {
+			if profile.Name == name {
+				nm.sel = j
+				break
+			}
+		}
+	}
 	a.Conn.tab, a.Conn.sel, a.Conn.at = c.tab, c.sel, c.at
 	if nm.screen == "mcp:name" {
 		nm.screen = "mcp"
