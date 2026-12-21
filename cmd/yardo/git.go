@@ -911,5 +911,5 @@ func (r *gitRun) selectedAction(ctx context.Context, id, action string) error {
 			return r.deleteAccount(ctx, g, false)
 		}
 	}
-	return errors.New("Git account changed. Select it again in Accounts.")
+	return errors.New("git account changed: select it again in Accounts")
 }
