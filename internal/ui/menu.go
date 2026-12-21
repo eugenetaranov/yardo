@@ -90,6 +90,7 @@ type MenuResult struct {
 	Inputs   []string
 	Settings map[string]string
 	MCP      MCPAct
+	Account  Account // optional account selected before adding a server
 	Toast    string
 }
 

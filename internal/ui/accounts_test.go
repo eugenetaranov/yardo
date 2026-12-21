@@ -48,3 +48,21 @@ func TestDisabledProfileFocus(t *testing.T) {
 		t.Fatal(m.result)
 	}
 }
+
+func TestAccountMCPSelection(t *testing.T) {
+	m := mcpMenu()
+	m.info.MCPSpecs = append(m.info.MCPSpecs, MCPSpec{Name: "k8s"})
+	m.info.MCP = append(m.info.MCP, MCPServer{Name: "aws-dev", Spec: "aws"})
+	m.info.AWS = []Account{{Name: "dev"}}
+	m.info.Kube = []Account{{Name: "prod", Context: "arn:cluster/prod", Kubeconfig: "~/.kube/custom"}}
+	m.open("accounts")
+	mk(m, "m", "enter")
+	if m.result.Account.Name != "dev" || m.result.MCP.Entry != "aws:dev-2" {
+		t.Fatal(m.result)
+	}
+	m.ended = false
+	mk(m, "down", "down", "down", "enter", "enter", "enter")
+	if m.result.Account != m.info.Kube[0] || m.result.MCP.Entry != "k8s:prod" {
+		t.Fatal(m.result)
+	}
+}

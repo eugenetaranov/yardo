@@ -348,7 +348,7 @@ func accounts(home string, now time.Time) (aws, kube []ui.Account) {
 		}
 	}
 	for _, c := range kubeContexts(home) {
-		a := ui.Account{Name: c.short(), Note: "~/.kube/" + c.file}
+		a := ui.Account{Name: c.short(), Note: "~/.kube/" + c.file, Context: c.name, Kubeconfig: "~/.kube/" + c.file}
 		if c.current {
 			a.State = "current"
 		}

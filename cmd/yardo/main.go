@@ -633,6 +633,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 		// done last in the run.
 		var mcpEdit, updates []string
 		var addedServer, serverNotice string
+		var mcpAccount ui.Account
 		if based != nil && interactive {
 			fix, based = based, nil // installed now, not left to fix
 		}
@@ -885,6 +886,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 							// and mcp-sync, and the gateway started.
 							if res.MCP.Do == "add" {
 								_, addedServer, _ = mcp.Instance(res.MCP.Entry)
+								mcpAccount = res.Account
 								back, focusServer = "mcp", addedServer
 							}
 							fix, changed, mcpEdit = []string{"mcpjungle-install", "mcpjungle"}, true, out.edit
@@ -1200,7 +1202,7 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 				}
 			}
 			if (addedServer != "" || len(mcpEdit) > 0) && !slices.Contains(res.Failed, "mcpjungle") && !slices.Contains(res.Skipped, "mcpjungle") {
-				configureErr := o.fillMCP(ctx, r, a, items, mcpEdit, stdout)
+				configureErr := o.fillMCP(ctx, r, a, items, mcpEdit, mcpAccount, stdout)
 				name := addedServer
 				if name == "" {
 					name = mcpEdit[0]
@@ -1812,8 +1814,8 @@ func asRoot(args []string) error {
 // fillMCP opens each new MCP server's env file (its spec's skeleton: the
 // settings, the optional ones commented out) in the editor, then applies
 // the MCP servers again, which registers those filled in.
-func (o *options) fillMCP(ctx context.Context, r *run.Runner, a *answers.Answers, items []*catalog.Item, names []string, stdout io.Writer) error {
-	k := &asker{a: a, out: stdout}
+func (o *options) fillMCP(ctx context.Context, r *run.Runner, a *answers.Answers, items []*catalog.Item, names []string, account ui.Account, stdout io.Writer) error {
+	k := &asker{a: a, out: stdout, mcpAccount: cmp.Or(account.Context, account.Name), mcpKubeconfig: account.Kubeconfig}
 	for _, n := range names {
 		spec := mcpSpecOf(a.MCPServers, n)
 		env, says, ok, err := k.configure(ctx, o.mcpSpecs(ctx)[spec], spec, n)

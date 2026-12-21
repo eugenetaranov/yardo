@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/eugenetaranov/yardo/internal/mcp"
 )
 
 // The Accounts tab: what this machine signs in with, by kind: AWS
@@ -23,9 +24,10 @@ type Account struct {
 	// State is ok (signed in, or nothing to sign in to), expired (an SSO
 	// login that ran out or never was), or current (the kubeconfig's
 	// current context).
-	State  string
-	SSO    bool   // the profile or its source uses SSO
-	Detail string // AWS account and role, when known
+	State               string
+	SSO                 bool   // the profile or its source uses SSO
+	Detail              string // AWS account and role, when known
+	Context, Kubeconfig string // full context name and file, including for duplicate names
 }
 
 // accRow is a row of the Accounts tab: a kind's heading, one of its
@@ -83,8 +85,13 @@ func (m *Menu) accKey(k string, up, down, back bool) tea.Cmd {
 		return nil
 	case r.kind == "aws":
 		a := m.info.AWS[r.n]
-		run := func(verb string) tea.Cmd { return m.quit(MenuResult{Kind: MenuAWS, Change: verb, ID: a.Name}) }
-		actions := profileActions(a)
+		run := func(verb string) tea.Cmd {
+			if verb == "mcp" {
+				return m.accountServer("aws", a)
+			}
+			return m.quit(MenuResult{Kind: MenuAWS, Change: verb, ID: a.Name})
+		}
+		actions := m.profileActions(a)
 		if k == "enter" {
 			d := &Dialog{Title: "AWS · " + a.Name, On: run}
 			if a.Detail != "" {
@@ -129,9 +136,25 @@ func (m *Menu) accKey(k string, up, down, back bool) tea.Cmd {
 			}
 			m.toast = "This host uses a shared key. Add a custom account to give it its own identity."
 		}
-	case k == "enter" && r.kind == "k8s":
+	case r.kind == "k8s" && (k == "enter" || k == "m"):
 		c := m.info.Kube[r.n]
-		m.toast = fmt.Sprintf("%s is in %s: a Kubernetes MCP server picks it (Agents › MCP servers › Add › Kubernetes).", c.Name, c.Note)
+		if k == "m" {
+			return m.accountServer("k8s", c)
+		}
+		d := &Dialog{Title: "Kubernetes · " + c.Name, Lines: []string{c.Context, c.Kubeconfig}}
+		if m.isSpec("k8s") {
+			d.Opts = append(d.Opts, [2]string{"Add MCP server…", "mcp"})
+		} else {
+			d.Opts = append(d.Opts, [2]string{"Set up MCP in Tools", "setup"})
+		}
+		d.Opts = append(d.Opts, [2]string{"Back", ""})
+		d.On = func(action string) tea.Cmd {
+			if action == "setup" {
+				return m.doQuick("qa:mcpsetup")
+			}
+			return m.accountServer("k8s", c)
+		}
+		m.dialog = d
 	}
 	return nil
 }
@@ -242,7 +265,7 @@ func (m *Menu) accountsKeys() []Key {
 	}
 	r := rs[m.sel]
 	if r.kind == "aws" {
-		for _, act := range profileActions(m.info.AWS[r.n]) {
+		for _, act := range m.profileActions(m.info.AWS[r.n]) {
 			keys = append(keys, Key{Key: act.key, What: act.verb})
 		}
 	}
@@ -286,7 +309,7 @@ func (m *Menu) canFindEKS() bool {
 
 type profileAction struct{ key, verb, label string }
 
-func profileActions(a Account) []profileAction {
+func (m *Menu) profileActions(a Account) []profileAction {
 	var actions []profileAction
 	if a.State == "disabled" {
 		actions = append(actions, profileAction{"x", "enable", "Enable local profile…"})
@@ -296,5 +319,45 @@ func profileActions(a Account) []profileAction {
 		}
 		actions = append(actions, profileAction{"e", "edit", "Edit profile"}, profileAction{"w", "identity", "Check identity"}, profileAction{"x", "disable", "Disable local profile…"})
 	}
+	if a.State != "disabled" && a.State != "external" && m.isSpec("aws") {
+		actions = append(actions, profileAction{"m", "mcp", "Add MCP server…"})
+	}
 	return append(actions, profileAction{"d", "delete", "Delete local profile…"})
+}
+
+// Pass the exact account to the picker independently of the editable server name.
+func (m *Menu) accountServer(spec string, a Account) tea.Cmd {
+	if !m.isSpec(spec) {
+		return m.doQuick("qa:mcpsetup")
+	}
+	entry := func(text string) (string, error) { return mcp.EntryFor(spec, text, m.isSpec, m.taken()) }
+	label := mcp.Label(a.Name)
+	if label == "" {
+		label = "work"
+	}
+	name := spec + "-" + label
+	for i := 2; ; i++ {
+		if _, err := entry(name); err == nil {
+			break
+		}
+		suffix := fmt.Sprintf("-%d", i)
+		name = spec + "-" + strings.TrimRight(label[:min(len(label), 24-len(suffix))], "-") + suffix
+	}
+	m.dialog = &Dialog{Title: "Add MCP server for " + a.Name, Input: true, Ask: "Server name", Typed: []rune(name), Enter: "configure",
+		Lines: []string{"Confirm the account and permissions in the next step."},
+		Bad: func(v string) string {
+			if _, err := entry(v); err != nil {
+				return err.Error()
+			}
+			return ""
+		},
+		On: func(v string) tea.Cmd {
+			e, err := entry(v)
+			if err != nil {
+				m.toast = err.Error()
+				return nil
+			}
+			return m.quit(MenuResult{Kind: MenuMCP, MCP: MCPAct{Do: "add", Entry: e}, Account: a})
+		}}
+	return nil
 }
