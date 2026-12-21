@@ -325,6 +325,9 @@ func (m *Menu) specView() []string {
 		word := ""
 		if s := byName[name]; s != nil {
 			word = mcpWord(s)
+			if s.Uses != "" {
+				word += "  " + muted.Render(s.Uses)
+			}
 		}
 		m.hit(top+len(b), 0, 0, m.selects(n))
 		b = append(b, m.addLine(n == m.sel, name, word))
@@ -336,5 +339,9 @@ func (m *Menu) specView() []string {
 		_, n, _ := mcp.Instance(m.specFor + ":" + s)
 		note = muted.Render("as " + n)
 	}
-	return append(b, m.addLine(m.sel == len(names), "+ Add another", note))
+	b = append(b, m.addLine(m.sel == len(names), "+ Add another", note))
+	if free := m.freeAccounts(m.specFor); len(free) > 0 {
+		b = append(b, "", "  "+muted.Render(fmt.Sprintf("No server uses these %ss yet: %s", accountWord(m.specFor), strings.Join(free, ", "))))
+	}
+	return b
 }

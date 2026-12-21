@@ -617,6 +617,28 @@ func TestMenuMCPAddSuggests(t *testing.T) {
 	}
 }
 
+// Adding another AWS server shows what each one there signs in with,
+// and the profiles none does yet: on the spec screen and the name one.
+func TestMenuMCPAddShowsProfiles(t *testing.T) {
+	m := mcpMenu()
+	m.info.MCP = append(m.info.MCP, MCPServer{Entry: "aws:development", Name: "aws-development", Spec: "aws", State: "ok", Yardo: true, Uses: "development"},
+		MCPServer{Entry: "aws:ops", Name: "aws-ops", Spec: "aws", State: "ok", Yardo: true})
+	m.sortMCP()
+	m.openTab("mcp")
+	mk(m, "n", "aws", "enter")
+	v := ansi.Strip(m.View())
+	if !strings.Contains(v, "aws-development") || !strings.Contains(v, "  development") || !strings.Contains(v, "No server uses these profiles yet: Production") {
+		t.Errorf("spec screen:\n%s", v)
+	}
+	mk(m, "enter")
+	v = ansi.Strip(m.View())
+	for _, want := range []string{"Server            Profile", "aws-development   development", "aws-ops           —", "No server uses these profiles yet: Production"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("name screen lacks %q:\n%s", want, v)
+		}
+	}
+}
+
 // A server's screen: edit, rename (its name, to type over), delete (Keep
 // it first); a found one off turns on.
 func TestMenuMCPServer(t *testing.T) {

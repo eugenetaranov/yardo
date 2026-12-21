@@ -753,6 +753,8 @@ installed by hand.
    each with how many you have (`✓ 2`); type to search it (`aws`,
    `search`), Esc clears. The first server of a kind is named after it
    (`github`) and added at once. One you have already shows yours first,
+   each with the AWS profile or Kubernetes context it signs in with, and
+   the ones none uses yet (the naming screen shows them as a table too),
    then **+ Add another**, named after an AWS profile or Kubernetes context
    no server uses yet (`aws-production`, `k8s-staging`; type over it, or
    `work` makes it `jira-work`), and that profile or context is chosen

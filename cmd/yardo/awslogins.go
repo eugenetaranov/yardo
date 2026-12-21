@@ -24,6 +24,7 @@ type serverLogin struct {
 	name     string
 	profiles []string // the AWS profiles it signs in with
 	login    string   // its SSO login's ID ("" none)
+	uses     string   // its AWS profile or Kubernetes context
 	says     string   // for its screen
 	out      string   // the command to log in, when its SSO login ran out
 }
@@ -57,6 +58,7 @@ func serverLogins(home string, found []foundServer, now time.Time) []serverLogin
 		switch spec {
 		case "aws":
 			if f.ownKeys {
+				sl.uses = "own keys"
 				sl.says = "Signs in to AWS with keys of its own (in its settings)."
 				out = append(out, sl)
 				continue
@@ -65,9 +67,12 @@ func serverLogins(home string, found []foundServer, now time.Time) []serverLogin
 			if profile == "" {
 				profile = "default"
 			}
+			sl.uses = profile
 		case "k8s":
+			sl.uses = f.kubeContext
 			if profile = kubeProfile(home, f); profile == "" {
-				continue // not EKS, or its default profile: nothing to say
+				out = append(out, sl) // not EKS, or its default profile: nothing to say
+				continue
 			}
 		default:
 			continue
@@ -120,7 +125,7 @@ func withLogins(rows []ui.MCPServer, logins []serverLogin) {
 		if !ok {
 			continue
 		}
-		rows[i].Login, rows[i].LoginOut = l.says, l.out
+		rows[i].Login, rows[i].LoginOut, rows[i].Uses = l.says, l.out, l.uses
 		if l.out != "" && rows[i].State == "failed" {
 			rows[i].Detail = loginOutSays(l.out, rows[i].Detail)
 		}

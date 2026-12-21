@@ -195,6 +195,79 @@ func (m *Menu) using(spec string) []string {
 	return out
 }
 
+// accountWord is what spec's servers sign in with, by name.
+func accountWord(spec string) string {
+	switch spec {
+	case "aws":
+		return "profile"
+	case "k8s":
+		return "context"
+	}
+	return "account"
+}
+
+// freeAccounts are spec's accounts (AWS profiles, Kubernetes contexts)
+// that no server of it signs in with yet.
+func (m *Menu) freeAccounts(spec string) []string {
+	used := map[string]bool{}
+	for _, s := range m.mcpServers() {
+		if s.Spec == spec {
+			used[s.Uses] = true
+		}
+	}
+	var free []string
+	if sp := m.specOf(spec); sp != nil {
+		for _, a := range sp.Accounts {
+			if !used[a] {
+				free = append(free, a)
+			}
+		}
+	}
+	return free
+}
+
+// usesTable is what the servers of spec sign in with, and the accounts
+// (AWS profiles, Kubernetes contexts) none of them does yet: what to
+// tell another apart by when naming it. Nothing when spec has neither.
+func (m *Menu) usesTable(spec string, w int) []string {
+	what := accountWord(spec)
+	var servers []*MCPServer
+	for _, s := range m.mcpServers() {
+		if s.Spec == spec {
+			servers = append(servers, s)
+		}
+	}
+	free := m.freeAccounts(spec)
+	if len(servers) == 0 && len(free) == 0 {
+		return nil
+	}
+	out := []string{""}
+	if len(servers) > 0 {
+		wide := len("server")
+		for _, s := range servers {
+			wide = max(wide, len(s.Name))
+		}
+		out = append(out, "  "+muted.Render(padTo("Server", wide+3)+strings.ToUpper(what[:1])+what[1:]))
+		for _, s := range servers {
+			uses := s.Uses
+			if uses == "" {
+				uses = muted.Render("—")
+			}
+			out = append(out, "  "+padTo(s.Name, wide+3)+uses)
+		}
+	}
+	if len(free) > 0 {
+		if len(servers) > 0 {
+			out = append(out, "")
+		}
+		lead := fmt.Sprintf("No server uses these %ss yet: ", what)
+		for _, l := range wrap(lead+strings.Join(free, ", "), w-4) {
+			out = append(out, "  "+muted.Render(l))
+		}
+	}
+	return out
+}
+
 // mcpAction is one of a server's actions: what it does, its label, a note.
 type mcpAction struct{ id, label, note string }
 
@@ -816,6 +889,9 @@ func (m *Menu) mcpView(w, room int) []string {
 			add("  " + muted.Render(fmt.Sprintf("There's a %s already: give this one a name such as work or prod.", m.nameFor)))
 		} else if !m.renaming {
 			add("  " + muted.Render(fmt.Sprintf("Enter keeps %s; another name, such as work, makes it %s-work.", m.nameFor, m.nameFor)))
+		}
+		if !m.renaming {
+			add(m.usesTable(m.nameFor, w)...)
 		}
 		return b
 	}

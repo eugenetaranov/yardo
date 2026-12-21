@@ -44,6 +44,11 @@ func TestServerLogins(t *testing.T) {
 	if l := got["aws-shared"]; l.out != "" || !strings.Contains(l.says, "SSO login https://old.awsapps.com/start until") {
 		t.Errorf("aws-shared %+v", l)
 	}
+	for name, uses := range map[string]string{"aws-prod": "prod", "aws-keys": "own keys", "k8s-prod": "p"} {
+		if got[name].uses != uses {
+			t.Errorf("%s uses %q, want %q", name, got[name].uses, uses)
+		}
+	}
 	if l := got["aws-keys"]; l.out != "" || len(l.profiles) != 0 || !strings.Contains(l.says, "keys of its own") {
 		t.Errorf("aws-keys %+v", l)
 	}
@@ -59,7 +64,7 @@ func TestServerLogins(t *testing.T) {
 	// failure while it has ("Unknown tool") is said as the login.
 	rows := []ui.MCPServer{{Name: "aws-prod", State: "failed", Detail: "Unknown tool: aws___run_script"}, {Name: "aws-shared", State: "ok"}, {Name: "github", State: "ok"}}
 	withLogins(rows, ls)
-	if r := rows[0]; r.LoginOut != "aws-sso login acme" || !strings.HasPrefix(r.Detail, "its AWS login ran out: run aws-sso login acme") || !strings.Contains(r.Detail, "Unknown tool") {
+	if r := rows[0]; r.Uses != "prod" || r.LoginOut != "aws-sso login acme" || !strings.HasPrefix(r.Detail, "its AWS login ran out: run aws-sso login acme") || !strings.Contains(r.Detail, "Unknown tool") {
 		t.Errorf("aws-prod row %+v", r)
 	}
 	if r := rows[1]; r.LoginOut != "" || r.Login == "" {

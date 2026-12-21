@@ -109,6 +109,9 @@ type MCPServer struct {
 	// state. LoginOut is the command to log in again, when its SSO login
 	// ran out ("" otherwise): it can't work until then, registered or not.
 	Login, LoginOut string
+	// Uses is the AWS profile or Kubernetes context it signs in with (""
+	// not known), for the table shown when naming another.
+	Uses string
 	// From is where it runs from: its image or URL. Cached is which of
 	// its image is pulled here ("cached: 0.23.1, built 2026-03-02", "not
 	// pulled yet"); "" for a URL.
