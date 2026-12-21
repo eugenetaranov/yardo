@@ -198,21 +198,21 @@ type ssoAccount struct {
 }
 
 // addSSO picks or makes an SSO login, logs in, and adds a profile for
-// each account and role picked.
+// each account and role picked. The logins offered are every one the
+// config has: sessions by name, and the start URLs legacy profiles sign
+// in with (new profiles then share their login, written the same way).
 func (e *awsEnv) addSSO(ctx context.Context, c *awsconf.Config) error {
 	if !e.tty {
 		return errors.New("adding SSO profiles asks for them: run it in a terminal")
 	}
-	var sessions []string
+	var logins []string
 	for _, l := range c.Logins() {
-		if l.Name != "" {
-			sessions = append(sessions, l.Name)
-		}
+		logins = append(logins, l.ID())
 	}
 	pick := newLogin
-	if len(sessions) > 0 {
+	if len(logins) > 0 {
 		var err error
-		if pick, err = e.need("", "an SSO login", "Which SSO login", append(sessions, newLogin)); err != nil {
+		if pick, err = e.need("", "an SSO login", "Which SSO login", append(logins, newLogin)); err != nil {
 			return err
 		}
 	}
@@ -276,7 +276,7 @@ func (e *awsEnv) addSSO(ctx context.Context, c *awsconf.Config) error {
 		if err != nil {
 			return err
 		}
-		if err := c.AddSSO(name, l.Name, ch.account, ch.role, region); err != nil {
+		if err := c.AddSSO(name, l, ch.account, ch.role, region); err != nil {
 			return err
 		}
 		names = append(names, name)

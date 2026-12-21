@@ -129,7 +129,7 @@ func TestLogins(t *testing.T) {
 func TestEditsKeepTheRest(t *testing.T) {
 	h := home(t, sample, sampleCreds)
 	c := load(t, h)
-	if err := c.AddSSO("shared", "corp", "1", "r", ""); err == nil {
+	if err := c.AddSSO("shared", Login{Name: "corp"}, "1", "r", ""); err == nil {
 		t.Error("overwrote shared")
 	}
 	if got := c.FreeName("shared"); got != "shared-2" {
@@ -176,7 +176,7 @@ func TestAdd(t *testing.T) {
 	}
 	must(c.AddKeys("ci", "AKIA1", "sec", "eu-west-1"))
 	must(c.AddSession("acme", "https://acme.awsapps.com/start", "us-east-1"))
-	must(c.AddSSO("prod-ReadOnlyAccess", "acme", "111111111111", "ReadOnlyAccess", "us-east-1"))
+	must(c.AddSSO("prod-ReadOnlyAccess", Login{Name: "acme"}, "111111111111", "ReadOnlyAccess", "us-east-1"))
 	must(c.AddRole("audit", "prod-ReadOnlyAccess", "arn:aws:iam::222222222222:role/Audit", "", "ext", ""))
 	if err := c.AddSession("acme", "x", "y"); err == nil {
 		t.Error("session overwritten")

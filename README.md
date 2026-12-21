@@ -520,11 +520,13 @@ installed by hand.
      Credentials remain on disk in comments and backups. Disabling
      leaves active sessions, running servers and AWS permissions intact.
      Resolve dependent role profiles before disabling or deleting.
-   - `aws-profile add [sso|keys|role]`: **SSO** picks or makes an SSO
-     login (its start URL and region), logs in, lists the accounts and
-     roles it can see and adds a profile for each you pick, named
-     `<account-name>-<role>` (change any name before it's written);
-     profiles of one login share it, so one login signs them all in.
+   - `aws-profile add [sso|keys|role]`: **SSO** picks an SSO login your
+     profiles already use (an `sso-session`, or the start URL legacy
+     profiles carry themselves) or makes a new one (its start URL and
+     region), logs in if needed, lists the accounts and roles it can see
+     and adds a profile for each you pick, named `<account-name>-<role>`
+     (change any name before it's written); profiles of one login share
+     it, so one login signs them all in.
      **keys**: an IAM user's access key (the secret isn't shown as you
      type). **role**: a role assumed from another profile, with an MFA
      device or an external ID when it needs one. A name that's taken is

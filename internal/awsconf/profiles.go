@@ -338,12 +338,18 @@ func (c *Config) AddSession(name, startURL, region string) error {
 	return nil
 }
 
-// AddSSO adds a profile signing in with session, as role in account.
-func (c *Config) AddSSO(name, session, account, role, region string) error {
+// AddSSO adds a profile signing in with l, as role in account: through
+// its session when it has one, else naming its start URL itself the way
+// legacy profiles do, so it shares their login.
+func (c *Config) AddSSO(name string, l Login, account, role, region string) error {
 	if c.Has(name) {
 		return ErrExists{name}
 	}
-	c.config.add(configName(name), [][2]string{{"sso_session", session}, {"sso_account_id", account}, {"sso_role_name", role}, {"region", region}})
+	login := [][2]string{{"sso_session", l.Name}}
+	if l.Name == "" {
+		login = [][2]string{{"sso_start_url", l.StartURL}, {"sso_region", l.Region}}
+	}
+	c.config.add(configName(name), append(login, [2]string{"sso_account_id", account}, [2]string{"sso_role_name", role}, [2]string{"region", region}))
 	c.dirty[c.config] = true
 	return nil
 }

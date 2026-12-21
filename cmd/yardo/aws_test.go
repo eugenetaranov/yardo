@@ -351,6 +351,43 @@ region = eu-west-1
 	}
 }
 
+// Adding SSO profiles where the ones there sign in the legacy way (the
+// start URL in each profile, no [sso-session]): that login is offered,
+// and the new profile is written the same way, sharing it, with no
+// start URL asked for and no login run (its token is still good).
+func TestAWSAddSSOLegacyLogin(t *testing.T) {
+	legacy := "[profile prod]\nsso_start_url = https://acme.awsapps.com/start\nsso_region = us-east-1\nsso_account_id = 111111111111\nsso_role_name = Admin\nregion = eu-west-1\n"
+	e, s, f, out := awsTestEnv(t, legacy, "",
+		addSSO, "https://acme.awsapps.com/start",
+		[]string{"Acme Dev (222222222222) · ReadOnlyAccess  read-only"},
+		"eu-west-1", "acme-dev-ReadOnlyAccess")
+	cacheToken(t, e.home, "https://acme.awsapps.com/start", "https://acme.awsapps.com/start", testNow.Add(8*time.Hour))
+	f.replies["sso list-accounts"] = `{"accountList": [{"accountId": "222222222222", "accountName": "Acme Dev"}]}`
+	f.replies["sso list-account-roles 222222222222"] = `{"roleList": [{"roleName": "ReadOnlyAccess"}]}`
+	if err := e.run(context.Background(), []string{"profile", "add"}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("%v\n%s\nasked %v", err, out, s.asked)
+	}
+	want := legacy + `
+[profile acme-dev-ReadOnlyAccess]
+sso_start_url = https://acme.awsapps.com/start
+sso_region = us-east-1
+sso_account_id = 222222222222
+sso_role_name = ReadOnlyAccess
+region = eu-west-1
+`
+	if got := readAWS(t, e, "config"); got != want {
+		t.Errorf("config:\n%s\nwant:\n%s", got, want)
+	}
+	for _, args := range f.ran {
+		if len(args) > 1 && args[0] == "sso" && args[1] == "login" {
+			t.Errorf("ran %v, wanted no login", args)
+		}
+	}
+	if !strings.Contains(strings.Join(s.asked, "\n"), "Which SSO login") {
+		t.Errorf("asked %v, wanted the login picker", s.asked)
+	}
+}
+
 func TestAWSSSOLoginLegacy(t *testing.T) {
 	legacy := "[default]\nsso_start_url = https://acme.awsapps.com/start\nsso_region = us-east-1\nsso_account_id = 1\nsso_role_name = Admin\n\n[profile shared]\nsso_start_url = https://acme.awsapps.com/start\nsso_region = us-east-1\nsso_account_id = 2\nsso_role_name = Admin\n"
 	e, _, f, _ := awsTestEnv(t, legacy, "")
