@@ -821,9 +821,8 @@ func (b *Board) searchKey(m tea.KeyMsg) tea.Cmd {
 			b.typing = false
 		}
 	case tea.KeySpace:
-		if r != nil && r.item != nil {
-			b.toggle(r.item)
-		}
+		*b.search += " "
+		delete(b.cursor, "?search")
 	case tea.KeyEnter:
 		if r == nil {
 			b.search, b.typing = nil, false
@@ -1424,7 +1423,7 @@ func (b *Board) Keys() []Key {
 		return dialogKeys(b.dialog)
 	}
 	if b.search != nil && b.typing {
-		return []Key{{Key: "enter", What: "results"}, {Key: "space", What: "install/uninstall"}, {Key: "esc", What: "clear"}}
+		return []Key{{Key: "enter", What: "results"}, {Key: "esc", What: "clear"}}
 	}
 	_, r := b.selected(b.rows())
 	var keys []Key

@@ -179,7 +179,11 @@ func TestBoardSearch(t *testing.T) {
 	if v := b.View(); !strings.Contains(v, "WireGuard server") || !strings.Contains(v, "System") {
 		t.Errorf("search:\n%s", v)
 	}
-	press2(b, "space", "esc")
+	press2(b, "guard", "space", "server")
+	if *b.search != "wireguard server" || b.queued() != 0 || !strings.Contains(b.View(), "WireGuard server") {
+		t.Fatal(b.View())
+	}
+	press2(b, "enter", "space", "esc")
 	if b.search != nil || b.queued() != 1 {
 		t.Errorf("after search: queued %d", b.queued())
 	}
