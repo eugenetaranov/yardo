@@ -180,3 +180,26 @@ func TestMenuSkillsDriftUpdate(t *testing.T) {
 		t.Errorf("update: %+v", r)
 	}
 }
+
+func TestSkillDeleteWaitsForPendingChanges(t *testing.T) {
+	m, _ := skillsMenu()
+	m.sel = 0
+	key := func(k string) tea.Cmd { return m.skillsKey(k, false, false) }
+	key(" ")
+	key("d")
+	if m.dialog != nil || !strings.Contains(m.toast, "apply") {
+		t.Fatal("premature confirmation", m.toast)
+	}
+	save := key("a")
+	key("esc")
+	key("esc")
+	key("d")
+	if m.dialog != nil || len(m.skPend) == 0 || m.screen != "skills" {
+		t.Fatal("lost pending save")
+	}
+	m.skillsSaved(save().(skillsSwitched))
+	key("d")
+	if m.dialog == nil {
+		t.Fatal("expected delete confirmation")
+	}
+}

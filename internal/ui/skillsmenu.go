@@ -207,6 +207,10 @@ func (m *Menu) skillActions(s *SkillRow) []mcpAction {
 }
 
 func (m *Menu) skillsKey(k string, up, down bool) tea.Cmd {
+	if m.skSwitching {
+		m.toast = "Saving skills…"
+		return nil
+	}
 	switch m.screen {
 	case "skills":
 		n := len(m.info.Skills)
@@ -226,7 +230,7 @@ func (m *Menu) skillsKey(k string, up, down bool) tea.Cmd {
 		case down:
 			m.sel = min(n-1, m.sel+1)
 		case k == " " || (k == "enter" && m.sel < 0):
-			if m.skSwitching || m.sel >= n {
+			if m.sel >= n {
 				return nil
 			}
 			act, why := m.skillAct(m.sel)
@@ -448,6 +452,11 @@ func shortRef(r string) string {
 
 // askDeleteSkill asks before deleting skill name (Keep it chosen first).
 func (m *Menu) askDeleteSkill(name string) {
+	if len(m.skPend) > 0 {
+		m.screen, m.sel = "skills", m.skSel
+		m.toast = "Press a to apply pending changes before deleting a skill."
+		return
+	}
 	m.dialog = &Dialog{Title: fmt.Sprintf("Delete %s?", name), YN: true, Sel: 1,
 		Lines: []string{"It goes from both skills folders, and from where it's held off.", "This can't be undone."},
 		Opts:  [][2]string{{"Delete (y)", "yes"}, {"Keep it (n)", "no"}},
