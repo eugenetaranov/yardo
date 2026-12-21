@@ -158,7 +158,8 @@ func validKey(k string) bool {
 
 // IsSecret says whether a key holds a secret (read without echo).
 func IsSecret(k string) bool {
-	return strings.Contains(k, "TOKEN") || strings.Contains(k, "SECRET") || strings.Contains(k, "PASSWORD") ||
+	return k == "DATABASE_URI" || strings.HasSuffix(k, "_PASS") ||
+		strings.Contains(k, "TOKEN") || strings.Contains(k, "SECRET") || strings.Contains(k, "PASSWORD") ||
 		strings.HasSuffix(k, "_KEY") || strings.HasSuffix(k, "_KEY_ID") || strings.Contains(k, "APIKEY")
 }
 

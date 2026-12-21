@@ -92,3 +92,23 @@ func TestAskForm(t *testing.T) {
 		t.Errorf("no keys: %v %v", ok, err)
 	}
 }
+
+func TestDatabaseCredentialsStayMasked(t *testing.T) {
+	for spec, key := range map[string]string{"mysql": "MYSQL_PASS", "postgres": "DATABASE_URI"} {
+		s, err := mcp.Load(context.Background(), []string{"../../internal/assets/conf/mcp-catalog"}, spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env := []byte(key + "=saved\n")
+		fields := mcpFields(s, env)
+		found := false
+		for _, f := range fields {
+			if f.Key == key {
+				found = f.Secret && f.Kept && f.Value == ""
+			}
+		}
+		if !found || len(mcpChanges(fields, env)) != 0 {
+			t.Errorf("%s must stay masked and unchanged", key)
+		}
+	}
+}
