@@ -76,9 +76,19 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return pick("enter")
+	case tea.KeyTab:
+		m.filtering = false
+		return m, nil
+	case tea.KeySpace:
+		if m.filtering {
+			m.filter += " "
+			m.cursor = 0
+		}
+		return m, nil
 	case tea.KeyBackspace:
 		if m.filtering && m.filter != "" {
-			m.filter = m.filter[:len(m.filter)-1]
+			runes := []rune(m.filter)
+			m.filter = string(runes[:len(runes)-1])
 			m.cursor = 0
 		}
 		return m, nil
@@ -88,6 +98,11 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.filter += s
 			m.cursor = 0
 			return m, nil
+		}
+		for _, a := range m.actions {
+			if a.Key == s && (len(shown) > 0 || a.Key == "n") {
+				return pick(s)
+			}
 		}
 		switch s {
 		case "/":
@@ -106,11 +121,7 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "q":
 			return m, tea.Quit
 		}
-		for _, a := range m.actions {
-			if a.Key == s && (len(shown) > 0 || a.Key == "n") {
-				return pick(s)
-			}
-		}
+
 	}
 	return m, nil
 }
@@ -135,14 +146,20 @@ func (m listModel) View() string {
 		}
 	}
 	b.WriteString("\n")
-	if m.filtering || m.filter != "" {
-		b.WriteString(tui.Subtitle("filter: "+m.filter+"_  (esc clears)") + "\n")
+	if m.filtering {
+		b.WriteString(tui.Subtitle("filter: "+m.filter+"_  (tab for actions · esc clears)") + "\n")
+		return b.String()
+	}
+	if m.filter != "" {
+		b.WriteString(tui.Subtitle("filter: "+m.filter+"  (esc clears)") + "\n")
 	}
 	keys := []string{"↑/↓ move", "/ filter"}
 	for _, a := range m.actions {
 		keys = append(keys, a.Key+" "+a.Label)
 	}
-	keys = append(keys, "esc quit")
+	if m.filter == "" {
+		keys = append(keys, "esc quit")
+	}
 	b.WriteString(tui.Subtitle(strings.Join(keys, " · ")) + "\n")
 	return b.String()
 }

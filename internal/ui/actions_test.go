@@ -65,3 +65,15 @@ func TestListActions(t *testing.T) {
 		t.Errorf("keys line:\n%s", v)
 	}
 }
+
+func TestFilteredGitKeyAction(t *testing.T) {
+	base := listModel{rows: []string{"one", "two"}, actions: []Action{{"k", "key"}}}
+	m := press(base, "/", "two", "é", "bs").(listModel)
+	if m.filter != "two" || !strings.Contains(m.View(), "tab for actions") {
+		t.Fatal(m.View())
+	}
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	if got := press(next, "k").(listModel); got.row != 1 || got.picked != "k" {
+		t.Fatalf("wrong filtered action: %+v", got)
+	}
+}
