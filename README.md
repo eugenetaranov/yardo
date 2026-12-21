@@ -524,6 +524,7 @@ installed by hand.
      profiles already use (an `sso-session`, or the start URL legacy
      profiles carry themselves) or makes a new one (its start URL and
      region), logs in if needed, lists the accounts and roles it can see
+     (one you have already is marked, green, `✓` and its profile's name)
      and adds a profile for each you pick, named `<account-name>-<role>`
      (change any name before it's written); profiles of one login share
      it, so one login signs them all in. Picking a legacy login offers

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eugenetaranov/yardo/internal/awsconf"
+	"github.com/eugenetaranov/yardo/internal/ui"
 )
 
 // SSO logins: added with aws-profile add, logged in with aws-sso login
@@ -248,6 +249,7 @@ func (e *awsEnv) addSSO(ctx context.Context, c *awsconf.Config) error {
 	type choice struct{ account, name, role string }
 	var opts []string
 	var choices []choice
+	have := ssoProfilesOf(c, l)
 	for _, a := range accounts {
 		for _, r := range a.Roles {
 			label := fmt.Sprintf("%s (%s) · %s", a.Name, a.ID, r)
@@ -256,6 +258,9 @@ func (e *awsEnv) addSSO(ctx context.Context, c *awsconf.Config) error {
 				label += "  read-only"
 			case awsconf.IsAdminRole(r):
 				label += "  admin"
+			}
+			if names := have[a.ID+"/"+r]; len(names) > 0 {
+				label += "  " + ui.Configured + " " + strings.Join(names, ", ")
 			}
 			opts = append(opts, label)
 			choices = append(choices, choice{a.ID, a.Name, r})
@@ -293,6 +298,20 @@ func (e *awsEnv) addSSO(ctx context.Context, c *awsconf.Config) error {
 	e.say("Added %s, signing in with %s.", strings.Join(names, ", "), l.ID())
 	e.say("To give agents these accounts: "+addonCLI()+" mcp aws %s", strings.Join(names, " "))
 	return nil
+}
+
+// ssoProfilesOf are the profiles already signing in through l's portal,
+// by account and role ("111111111111/Admin"): whatever login they name
+// it with, a session or the start URL itself.
+func ssoProfilesOf(c *awsconf.Config, l awsconf.Login) map[string][]string {
+	portal := func(u string) string { return strings.TrimRight(u, "/#") }
+	m := map[string][]string{}
+	for _, p := range c.Profiles() {
+		if p.Kind == awsconf.KindSSO && portal(p.StartURL) == portal(l.StartURL) {
+			m[p.Account+"/"+p.Role] = append(m[p.Account+"/"+p.Role], p.Name)
+		}
+	}
+	return m
 }
 
 // newSession asks for a new SSO login and writes it.

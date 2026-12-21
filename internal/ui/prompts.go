@@ -187,12 +187,20 @@ func ChooseTyped(title, desc string, opts []string) (string, error) {
 	return v, err
 }
 
+// Configured marks a ChooseMany option as there already: the option
+// ends "  ✓ what", and that tail is shown green.
+const Configured = "✓"
+
 // ChooseMany asks for any of opts, starting with picked.
 func ChooseMany(title string, opts, picked []string) ([]string, error) {
 	v := slices.Clone(picked)
 	o := make([]huh.Option[string], len(opts))
 	for i, s := range opts {
-		o[i] = huh.NewOption(s, s)
+		label := s
+		if head, tail, ok := strings.Cut(s, "  "+Configured+" "); ok {
+			label = head + "  " + green.Render(Configured+" "+tail)
+		}
+		o[i] = huh.NewOption(label, s)
 	}
 	err := run(huh.NewMultiSelect[string]().Title(title).Options(o...).Value(&v))
 	return v, err

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ type script struct {
 	t       *testing.T
 	answers []any
 	asked   []string
+	offered []string // ChooseMany's options, the last asked
 }
 
 func (s *script) next(title string) any {
@@ -53,7 +55,8 @@ func (s *script) str(title string) (string, error) {
 func (s *script) Choose(t string, _ []string, _ string) (string, error) { return s.str(t) }
 func (s *script) Input(t, _, _ string) (string, error)                  { return s.str(t) }
 func (s *script) Password(t, _ string) (string, error)                  { return s.str(t) }
-func (s *script) ChooseMany(t string, _, _ []string) ([]string, error) {
+func (s *script) ChooseMany(t string, opts, _ []string) ([]string, error) {
+	s.offered = opts
 	switch a := s.next(t).(type) {
 	case error:
 		return nil, a
@@ -362,10 +365,15 @@ func TestAWSAddSSOLegacyLogin(t *testing.T) {
 		[]string{"Acme Dev (222222222222) · ReadOnlyAccess  read-only"},
 		"eu-west-1", "acme-dev-ReadOnlyAccess")
 	cacheToken(t, e.home, "https://acme.awsapps.com/start", "https://acme.awsapps.com/start", testNow.Add(8*time.Hour))
-	f.replies["sso list-accounts"] = `{"accountList": [{"accountId": "222222222222", "accountName": "Acme Dev"}]}`
+	f.replies["sso list-accounts"] = `{"accountList": [{"accountId": "111111111111", "accountName": "Acme Prod"}, {"accountId": "222222222222", "accountName": "Acme Dev"}]}`
+	f.replies["sso list-account-roles 111111111111"] = `{"roleList": [{"roleName": "Admin"}]}`
 	f.replies["sso list-account-roles 222222222222"] = `{"roleList": [{"roleName": "ReadOnlyAccess"}]}`
 	if err := e.run(context.Background(), []string{"profile", "add"}, &bytes.Buffer{}); err != nil {
 		t.Fatalf("%v\n%s\nasked %v", err, out, s.asked)
+	}
+	// prod is there already: its row says so.
+	if !slices.Contains(s.offered, "Acme Prod (111111111111) · Admin  admin  ✓ prod") {
+		t.Errorf("offered %q", s.offered)
 	}
 	want := legacy + `
 [profile acme-dev-ReadOnlyAccess]
