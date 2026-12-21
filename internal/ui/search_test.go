@@ -65,3 +65,23 @@ func TestMenuSearch(t *testing.T) {
 		t.Errorf("add aws: %+v", m.result)
 	}
 }
+
+func TestSearchOpensSelectedAccount(t *testing.T) {
+	for _, tc := range []struct{ query, title string }{
+		{"aws expired prod", "AWS · prod"},
+		{"disable prod", "AWS · prod"},
+		{"git company", "Git · custom:company"},
+		{"context staging", "Kubernetes · staging"},
+	} {
+		m := mcpMenu()
+		m.info.AWS = []Account{{Name: "dev"}, {Name: "prod", State: "expired"}}
+		m.info.GitIDs = []string{"custom:company"}
+		m.info.GitRows = []string{"company"}
+		m.info.Kube = []Account{{Name: "staging"}}
+		m.openSearch(tc.query)
+		mk(m, "enter")
+		if m.screen != "accounts" || m.dialog == nil || m.dialog.Title != tc.title || m.ended {
+			t.Errorf("%s: %s", tc.query, m.View())
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -24,7 +25,7 @@ type found struct {
 }
 
 // searchGroups are the groups, in their order.
-var searchGroups = []string{"Actions", "MCP servers", "Add an MCP server", "Skills", "Tools", "Settings"}
+var searchGroups = []string{"Actions", "Accounts", "MCP servers", "Add an MCP server", "Skills", "Tools", "Settings"}
 
 // perGroup is how many results a group shows at most.
 const perGroup = 6
@@ -61,7 +62,40 @@ func (m *Menu) everything() []found {
 		act("Manage AWS profiles", "Accounts: add, edit, delete or log in", "aws profile sso login account",
 			func() tea.Cmd { m.open("accounts"); return nil })
 		act("Manage Git accounts", "hosts, keys and identities", "git github gitlab ssh key identity account",
-			func() tea.Cmd { return m.quit(MenuResult{Kind: MenuGit}) })
+			func() tea.Cmd { m.open("accounts"); m.sel = len(m.info.AWS) + 1; return nil })
+	}
+	// Use the same row and action menu as Accounts, even for two
+	// contexts with identical names in different kubeconfigs.
+	for n, r := range m.accChoices() {
+		if r.add() {
+			continue
+		}
+		var label, note, words string
+		switch r.kind {
+		case "aws":
+			a := m.info.AWS[r.n]
+			label, note = a.Name, strings.TrimSpace("AWS "+a.Note+" "+ansi.Strip(accWord(a)))
+			words = "aws profile account " + a.Detail
+			for _, act := range m.profileActions(a) {
+				words += " " + act.verb
+			}
+		case "git":
+			label = "Git"
+			if r.n < len(m.info.GitIDs) {
+				_, label, _ = strings.Cut(m.info.GitIDs[r.n], ":")
+			}
+			note = ansi.Strip(m.info.GitRows[r.n])
+			words = "git host account identity ssh edit delete"
+		case "k8s":
+			c := m.info.Kube[r.n]
+			label, note = c.Name, "Kubernetes "+c.Note
+			words = "k8s context " + c.Context + " " + c.State
+		}
+		out = append(out, found{"Accounts", label, note, strings.Join([]string{label, note, words}, " "), func() tea.Cmd {
+			m.open("accounts")
+			m.sel = n
+			return m.accKey("enter", false, false, false)
+		}})
 	}
 	if m.hasMCP() && m.hasAll() {
 		if m.info.MCPAllOff {
@@ -211,7 +245,12 @@ func (m *Menu) results() []found {
 			}
 			return 0
 		})
-		out = append(out, fs[:min(len(fs), perGroup)]...)
+		if g == "Accounts" && len(fs) > perGroup {
+			out = append(out, fs[:perGroup]...)
+			out = append(out, found{group: g, label: "All accounts", note: "Browse every profile, host and context", do: func() tea.Cmd { m.open("accounts"); return nil }})
+		} else {
+			out = append(out, fs[:min(len(fs), perGroup)]...)
+		}
 	}
 	typed := strings.TrimSpace(string(m.query))
 	return append(out, found{"", "Search all tools", fmt.Sprintf("%q in the catalog and mise's registry", typed), "", func() tea.Cmd {
