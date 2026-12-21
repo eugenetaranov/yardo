@@ -174,14 +174,14 @@ The tabs:
 
 - **Tools** (the full screen, below); its note says how many tools work,
   how many changes are queued there, and when updates were last checked.
-- **Accounts**: what the machine signs in with, by kind. **AWS** profiles
-  (how each signs in, its region, and an SSO login that ran out: enter
-  logs in), **Git** accounts (enter opens them to test, edit, give a new
-  key or delete), **Kubernetes** contexts under `~/.kube`. Each kind has
-  its add row (**+ Add profile**, **+ Add account**, **+ Find EKS**: the
-  EKS clusters your AWS profiles reach); `n` adds one of the kind under
-  the cursor. MCP servers are named after these, and their pickers use
-  them.
+- **Accounts** groups AWS profiles, Git hosts and Kubernetes contexts.
+  Select a row and press **Enter** for its actions. On AWS profiles you
+  can edit, check identity, sign in with SSO, disable, re-enable or delete.
+  On Git hosts you can test access, edit, replace a key or delete the
+  account where supported. Press **m** on an active AWS profile or a
+  Kubernetes context to start MCP setup with that selection.
+  Press **n** in a section to add a profile, add a Git account or find
+  EKS clusters using your AWS profiles.
 - **Agents**: what your coding agents get, in two lists, tab going
   between them. **MCP servers** (the gateway's list: **space** turns one
   off or on immediately, All servers asks for confirmation, **n** adds
@@ -206,7 +206,8 @@ when there are none.
 
 **Search**: typing on the home (or `/`) searches everything at once, in
 groups: **Actions** (Add AWS profile, Manage Git accounts, Turn all MCP
-servers off, Install 3 updates…), your **MCP servers** (by name, kind or
+servers off, Install 3 updates…), **Accounts** (AWS profiles, Git hosts,
+Kubernetes contexts), your **MCP servers** (by name, kind or
 state: `token` finds the ones that need one), **Add an MCP server**,
 **Skills**, **Tools** and **Settings**. Each word you type starts a word
 of what it finds (`add git`). Enter goes where it's done; the last row
@@ -236,9 +237,10 @@ same everywhere:
 | enter | open the row, or do what it says |
 | space | tick: queue a tool, turn a server off or on (on its own screen too), go round a setting's choices |
 | `a` | apply what's queued or changed (Tools, Who can reach this machine, Look, Git & SSH, Skills) |
-| `n` | add (an MCP server, a skill, a Git account) |
-| `d` | delete or uninstall, asked first (a server or skill, on the list or its own screen; a key to add) |
-| `e` | edit (an MCP server's settings, on the list or its own screen) |
+| `n` | add an MCP server, skill or account, or find EKS clusters |
+| `d` | delete or uninstall, asked first (an AWS profile, Git account, MCP server, skill or pending key) |
+| `e` | edit an AWS profile, Git account or MCP server |
+| `x` | disable or restore the selected local AWS profile |
 | `/` | search: everything, from any screen (Tools and History filter their own list) |
 | `u` | the updates, from any screen; with none, check for them |
 | PgUp PgDn, Home End, `g` `G` | a screenful up or down, the first or last row |
@@ -291,8 +293,9 @@ skills, git name and email; and what every machine gets (security
 updates, SSH keys only, fail2ban, zram, …). Then every question the
 choices need, a page each: git name and email, timezone, who can reach
 the MCP gateway, Docker's published ports, wiring the agents, the
-dotfiles repo, API keys, a key per git host (shift+tab on the first goes
-back to the choices, ticks kept; esc on any quits, nothing saved). Then
+dotfiles repo, API keys, a key per git host. During the questions,
+Esc or Shift+Tab steps back and keeps your draft. Ctrl+C asks before
+quitting. Then
 the review: the whole list, item by item, and every answer (keys by name,
 never shown), and **Install** (it starts at once: nothing more to ask),
 **Customize…** (the full screen below, with it all queued; **a** there
@@ -343,8 +346,8 @@ yardo (this one ships newer files; Fix applies them), `○` needs a value,
 - **a** applies the queue: it asks first (see [Removing
   tools](#removing-tools)), uninstalls, then asks what the new items
   need (git name, prompt, MCP servers, keys) and installs.
-- **Typing** (or `/`) filters every tab as you type;
-  **enter** goes into the list with the filter kept, **esc** clears it
+- **Typing** (or `/`) filters every tab. Spaces are part of the search.
+  **Enter** goes into the list with the filter kept, **esc** clears it
   while you type, **q** after. For a tool the catalog
   doesn't have, ctrl-a adds it as an extra mise tool.
 - **AI** has Agent setup (agent notes, safety settings, skills), under
@@ -509,7 +512,14 @@ installed by hand.
      account, region and, for SSO, until when its login lasts. Enter
      switches this shell to one (through oh-my-zsh's `asp` when it's
      there), n adds one, e edits, d deletes, l logs in, w says who it
-     is. `aws-profile NAME` switches straight to NAME.
+     is. `aws-profile NAME` switches straight to NAME. In `yardo aws`,
+     Enter opens actions for the selected profile. After filtering with
+     `/`, press Tab to use shortcuts on the matching rows.
+   - `aws-profile disable NAME` and `aws-profile enable NAME` (or **x**
+     in the list) comment out and restore local AWS CLI sections.
+     Credentials remain on disk in comments and backups. Disabling
+     leaves active sessions, running servers and AWS permissions intact.
+     Resolve dependent role profiles before disabling or deleting.
    - `aws-profile add [sso|keys|role]`: **SSO** picks or makes an SSO
      login (its start URL and region), logs in, lists the accounts and
      roles it can see and adds a profile for each you pick, named
@@ -670,10 +680,12 @@ installed by hand.
    with a profile of the AWS CLI's: adding or editing
    it lists your `~/.aws` profiles, checks the one you pick (an SSO login
    run out is renewed there and then, `aws sso login --use-device-code`)
-   and asks whether the agent may call AWS APIs (yes, the default: what
-   the profile's role allows, said when it's an admin one; no is
-   read-only, AWS's docs and guides only); the server's screen says
-   which, and its profile, account and SSO login (until when, or that it
+   and asks whether the agent may call AWS APIs. New guided setups
+   default to AWS documentation only. Opting in lets the agent use the
+   profile's permissions. When editing, the prompt keeps API access
+   selected for a verified, unchanged profile that already allowed it.
+   The server screen shows access, profile, account and SSO login
+   (until when, or that it
    ran out, with the `aws-sso login` to run, which Needs you says too);
    one server signs in as one account, whatever the shell's profile:
    `sudo yardo mcp aws [PROFILE…]` adds an `aws-<profile>` server for
@@ -1122,8 +1134,9 @@ accounts, GitHub, GitLab, Bitbucket and hosts of your own, one each: the
 SSH key each uses, the commit name and email, and whether the key signs
 in. `n` adds one (a new key, one of yours under `~/.ssh`, a pasted one, or
 none for a forwarded agent), shows its public key with the page to add it
-on, and tests it; `e` edits, `k` gives a new key (the old one moved
-aside), `d` deletes, enter tests. A test that doesn't sign in says which
+on, and tests it. In Accounts, Enter opens actions for the selected host.
+In the standalone Git list, `e` edits, `k` replaces a key (moving the old
+one aside), `d` deletes and Enter tests. A test that doesn't sign in says which
 key ssh offered the host (your `~/.ssh/config` may pick another than
 yardo's, and then it says so, with the line) and asks what now: **Copy
 its public key** (shown, put on your clipboard, with the page to add it
