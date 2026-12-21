@@ -37,6 +37,9 @@ type foundServer struct {
 // mcpOwner is who owns ~/.mcp: the gateway's service user, or the user
 // before there is one.
 func mcpOwner(login string) string {
+	if goos == "darwin" {
+		return login
+	}
 	if _, err := user.Lookup("mcp-" + login); err == nil {
 		return "mcp-" + login
 	}
@@ -641,25 +644,25 @@ func (o *options) mcpSyncNow(ctx context.Context, a *answers.Answers, w io.Write
 func mcpSays(name, spec string, s syncState, ok bool) string {
 	switch {
 	case !ok:
-		return name + ": yardo can't tell how it is (sudo yardo mcp status)."
+		return name + ": yardo can't tell how it is (" + addonCLI() + " mcp status)."
 	case s.state == "ok":
 		return fmt.Sprintf("✓ %s: registered; agents see its tools as %s__<tool>. Its token or login is checked on its first call.", name, name)
 	case s.state == "waiting":
-		return fmt.Sprintf("○ %s: not registered until %s is filled in (sudo yardo mcp edit %s).", name, s.detail, name)
+		return fmt.Sprintf("○ %s: not registered until %s is filled in ("+addonCLI()+" mcp edit %s).", name, s.detail, name)
 	case s.state == "failed":
 		return fmt.Sprintf("✗ %s didn't register: %s", name, awsHint(spec, s.detail))
 	case s.state == "refused" && s.detail == "unapproved":
-		return fmt.Sprintf("✗ %s wasn't registered: its spec changed since you approved it (check it again: sudo yardo mcp add).", name)
+		return fmt.Sprintf("✗ %s wasn't registered: its spec changed since you approved it (check it again: "+addonCLI()+" mcp add).", name)
 	case s.state == "refused":
 		return fmt.Sprintf("✗ %s wasn't registered: its spec's Docker options include %s, which lets a container act as root on this machine.", name, s.detail)
 	case s.state == "nospec":
 		return fmt.Sprintf("✗ %s: no longer in the catalog.", name)
 	case s.state == "off" && s.detail == "tools-changed":
-		return fmt.Sprintf("▲ %s: off, its tools changed since you approved it (sudo yardo addons recheck %s).", name, name)
+		return fmt.Sprintf("▲ %s: off, its tools changed since you approved it ("+addonCLI()+" addons recheck %s).", name, name)
 	case s.state == "off":
-		return fmt.Sprintf("○ %s: off; agents don't see its tools (sudo yardo mcp on %s).", name, name)
+		return fmt.Sprintf("○ %s: off; agents don't see its tools ("+addonCLI()+" mcp on %s).", name, name)
 	}
-	return fmt.Sprintf("✗ %s: not registered yet (sudo yardo mcp sync).", name)
+	return fmt.Sprintf("✗ %s: not registered yet ("+addonCLI()+" mcp sync).", name)
 }
 
 // mcpPending says whether any server would register if synced now: its
@@ -682,7 +685,7 @@ func mcpPending(st map[string]syncState) []string {
 func switchArgs(args, servers []string) (sync, names []string, err error) {
 	for _, n := range args[1:] {
 		if !slices.Contains(servers, n) {
-			return nil, nil, fmt.Errorf("no MCP server %q: sudo yardo mcp %s [server ...]; the servers: %s", n, args[0], strings.Join(servers, ", "))
+			return nil, nil, fmt.Errorf("no MCP server %q: "+addonCLI()+" mcp %s [server ...]; the servers: %s", n, args[0], strings.Join(servers, ", "))
 		}
 	}
 	if len(args) == 1 {
@@ -694,7 +697,7 @@ func switchArgs(args, servers []string) (sync, names []string, err error) {
 // mcpCmd runs `yardo mcp edit <name>`, `sync`, `status`, `on|off|restart` and `cleanup` (the bare
 // `yardo mcp` opens the menu on its MCP servers).
 func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Store, args []string) error {
-	u, err := o.userFor(st)
+	u, err := o.addonUser(st)
 	if err != nil {
 		return err
 	}
@@ -703,13 +706,10 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 		return err
 	}
 	a.User = u
-	if os.Geteuid() != 0 {
-		return errors.New("run it with sudo: sudo yardo mcp " + strings.Join(args, " "))
-	}
 	show := func(names []string) {
 		s, down := o.mcpStatus(ctx, a)
 		if down {
-			fmt.Fprintln(stdout, "✗ The MCP gateway isn't answering: sudo yardo, then Fix it.")
+			fmt.Fprintln(stdout, "✗ The MCP gateway isn't answering: "+addonCLI()+", then Fix it.")
 		}
 		src := o.mcpSources(ctx, a, names)
 		out := map[string]string{}
@@ -732,7 +732,7 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 	case "edit":
 		file := len(args) == 3 && args[2] == "--file"
 		if len(args) != 2 && !file || !slices.Contains(mcpNames(a.MCPServers), args[1]) {
-			return fmt.Errorf("usage: sudo yardo mcp edit <server> [--file]; the servers: %s", strings.Join(mcpNames(a.MCPServers), ", "))
+			return fmt.Errorf("usage: "+addonCLI()+" mcp edit <server> [--file]; the servers: %s", strings.Join(mcpNames(a.MCPServers), ", "))
 		}
 		k := &asker{a: a, out: stdout}
 		var env [][2]string
@@ -774,11 +774,11 @@ func (o *options) mcpCmd(ctx context.Context, stdout io.Writer, st *answers.Stor
 		}
 	case "status":
 		if s, _ := o.mcpStatus(ctx, a); s["*"].state == "off" {
-			fmt.Fprintln(stdout, "○ All servers are off (sudo yardo mcp on).")
+			fmt.Fprintln(stdout, "○ All servers are off ("+addonCLI()+" mcp on).")
 		}
 		show(mcpNames(a.MCPServers))
 		if n := len(mcpOrphans(ctx, a.User)); n > 0 {
-			fmt.Fprintf(stdout, "▲ %s the gateway lost: sudo yardo mcp cleanup removes them.\n", orphanCount(n))
+			fmt.Fprintf(stdout, "▲ %s the gateway lost: "+addonCLI()+" mcp cleanup removes them.\n", orphanCount(n))
 		}
 	case "cleanup":
 		n, err := cleanOrphans(ctx, a.User)

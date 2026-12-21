@@ -63,13 +63,29 @@ type addonRun struct {
 	stage func(string)
 }
 
-func (o *options) addonRun(ctx context.Context, cat *catalog.Catalog, st *answers.Store, out io.Writer, yes bool) (*addonRun, *answers.Answers, error) {
-	u, err := o.userFor(st)
-	if err != nil {
-		return nil, nil, err
+// On macOS the holding area and gateway belong to the signed-in user.
+// On Linux the shared store and approval records are owned by root.
+func (o *options) addonUser(st *answers.Store) (string, error) {
+	if goos == "darwin" {
+		return macUser(o.user, steps.Me())
 	}
 	if os.Geteuid() != 0 {
-		return nil, nil, errors.New("run it with sudo: it holds add-ons where only root reads them")
+		return "", errors.New("run it with sudo to access the system add-on store")
+	}
+	return o.userFor(st)
+}
+
+func addonCLI() string {
+	if goos == "darwin" {
+		return "yardo"
+	}
+	return "sudo yardo"
+}
+
+func (o *options) addonRun(ctx context.Context, cat *catalog.Catalog, st *answers.Store, out io.Writer, yes bool) (*addonRun, *answers.Answers, error) {
+	u, err := o.addonUser(st)
+	if err != nil {
+		return nil, nil, err
 	}
 	a, _, err := st.Load(u)
 	if err != nil {
@@ -287,7 +303,7 @@ func (o *options) skillsAdd(ctx context.Context, cat *catalog.Catalog, st *answe
 		return err
 	}
 	if len(srcs) == 0 {
-		return errors.New("usage: sudo yardo skills add owner/repo[/path][@ref] … [--yes]")
+		return errors.New("usage: " + addonCLI() + " skills add owner/repo[/path][@ref] … [--yes]")
 	}
 	r, _, err := o.addonRun(ctx, cat, st, out, *yes)
 	if err != nil {
@@ -384,7 +400,7 @@ func (r *addonRun) decide(ctx context.Context, h *addon.Held) error {
 		}
 		return err
 	case r.yes:
-		fmt.Fprintf(r.out, "%s stays held: %s (sudo yardo addons review %s).\n", h.Name, heldSay(h), h.Name)
+		fmt.Fprintf(r.out, "%s stays held: %s ("+addonCLI()+" addons review %s).\n", h.Name, heldSay(h), h.Name)
 		return nil
 	case r.onTerminal():
 		end, err := r.review(ctx, h)
@@ -719,7 +735,7 @@ func (r *addonRun) putServer(ctx context.Context, name string, spec []byte) erro
 	dir := filepath.Join(r.env.Home, ".mcp", name)
 	sp := addon.ParseSpec(string(spec))
 	var env strings.Builder
-	fmt.Fprintf(&env, "# %s's settings (sudo yardo mcp edit %s)\n", name, name)
+	fmt.Fprintf(&env, "# %s's settings ("+addonCLI()+" mcp edit %s)\n", name, name)
 	for _, k := range strings.Fields(sp.Fields["REQUIRED"]) {
 		env.WriteString(k + "=\n")
 	}
@@ -772,7 +788,7 @@ func (o *options) mcpAdd(ctx context.Context, cat *catalog.Catalog, st *answers.
 		srcs = []string{src}
 	}
 	if len(srcs) != 1 {
-		return errors.New("usage: sudo yardo mcp add <image | https URL | spec file> [--name NAME] [--yes]")
+		return errors.New("usage: " + addonCLI() + " mcp add <image | https URL | spec file> [--name NAME] [--yes]")
 	}
 	r, a, err := o.addonRun(ctx, cat, st, out, *yes)
 	if err != nil {
@@ -803,7 +819,7 @@ func (r *addonRun) fillNew(ctx context.Context, h *addon.Held, had bool) error {
 	if !h.Image || had || !slices.Contains(r.k.a.MCPServers, h.Name) || r.yes || !term.IsTerminal(int(os.Stdin.Fd())) {
 		return nil
 	}
-	fmt.Fprintf(r.out, "\n%s's settings open in the editor: fill in its addresses, tokens and the rest, save and quit. (Later: sudo yardo mcp edit %s)\n", h.Name, h.Name)
+	fmt.Fprintf(r.out, "\n%s's settings open in the editor: fill in its addresses, tokens and the rest, save and quit. (Later: "+addonCLI()+" mcp edit %s)\n", h.Name, h.Name)
 	if err := editMCP(ctx, r.k.a.User, h.Name); err != nil {
 		return err
 	}
@@ -867,7 +883,7 @@ func (r *addonRun) holdServer(ctx context.Context, src, name string) (*addon.Hel
 		}
 		f.Image, h.Pin, h.Image, h.ImageUser, h.Pulled = img.Ref, img.Pin, true, img.User, img.New
 		if img.Local {
-			fmt.Fprintf(r.out, "%s was built here: it runs as %s. Rebuild it and it shows as an update to review (sudo yardo addons update %s).\n",
+			fmt.Fprintf(r.out, "%s was built here: it runs as %s. Rebuild it and it shows as an update to review ("+addonCLI()+" addons update %s).\n",
 				src, shortPin(img.Pin), cmp.Or(f.Name, "<name>"))
 		}
 	}
@@ -1000,11 +1016,11 @@ func (o *options) addonsCmd(ctx context.Context, cat *catalog.Catalog, st *answe
 		return err
 	}
 	if len(held)+len(approved) == 0 {
-		fmt.Fprintln(out, "No add-ons from elsewhere: sudo yardo skills add owner/repo, sudo yardo mcp add <image|URL|spec>.")
+		fmt.Fprintln(out, "No add-ons from elsewhere: "+addonCLI()+" skills add owner/repo, "+addonCLI()+" mcp add <image|URL|spec>.")
 		return nil
 	}
 	if len(held) > 0 {
-		fmt.Fprintln(out, "Held (waiting for you: sudo yardo addons review NAME):")
+		fmt.Fprintln(out, "Held (waiting for you: "+addonCLI()+" addons review NAME):")
 		for _, h := range held {
 			fmt.Fprintf(out, "  %-24s %-5s %s · %s\n", h.Name, h.Kind, addon.What(h.Kind, h.Source, h.Pin, ""), heldSay(h))
 		}

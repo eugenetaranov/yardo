@@ -331,3 +331,21 @@ func TestRegistrationResult(t *testing.T) {
 		}
 	}
 }
+
+func TestMacAddonCommands(t *testing.T) {
+	previous := goos
+	goos = "darwin"
+	defer func() { goos = previous }()
+	o := &options{}
+	me, err := o.addonUser(nil)
+	if err != nil || me == "" || mcpOwner(me) != me {
+		t.Fatalf("login %q, err %v", me, err)
+	}
+	o.user = "not-" + me
+	if _, err := o.addonUser(nil); err == nil {
+		t.Fatal("accepted another user's account")
+	}
+	if msg := mcpSays("jira", "jira", syncState{"waiting", "TOKEN"}, true); strings.Contains(msg, "sudo") || !strings.Contains(msg, "yardo mcp edit jira") {
+		t.Fatal(msg)
+	}
+}
