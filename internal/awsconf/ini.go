@@ -134,6 +134,19 @@ func (s *section) set(key, value string) {
 	s.lines = append(s.lines[:last+1], append([]string{key + " = " + value}, s.lines[last+1:]...)...)
 }
 
+// rekey turns old's line into key = value where it is, or sets key when
+// s has no old.
+func (s *section) rekey(old, key, value string) {
+	for i, l := range s.lines[1:] {
+		if k, _, ok := strings.Cut(strings.TrimSpace(l), "="); ok && strings.EqualFold(strings.TrimSpace(k), old) && l != "" && l[0] != ' ' && l[0] != '\t' {
+			s.lines[i+1] = key + " = " + value
+			s.unset(old)
+			return
+		}
+	}
+	s.set(key, value)
+}
+
 // unset deletes key's lines from s.
 func (s *section) unset(key string) {
 	out := s.lines[:1]

@@ -358,7 +358,7 @@ region = eu-west-1
 func TestAWSAddSSOLegacyLogin(t *testing.T) {
 	legacy := "[profile prod]\nsso_start_url = https://acme.awsapps.com/start\nsso_region = us-east-1\nsso_account_id = 111111111111\nsso_role_name = Admin\nregion = eu-west-1\n"
 	e, s, f, out := awsTestEnv(t, legacy, "",
-		addSSO, "https://acme.awsapps.com/start",
+		addSSO, "https://acme.awsapps.com/start", false,
 		[]string{"Acme Dev (222222222222) · ReadOnlyAccess  read-only"},
 		"eu-west-1", "acme-dev-ReadOnlyAccess")
 	cacheToken(t, e.home, "https://acme.awsapps.com/start", "https://acme.awsapps.com/start", testNow.Add(8*time.Hour))
@@ -385,6 +385,56 @@ region = eu-west-1
 	}
 	if !strings.Contains(strings.Join(s.asked, "\n"), "Which SSO login") {
 		t.Errorf("asked %v, wanted the login picker", s.asked)
+	}
+}
+
+// Taking the offer: the legacy profiles move to an [sso-session], a
+// login runs against it (its token is cached under the session's name,
+// not the start URL), and the new profile uses the session too.
+func TestAWSAddSSOUpgradeLegacy(t *testing.T) {
+	legacy := "[profile prod]\nsso_start_url = https://acme.awsapps.com/start\nsso_region = us-east-1\nsso_account_id = 111111111111\nsso_role_name = Admin\nregion = eu-west-1\n\n[profile keys]\nregion = eu-west-1\n"
+	e, s, f, out := awsTestEnv(t, legacy, "[keys]\naws_access_key_id = AKIA\naws_secret_access_key = s\n",
+		addSSO, "https://acme.awsapps.com/start", true, "acme",
+		[]string{"Acme Dev (222222222222) · ReadOnlyAccess  read-only"},
+		"eu-west-1", "acme-dev-ReadOnlyAccess")
+	cacheToken(t, e.home, "https://acme.awsapps.com/start", "https://acme.awsapps.com/start", testNow.Add(8*time.Hour))
+	f.tty = func(args []string) error {
+		cacheToken(t, e.home, "acme", "https://acme.awsapps.com/start", testNow.Add(8*time.Hour))
+		return nil
+	}
+	f.replies["sso list-accounts"] = `{"accountList": [{"accountId": "222222222222", "accountName": "Acme Dev"}]}`
+	f.replies["sso list-account-roles 222222222222"] = `{"roleList": [{"roleName": "ReadOnlyAccess"}]}`
+	if err := e.run(context.Background(), []string{"profile", "add"}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("%v\n%s\nasked %v", err, out, s.asked)
+	}
+	want := `[profile prod]
+sso_session = acme
+sso_account_id = 111111111111
+sso_role_name = Admin
+region = eu-west-1
+
+[profile keys]
+region = eu-west-1
+
+[sso-session acme]
+sso_start_url = https://acme.awsapps.com/start
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
+
+[profile acme-dev-ReadOnlyAccess]
+sso_session = acme
+sso_account_id = 222222222222
+sso_role_name = ReadOnlyAccess
+region = eu-west-1
+`
+	if got := readAWS(t, e, "config"); got != want {
+		t.Errorf("config:\n%s\nwant:\n%s", got, want)
+	}
+	if len(f.ran) == 0 || strings.Join(f.ran[0], " ") != "sso login --use-device-code --sso-session acme" {
+		t.Errorf("ran %v, wanted a login to the session", f.ran)
+	}
+	if !strings.Contains(out.String(), "Moved prod to sso-session acme") {
+		t.Errorf("said %q", out.String())
 	}
 }
 

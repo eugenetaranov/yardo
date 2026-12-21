@@ -338,6 +338,31 @@ func (c *Config) AddSession(name, startURL, region string) error {
 	return nil
 }
 
+// UpgradeLogin moves a legacy login to an [sso-session name]: the
+// session is added with l's start URL and region, and every enabled
+// profile that signs in with that URL itself points at the session
+// instead. The profiles moved are returned. Their tokens are cached by
+// session name from then on: a login is due.
+func (c *Config) UpgradeLogin(l Login, name string) ([]string, error) {
+	if err := c.AddSession(name, l.StartURL, l.Region); err != nil {
+		return nil, err
+	}
+	var moved []string
+	for _, p := range c.Profiles() {
+		if p.Kind != KindSSO || p.Session != "" || p.StartURL != l.StartURL {
+			continue
+		}
+		s := c.config.find(configName(p.Name))
+		if s == nil {
+			continue
+		}
+		s.rekey("sso_start_url", "sso_session", name)
+		s.unset("sso_region")
+		moved = append(moved, p.Name)
+	}
+	return moved, nil
+}
+
 // AddSSO adds a profile signing in with l, as role in account: through
 // its session when it has one, else naming its start URL itself the way
 // legacy profiles do, so it shares their login.

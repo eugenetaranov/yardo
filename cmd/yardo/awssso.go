@@ -224,6 +224,12 @@ func (e *awsEnv) addSSO(ctx context.Context, c *awsconf.Config) error {
 		}
 	} else {
 		l, _ = c.FindLogin(pick)
+		if l.Name == "" {
+			var err error
+			if l, err = e.offerUpgrade(ctx, c, l); err != nil {
+				return err
+			}
+		}
 	}
 	if !awsconf.LoginState(e.home, l, e.now()).Valid {
 		if err := e.login(ctx, c, l); err != nil {
@@ -307,15 +313,31 @@ func (e *awsEnv) newSession(c *awsconf.Config) (awsconf.Login, error) {
 	if err != nil {
 		return awsconf.Login{}, err
 	}
+	name, err := e.askSessionName(c, start)
+	if err != nil {
+		return awsconf.Login{}, err
+	}
+	if err := c.AddSession(name, start, region); err != nil {
+		return awsconf.Login{}, err
+	}
+	if _, err := c.Save(false); err != nil {
+		return awsconf.Login{}, err
+	}
+	return awsconf.Login{Name: name, StartURL: start, Region: region}, nil
+}
+
+// askSessionName asks what to call a new [sso-session] for start: a free
+// name, the portal's subdomain offered.
+func (e *awsEnv) askSessionName(c *awsconf.Config, start string) (string, error) {
 	def := sessionName(start)
 	for c.HasSession(def) {
 		def += "-2"
 	}
-	desc = "What to call this login (aws-sso login <name>)."
-	name := ""
+	desc := "What to call this login (aws-sso login <name>)."
 	for {
-		if name, err = e.text("", "a name", "Name", desc, def); err != nil {
-			return awsconf.Login{}, err
+		name, err := e.text("", "a name", "Name", desc, def)
+		if err != nil {
+			return "", err
 		}
 		if !profileNameRE.MatchString(name) {
 			desc = fmt.Sprintf("%q can't be a name: letters, digits and - _ . only.", name)
@@ -325,15 +347,44 @@ func (e *awsEnv) newSession(c *awsconf.Config) (awsconf.Login, error) {
 			desc = name + " is taken."
 			continue
 		}
-		break
+		return name, nil
 	}
-	if err := c.AddSession(name, start, region); err != nil {
-		return awsconf.Login{}, err
+}
+
+// offerUpgrade offers to move a legacy login's profiles to an
+// [sso-session], which the CLI keeps logged in by itself (a refresh
+// token; a legacy login just runs out). Declined, l is returned as is.
+// Taken, the session is written, the profiles moved, and a login run:
+// the CLI caches a session's token under its name, so the old one
+// doesn't count.
+func (e *awsEnv) offerUpgrade(ctx context.Context, c *awsconf.Config, l awsconf.Login) (awsconf.Login, error) {
+	n := len(l.Profiles)
+	title := fmt.Sprintf("Move its %d profiles to an sso-session first?", n)
+	if n == 1 {
+		title = "Move its profile to an sso-session first?"
 	}
-	if _, err := c.Save(false); err != nil {
-		return awsconf.Login{}, err
+	desc := "The profiles name " + l.StartURL + " themselves (the older form). An sso-session keeps itself logged in; this form runs out. Moving them edits those profiles (a backup is kept) and asks you to log in once more."
+	ok, err := asked(e.ask.Confirm(title, desc, false))
+	if err != nil || !ok {
+		return l, err
 	}
-	return awsconf.Login{Name: name, StartURL: start, Region: region}, nil
+	name, err := e.askSessionName(c, l.StartURL)
+	if err != nil {
+		return l, err
+	}
+	moved, err := c.UpgradeLogin(l, name)
+	if err != nil {
+		return l, err
+	}
+	if _, err := c.Save(true); err != nil {
+		return l, err
+	}
+	e.say("Moved %s to sso-session %s.", strings.Join(moved, ", "), name)
+	s := awsconf.Login{Name: name, StartURL: l.StartURL, Region: l.Region, Profiles: moved}
+	if err := e.login(ctx, c, s); err != nil {
+		return s, err
+	}
+	return s, nil
 }
 
 // sessionName is a login's name from its start URL: the portal's

@@ -526,7 +526,10 @@ installed by hand.
      region), logs in if needed, lists the accounts and roles it can see
      and adds a profile for each you pick, named `<account-name>-<role>`
      (change any name before it's written); profiles of one login share
-     it, so one login signs them all in.
+     it, so one login signs them all in. Picking a legacy login offers
+     to move its profiles to an `sso-session` first (default no): the
+     CLI keeps a session logged in by itself, where a legacy login runs
+     out; it edits those profiles (a backup kept) and logs you in once.
      **keys**: an IAM user's access key (the secret isn't shown as you
      type). **role**: a role assumed from another profile, with an MFA
      device or an external ID when it needs one. A name that's taken is
