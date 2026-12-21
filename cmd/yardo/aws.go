@@ -222,6 +222,21 @@ func (e *awsEnv) profileCmd(ctx context.Context, args []string, stdout io.Writer
 		return e.profileUse(arg(0), f["out"], stdout)
 	case "add":
 		return e.profileAdd(ctx, arg(0), arg(1))
+	case "manage":
+		return e.manageProfile(ctx, arg(0))
+	case "login", "identity":
+		c, err := e.load()
+		if err != nil {
+			return err
+		}
+		name := arg(0)
+		if _, ok := c.Profile(name); !ok {
+			return fmt.Errorf("no active AWS profile %q", name)
+		}
+		if sub == "login" {
+			return e.profileLogin(ctx, c, name)
+		}
+		return e.whoami(ctx, name, stdout)
 	case "enable", "disable":
 		return e.profileToggle(arg(0), sub == "disable", f["yes"] != "" || f["y"] != "")
 	case "edit":
@@ -300,14 +315,15 @@ func (e *awsEnv) profileRow(c *awsconf.Config, p awsconf.Profile) string {
 }
 
 var profileActions = []ui.Action{{Key: "enter", Label: "switch"}, {Key: "n", Label: "new"}, {Key: "e", Label: "edit"},
-	{Key: "d", Label: "delete"}, {Key: "l", Label: "log in"}, {Key: "w", Label: "who"}}
+	{Key: "d", Label: "delete"}, {Key: "l", Label: "log in"}, {Key: "w", Label: "who"}, {Key: "x", Label: "on/off"}}
 
 // profileList is the list of profiles to act on; switching writes the
 // profile picked for the shell (to out, else stdout).
 func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer, manage bool) error {
 	actions := profileActions
 	if manage {
-		actions = []ui.Action{{Key: "enter", Label: "identity"}, {Key: "n", Label: "new"}, {Key: "e", Label: "edit"}, {Key: "d", Label: "delete"}, {Key: "l", Label: "log in"}}
+		actions = slices.Clone(profileActions)
+		actions[0].Label = "manage"
 	}
 	if !e.tty {
 		c, err := e.load()
@@ -328,12 +344,16 @@ func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer, 
 			return err
 		}
 		ps := c.Profiles()
+		disabled := c.DisabledProfiles()
 		rows := make([]string, len(ps))
 		for i, p := range ps {
 			rows[i] = e.profileRow(c, p)
 		}
+		for _, name := range disabled {
+			rows = append(rows, name+"  ·  disabled  ·  Enter to manage")
+		}
 		note := "AWS CLI profiles in ~/.aws"
-		if len(ps) == 0 {
+		if len(rows) == 0 {
 			note = "No profiles yet: n adds one."
 		}
 		key, row, err := e.list("AWS profiles", note, rows, actions)
@@ -344,8 +364,17 @@ func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer, 
 		if row >= 0 && row < len(ps) {
 			name = ps[row].Name
 		}
-		if manage && key == "enter" {
-			key = "w"
+		off := row >= len(ps) && row < len(rows)
+		if off {
+			name = disabled[row-len(ps)]
+		}
+		if (manage || off) && key == "enter" {
+			key = "manage"
+		}
+		if off && (key == "e" || key == "l" || key == "w") {
+			e.say("%s is disabled. Press x to enable it first.", name)
+			pause(e)
+			continue
 		}
 		switch key {
 		case "enter":
@@ -356,15 +385,19 @@ func (e *awsEnv) profileList(ctx context.Context, out string, stdout io.Writer, 
 			err = e.profileEdit(ctx, name, "", "")
 		case "d":
 			err = e.profileRm(name, false)
+		case "x":
+			err = e.profileToggle(name, !off, false)
+		case "manage":
+			err = e.manageProfile(ctx, name)
 		case "l":
-			err = e.ssoLogin(ctx, name)
+			err = e.profileLogin(ctx, c, name)
 		case "w":
 			err = e.whoami(ctx, name, e.out)
 		}
 		if err != nil && !errors.Is(err, errAWSCancelled) {
 			e.say("%v", err)
 		}
-		if key == "l" || key == "w" {
+		if !errors.Is(err, errAWSCancelled) && (key == "manage" || key == "l" || key == "w" || err != nil) {
 			pause(e)
 		}
 	}

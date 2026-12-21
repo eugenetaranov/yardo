@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"slices"
+
+	"github.com/eugenetaranov/yardo/internal/awsconf"
 )
 
 func profileImpact(name string) string {
@@ -56,4 +59,60 @@ func (e *awsEnv) profileToggle(name string, disable, yes bool) error {
 	}
 	e.say("%sd %s.%s", action, name, backupsSay(baks))
 	return nil
+}
+
+// Resolve the selected profile before looking at session names. A profile
+// and an unrelated SSO session may have the same name.
+func (e *awsEnv) profileLogin(ctx context.Context, c *awsconf.Config, name string) error {
+	l, ok := c.LoginOf(name)
+	if !ok {
+		return fmt.Errorf("%s does not use AWS SSO", name)
+	}
+	return e.login(ctx, c, l)
+}
+
+func (e *awsEnv) manageProfile(ctx context.Context, name string) error {
+	c, err := e.load()
+	if err != nil {
+		return err
+	}
+	if !c.Has(name) {
+		return fmt.Errorf("no AWS profile %s", name)
+	}
+	const (
+		identity = "Check identity"
+		edit     = "Edit profile"
+		login    = "Log in with SSO"
+		disable  = "Disable profile"
+		enable   = "Enable profile"
+		remove   = "Delete profile"
+	)
+	title := name + " · disabled"
+	actions := []string{enable, remove}
+	if p, ok := c.Profile(name); ok {
+		title = e.profileRow(c, p)
+		actions = []string{edit, identity}
+		if _, ok := c.LoginOf(name); ok {
+			actions = append([]string{login}, actions...)
+		}
+		actions = append(actions, disable, remove)
+	}
+	action, err := e.need("", "an action", title, append(actions, "Back"))
+	if err != nil {
+		return err
+	}
+	switch action {
+	case identity:
+		return e.whoami(ctx, name, e.out)
+	case edit:
+		return e.profileEdit(ctx, name, "", "")
+	case login:
+		return e.profileLogin(ctx, c, name)
+	case disable, enable:
+		return e.profileToggle(name, action == disable, false)
+	case remove:
+		return e.profileRm(name, false)
+	default:
+		return errAWSCancelled
+	}
 }

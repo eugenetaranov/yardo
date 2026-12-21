@@ -8,7 +8,7 @@
 # switches straight to NAME; aws-profile add|edit|rm … change them.
 aws-profile() {
   case "${1:-}" in
-    add|edit|disable|enable|rm|delete|remove|-h|--help|help)
+    add|edit|manage|disable|enable|rm|delete|remove|-h|--help|help)
       command yardo aws profile "$@"
       return
       ;;
@@ -52,13 +52,13 @@ _yardo_aws_logins() {
 if [ -n "${ZSH_VERSION:-}" ]; then
   _yardo_aws_profile() {
     local -a subs profiles
-    subs=(add:'add a profile' edit:'change a profile' disable:'disable a local profile' enable:'restore a disabled profile' rm:'delete a profile')
+    subs=(add:'add a profile' manage:'manage a profile' edit:'change a profile' disable:'disable a local profile' enable:'restore a disabled profile' rm:'delete a profile')
     profiles=(${(f)"$(_yardo_aws_profiles)"})
     case $CURRENT in
       2) _describe 'command' subs; compadd -a profiles ;;
       3) case $words[2] in
            add) compadd sso keys role ;;
-           edit|disable|rm) compadd -a profiles ;;
+           edit|manage|disable|rm) compadd -a profiles ;;
          esac ;;
       4) [[ $words[2] == edit ]] && compadd region output name ;;
     esac
@@ -82,10 +82,10 @@ elif [ -n "${BASH_VERSION:-}" ]; then
   _yardo_aws_profile() {
     local cur=${COMP_WORDS[COMP_CWORD]}
     case $COMP_CWORD in
-      1) COMPREPLY=($(compgen -W "add edit disable enable rm $(_yardo_aws_profiles)" -- "$cur")) ;;
+      1) COMPREPLY=($(compgen -W "add manage edit disable enable rm $(_yardo_aws_profiles)" -- "$cur")) ;;
       2) case ${COMP_WORDS[1]} in
            add) COMPREPLY=($(compgen -W "sso keys role" -- "$cur")) ;;
-           edit|disable|rm) COMPREPLY=($(compgen -W "$(_yardo_aws_profiles)" -- "$cur")) ;;
+           edit|manage|disable|rm) COMPREPLY=($(compgen -W "$(_yardo_aws_profiles)" -- "$cur")) ;;
          esac ;;
       3) [ "${COMP_WORDS[1]}" = edit ] && COMPREPLY=($(compgen -W "region output name" -- "$cur")) ;;
     esac

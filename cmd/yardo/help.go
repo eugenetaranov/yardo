@@ -140,15 +140,25 @@ stdout. Apply it elsewhere with: sudo yardo --profile FILE --yes
                picks it no longer lists (an unnamed profile only adds)
   --lock       add a [lock] table with the installed mise and apt versions
 `,
-	"aws": `Usage: yardo aws COMMAND (no sudo: your own ~/.aws)
+	"aws": `Usage: yardo aws [COMMAND] (no sudo: your own ~/.aws)
+
+Run yardo aws to manage profiles. Enter opens actions for the selected profile.
 
 In the shell: aws-profile, aws-sso and aws-whoami run these. Given too
 little, a command asks for the rest (a list: up/down, / filters); without
 a terminal it says what's missing.
 
-  profile                    the profiles: enter switches this shell, n new,
-                             e edit, d delete, l log in, w who
-  profile NAME | use NAME    switch this shell to NAME (aws-profile NAME)
+  profile                    list profiles. Enter selects one for aws-profile
+                             n new, e edit, d delete, l login, w identity, x on/off
+  profile use NAME           print NAME (aws-profile NAME switches your shell)
+  profile manage NAME        open actions for one profile
+  profile login NAME         log in using this profile's SSO session
+  profile identity NAME      check the account and role
+  profile disable NAME [--yes]
+  profile enable NAME [--yes]
+                             comment out or restore the local AWS profile and
+                             credentials. Existing sessions remain active.
+                             Use -- before names that start with a dash.
   profile add [sso|keys|role] [NAME]
                              add a profile: SSO (accounts and roles a login can
                              see, one profile each, <account>-<role>), an IAM
