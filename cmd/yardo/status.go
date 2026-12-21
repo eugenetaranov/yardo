@@ -556,6 +556,9 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 		info.Compare = func() ([]string, error) { return o.compare(ctx, cat, a) }
 	}
 	info.Git, info.GitRows = o.gitNote(a), o.gitRows(a)
+	for _, g := range gitAccounts(a) {
+		info.GitIDs = append(info.GitIDs, g.kind+":"+g.id)
+	}
 	info.AWS, info.Kube = accounts(homeOf(a.User), now)
 	// Keys to add are Network's, a server's tab; on a Mac the run says
 	// each new key and Git shows them.

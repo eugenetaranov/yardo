@@ -889,3 +889,27 @@ func (o *options) gitCmd(ctx context.Context, cat *catalog.Catalog, st *answers.
 	}
 	return fmt.Errorf("unknown: yardo git %s (list, add, edit, key, rm, test)", args[0])
 }
+
+// selectedAction rechecks the exact selected identity after loading the store.
+// A stale row must never edit a different account at the same position.
+func (r *gitRun) selectedAction(ctx context.Context, id, action string) error {
+	if id == "n" {
+		return r.addAccount(ctx)
+	}
+	for _, g := range gitAccounts(r.a) {
+		if g.kind+":"+g.id != id {
+			continue
+		}
+		switch action {
+		case "test":
+			return r.check(ctx, g)
+		case "edit":
+			return r.editAccount(ctx, g)
+		case "key":
+			return r.replaceKey(ctx, g)
+		case "delete":
+			return r.deleteAccount(ctx, g, false)
+		}
+	}
+	return errors.New("Git account changed. Select it again in Accounts.")
+}

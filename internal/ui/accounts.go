@@ -77,12 +77,36 @@ func (m *Menu) accKey(k string, up, down, back bool) tea.Cmd {
 		m.sel = min(len(rs)-1, m.sel+1)
 	case k == "n" || k == "enter" && r.add():
 		return m.addAccount(r.kind)
+	case r.add():
+		return nil
 	case k == "enter" && r.kind == "aws" && m.info.AWS[r.n].State == "expired":
 		return m.quit(MenuResult{Kind: MenuAWS, ID: "login:" + m.info.AWS[r.n].Name})
 	case (k == "enter" || k == "e" || k == "d") && r.kind == "aws":
 		return m.quit(MenuResult{Kind: MenuAWS})
-	case (k == "enter" || k == "e" || k == "d") && r.kind == "git":
-		return m.quit(MenuResult{Kind: MenuGit, ID: "enter"})
+	case r.kind == "git":
+		if r.n >= len(m.info.GitIDs) {
+			m.toast = "Refresh Accounts to manage this host."
+			return nil
+		}
+		id := m.info.GitIDs[r.n]
+		run := func(action string) tea.Cmd { return m.quit(MenuResult{Kind: MenuGit, ID: id, Change: action}) }
+		shared := strings.HasPrefix(id, "shared:")
+		switch k {
+		case "enter":
+			opts := [][2]string{{"Test SSH connection", "test"}}
+			if !shared {
+				opts = append(opts, [2]string{"Edit account", "edit"}, [2]string{"Replace SSH key", "key"})
+			}
+			opts = append(opts, [2]string{"Delete account…", "delete"}, [2]string{"Back", ""})
+			m.dialog = &Dialog{Title: "Git · " + strings.TrimPrefix(id, "provider:"), Opts: opts, On: run}
+		case "d":
+			return run("delete")
+		case "e":
+			if !shared {
+				return run("edit")
+			}
+			m.toast = "This host uses a shared key. Add a custom account to give it its own identity."
+		}
 	case k == "enter" && r.kind == "k8s":
 		c := m.info.Kube[r.n]
 		m.toast = fmt.Sprintf("%s is in %s: a Kubernetes MCP server picks it (Agents › MCP servers › Add › Kubernetes).", c.Name, c.Note)
@@ -184,7 +208,19 @@ func (m *Menu) accountsView(w, room int) []string {
 
 // accountsKeys are the tab's keys.
 func (m *Menu) accountsKeys() []Key {
-	return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "open"}, {Key: "n", What: "add one"}}
+	keys := []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "manage", Keep: true}, {Key: "n", What: "add"}}
+	rs := m.accChoices()
+	if m.sel < 0 || m.sel >= len(rs) || rs[m.sel].add() {
+		return []Key{{Key: "↑↓", What: "choose"}, {Key: "enter", What: "add"}}
+	}
+	r := rs[m.sel]
+	if r.kind == "git" {
+		if r.n < len(m.info.GitIDs) && !strings.HasPrefix(m.info.GitIDs[r.n], "shared:") {
+			keys = append(keys, Key{Key: "e", What: "edit"})
+		}
+		keys = append(keys, Key{Key: "d", What: "delete"})
+	}
+	return keys
 }
 
 // accountsNote is the Accounts tab's note on the home: how many of each,

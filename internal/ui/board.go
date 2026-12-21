@@ -53,6 +53,7 @@ type HomeInfo struct {
 	// Kubernetes contexts (the Accounts tab has all three).
 	Git     string
 	GitRows []string
+	GitIDs  []string // stable kind and host for each rendered row
 	AWS     []Account
 	Kube    []Account
 	// Mac: this is the user's own Mac, not a machine they reach: no

@@ -840,14 +840,12 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 					case ui.MenuGit:
 						if r, err := o.gitSession(cat, st, stdout); err != nil {
 							toast = "✗ " + err.Error()
-						} else if res.ID == "n" {
-							// n on the tab: straight to adding one, then the list.
-							if err := r.addAccount(ctx); err != nil && !errors.Is(err, ui.ErrQuit) {
-								fmt.Fprintln(stdout, "✗ "+err.Error())
-							}
-							gitPause(stdout)
-							if err := r.screen(ctx); err != nil {
+						} else if res.Change != "" || res.ID == "n" {
+							err := r.selectedAction(ctx, res.ID, res.Change)
+							if err != nil && !errors.Is(err, ui.ErrQuit) {
 								toast = "✗ " + err.Error()
+							} else if err == nil && !r.asked {
+								gitPause(stdout)
 							}
 						} else if err := r.screen(ctx); err != nil {
 							toast = "✗ " + err.Error()
@@ -856,7 +854,10 @@ func (o *options) runUser(ctx context.Context, cat *catalog.Catalog, st *answers
 							*a = *b
 							a.User = user
 						}
-						d, open = nil, "git"
+						d = nil
+						if res.Change == "" {
+							open = "accounts"
+						}
 						continue
 					case ui.MenuSkills:
 						r, err := (&asker{cat: cat, a: a, share: o.share(), out: stdout}).addons(ctx)

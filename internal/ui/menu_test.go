@@ -1574,6 +1574,7 @@ func TestMenuAccounts(t *testing.T) {
 	}
 	m.info.AWS = []Account{{Name: "development", Note: "SSO · eu-west-1", State: "ok"}, {Name: "production", Note: "SSO · eu-west-1", State: "expired"}}
 	m.info.GitRows = []string{"GitHub  github.com  ·  ✗ key refused"}
+	m.info.GitIDs = []string{"provider:github"}
 	m.info.Kube = []Account{{Name: "staging", Note: "~/.kube/config", State: "current"}}
 	if n := m.rows()[i].note; n != "2 AWS profiles (1 logged out) · 1 Git account · 1 Kubernetes context" {
 		t.Errorf("note %q", n)
@@ -1593,7 +1594,8 @@ func TestMenuAccounts(t *testing.T) {
 	m.ended = false
 	m.openTab("accounts")
 	mk(m, "down", "down", "down", "enter") // the Git account
-	if m.result.Kind != MenuGit || m.result.ID != "enter" {
+	mk(m, "enter")
+	if m.result.Kind != MenuGit || m.result.ID != "provider:github" || m.result.Change != "test" {
 		t.Errorf("enter on Git: %+v", m.result)
 	}
 	m.ended = false
