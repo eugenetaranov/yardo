@@ -175,6 +175,47 @@ func TestMCPCreateProfile(t *testing.T) {
 	}
 }
 
+// The profile picker marks each profile with the MCP servers already
+// signing in with it, from the index the status leaves: none, one or
+// several; picking a marked one still gives that profile.
+func TestMCPProfileShowsServers(t *testing.T) {
+	home := t.TempDir()
+	for f, body := range map[string]string{
+		".aws/config":      "[profile prod]\nregion = us-east-1\n\n[profile dev]\nregion = us-east-1\n\n[profile sandbox]\nregion = us-east-1\n",
+		".aws/credentials": "[prod]\naws_access_key_id = A\naws_secret_access_key = s\n\n[dev]\naws_access_key_id = A\naws_secret_access_key = s\n\n[sandbox]\naws_access_key_id = A\naws_secret_access_key = s\n",
+		awsServersCache:    `[{"name": "aws-prod", "profiles": ["prod"]}, {"name": "aws-ops", "profiles": ["prod"]}, {"name": "k8s-dev", "profiles": ["dev"]}]`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(home, f)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, f), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var offered []string
+	p, ok, err := chooseMCPProfile("aws-new", "", func() []awsProfile { return awsProfiles(home) }, nil,
+		func(_ string, opts []string, _ string) (string, error) {
+			offered = opts
+			return opts[0], nil
+		})
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	want := map[string]bool{
+		"prod  ·  keys  ·  us-east-1  ✓ aws-prod, aws-ops": true,
+		"dev  ·  keys  ·  us-east-1  ✓ k8s-dev":            true,
+		"sandbox  ·  keys  ·  us-east-1":                   true,
+	}
+	for _, o := range offered[:3] {
+		if !want[o] {
+			t.Errorf("offered %q", o)
+		}
+	}
+	if p.name != strings.Fields(offered[0])[0] {
+		t.Errorf("picked %+v for %q", p, offered[0])
+	}
+}
+
 // A server named after a profile has it chosen first.
 func TestMCPProfileNamedAfter(t *testing.T) {
 	ps := []awsProfile{{name: "development", kind: "SSO"}, {name: "Production", kind: "SSO"}}

@@ -151,7 +151,7 @@ func Choose(title string, opts []string, selected string) (string, error) {
 	v := selected
 	o := make([]huh.Option[string], len(opts))
 	for i, s := range opts {
-		o[i] = huh.NewOption(s, s)
+		o[i] = huh.NewOption(configuredLabel(s), s)
 	}
 	err := run(huh.NewSelect[string]().Title(title).Options(o...).Value(&v))
 	return v, err
@@ -187,20 +187,24 @@ func ChooseTyped(title, desc string, opts []string) (string, error) {
 	return v, err
 }
 
-// Configured marks a ChooseMany option as there already: the option
-// ends "  ✓ what", and that tail is shown green.
+// Configured marks a Choose or ChooseMany option as there already: the
+// option ends "  ✓ what", and that tail is shown green.
 const Configured = "✓"
+
+// configuredLabel is option s as shown: its Configured tail green.
+func configuredLabel(s string) string {
+	if head, tail, ok := strings.Cut(s, "  "+Configured+" "); ok {
+		return head + "  " + green.Render(Configured+" "+tail)
+	}
+	return s
+}
 
 // ChooseMany asks for any of opts, starting with picked.
 func ChooseMany(title string, opts, picked []string) ([]string, error) {
 	v := slices.Clone(picked)
 	o := make([]huh.Option[string], len(opts))
 	for i, s := range opts {
-		label := s
-		if head, tail, ok := strings.Cut(s, "  "+Configured+" "); ok {
-			label = head + "  " + green.Render(Configured+" "+tail)
-		}
-		o[i] = huh.NewOption(label, s)
+		o[i] = huh.NewOption(configuredLabel(s), s)
 	}
 	err := run(huh.NewMultiSelect[string]().Title(title).Options(o...).Value(&v))
 	return v, err

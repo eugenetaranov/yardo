@@ -25,7 +25,10 @@ import (
 
 // awsProfile is a profile in ~/.aws: how it gets its credentials (sso,
 // role, keys) and its region.
-type awsProfile struct{ name, kind, region, role string }
+type awsProfile struct {
+	name, kind, region, role string
+	servers                  []string // the MCP servers signing in with it
+}
 
 // awsOwnKeys is the choice of keys of the server's own, in its env.
 const awsOwnKeys = "Keys of its own: open its settings"
@@ -39,10 +42,11 @@ func awsProfiles(home string) []awsProfile {
 	if err != nil {
 		return nil
 	}
+	servers := awsServersOf(home)
 	var out []awsProfile
 	for _, p := range c.Profiles() {
 		if p.Kind != awsconf.KindOther {
-			out = append(out, awsProfile{name: p.Name, kind: p.Kind, region: p.Region, role: p.Role})
+			out = append(out, awsProfile{name: p.Name, kind: p.Kind, region: p.Region, role: p.Role, servers: servers[p.Name]})
 		}
 	}
 	return out
@@ -55,6 +59,9 @@ func (p awsProfile) label() string {
 	}
 	if t := roleTag(p.role); t != "" {
 		l += "  (" + t + ")"
+	}
+	if len(p.servers) > 0 {
+		l += "  " + ui.Configured + " " + strings.Join(p.servers, ", ")
 	}
 	return l
 }
@@ -147,10 +154,11 @@ func chooseMCPProfile(name, current string, load func() []awsProfile, create fun
 		if err := create(); err != nil {
 			return awsProfile{}, false, fmt.Errorf("AWS profile setup incomplete: %w", err)
 		}
+		had := ps
 		ps = load()
 		preferred = ""
 		for _, p := range ps {
-			if !slices.Contains(opts, p.label()) {
+			if !slices.ContainsFunc(had, func(h awsProfile) bool { return h.name == p.name }) {
 				preferred = p.label()
 				break
 			}

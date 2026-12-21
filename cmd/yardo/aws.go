@@ -750,6 +750,23 @@ type awsServerUse struct {
 	Profiles []string `json:"profiles"`
 }
 
+// awsServersOf are the MCP servers signing in with each AWS profile, by
+// profile, from the index the status leaves in home (nil without one).
+func awsServersOf(home string) map[string][]string {
+	b, err := os.ReadFile(filepath.Join(home, awsServersCache))
+	var servers []awsServerUse
+	if err != nil || json.Unmarshal(b, &servers) != nil {
+		return nil
+	}
+	by := map[string][]string{}
+	for _, s := range servers {
+		for _, p := range s.Profiles {
+			by[p] = append(by[p], s.Name)
+		}
+	}
+	return by
+}
+
 // usedBy says which kubeconfigs and MCP servers sign in with profile;
 // nothing of theirs is changed.
 func (e *awsEnv) usedBy(profile string) {
@@ -759,14 +776,9 @@ func (e *awsEnv) usedBy(profile string) {
 			uses = append(uses, fmt.Sprintf("kubeconfig ~/.kube/%s (%s)", k.file, k.name))
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(e.home, awsServersCache))
-	var servers []awsServerUse
-	if err == nil && json.Unmarshal(b, &servers) == nil {
-		for _, s := range servers {
-			if slices.Contains(s.Profiles, profile) {
-				uses = append(uses, "MCP server "+s.Name)
-			}
-		}
+	_, err := os.Stat(filepath.Join(e.home, awsServersCache))
+	for _, s := range awsServersOf(e.home)[profile] {
+		uses = append(uses, "MCP server "+s)
 	}
 	if len(uses) > 0 {
 		e.say("%s is used by:\n  %s\nThey aren't changed: edit them after.", profile, strings.Join(uses, "\n  "))
