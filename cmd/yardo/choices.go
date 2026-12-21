@@ -92,16 +92,22 @@ func presetChoices(cat *catalog.Catalog, a *answers.Answers, preset string) *cho
 
 // askChoices asks for a preset, or Custom's checklist (q there goes back
 // to the presets).
-func askChoices(cat *catalog.Catalog, a *answers.Answers, qs []*ui.Question) (*choiceRun, error) {
+func askChoices(cat *catalog.Catalog, a *answers.Answers, qs []*ui.Question, preset *string) (*choiceRun, error) {
+	// Returning from the first question reopens the checklist directly.
+	checklist := *preset == customSetup
 	for {
-		pick, err := ui.Choose("1 of 3 · Choose a setup (user: "+a.User+")", []string{minimalSetup, standardSetup, aiSetup, customSetup}, standardSetup)
-		if err != nil {
-			return nil, err
+		if !checklist {
+			pick, err := ui.Choose("1 of 3 · Choose a setup (user: "+a.User+")", []string{minimalSetup, standardSetup, aiSetup, customSetup}, *preset)
+			if err != nil {
+				return nil, err
+			}
+			*preset = pick
+			if pick != customSetup {
+				return presetChoices(cat, a, pick), nil
+			}
 		}
-		if pick != customSetup {
-			return presetChoices(cat, a, pick), nil
-		}
-		if err := ui.Ask(qs); errors.Is(err, ui.ErrQuit) {
+		checklist = false
+		if err := ui.Ask(qs); errors.Is(err, ui.ErrBack) {
 			continue
 		} else if err != nil {
 			return nil, err

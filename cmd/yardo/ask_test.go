@@ -237,3 +237,21 @@ func TestGitDesc(t *testing.T) {
 		t.Errorf("%q / %q", gitDesc(true), gitDesc(false))
 	}
 }
+
+func TestFirstRunBackAtStartConfirms(t *testing.T) {
+	cat, err := catalog.Load(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := &asker{cat: cat, a: &answers.Answers{}, pickChoices: func([]*ui.Question) (*choiceRun, error) { return nil, ui.ErrBack },
+		choose: func(_ string, _ []string, def string) (string, error) {
+			if def != "Keep going" {
+				t.Error("default should preserve work")
+			}
+			return "Quit", nil
+		}}
+	_, _, _, err = k.firstRun(context.Background())
+	if !errors.Is(err, ui.ErrQuit) {
+		t.Fatal(err)
+	}
+}

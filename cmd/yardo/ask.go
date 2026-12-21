@@ -92,11 +92,11 @@ type asker struct {
 }
 
 // pickFirst asks the first run's choices.
-func (k *asker) pickFirst(qs []*ui.Question) (*choiceRun, error) {
+func (k *asker) pickFirst(qs []*ui.Question, preset *string) (*choiceRun, error) {
 	if k.pickChoices != nil {
 		return k.pickChoices(qs)
 	}
-	return askChoices(k.cat, k.a, qs)
+	return askChoices(k.cat, k.a, qs, preset)
 }
 
 // reviewer shows the review and asks which of options.
@@ -143,19 +143,17 @@ func (k *asker) fromBoard(ctx context.Context, res ui.BoardResult, first bool) (
 // says what they set. pick is the review's answer: Install (c is ready
 // to run, nothing more to ask), Customize… (the board, with adds queued)
 // or Quit. Every prompt is guided: shift+tab goes back one (from the
-// first question, to the choices, their ticks kept), esc asks whether to
+// first question, to the choices, their ticks kept), as does Esc. Ctrl+C asks whether to
 // quit.
 func (k *asker) firstRun(ctx context.Context) (c *choices, adds []string, pick string, err error) {
-	ui.Guided(true)
-	defer ui.Guided(false)
+	defer ui.SetupDraft()()
+	preset := standardSetup
 	qs := choiceQuestions(k.cat, k.a)
 	for {
-		r, err := k.pickFirst(qs)
-		if errors.Is(err, ui.ErrBack) {
-			continue
-		} else if errors.Is(err, ui.ErrQuit) {
+		r, err := k.pickFirst(qs, &preset)
+		if errors.Is(err, ui.ErrBack) || errors.Is(err, ui.ErrQuit) {
 			if k.quitSetup() {
-				return nil, nil, "", err
+				return nil, nil, "", ui.ErrQuit
 			}
 			continue
 		} else if err != nil {
@@ -180,20 +178,20 @@ func (k *asker) firstRun(ctx context.Context) (c *choices, adds []string, pick s
 		if err != nil {
 			return nil, nil, "", err
 		}
-		return c, r.adds, pick, nil
+		return c, slices.Clone(c.picks), pick, nil
 	}
 }
 
-// quitSetup asks whether esc meant to quit the first run: true quits.
+// quitSetup asks whether the user meant to quit the first run: true quits.
 func (k *asker) quitSetup() bool {
 	defer ui.Guided(ui.Guided(false))
 	const quit = "Quit"
 	if k.choose != nil {
-		ch, err := k.choose("Quit setup?", []string{quit, "Keep going"}, quit)
-		return err != nil || ch == quit
+		ch, err := k.choose("Quit setup?", []string{quit, "Keep going"}, "Keep going")
+		return err == nil && ch == quit
 	}
-	ch, err := ui.ChooseNote("Quit setup?", "Nothing has been installed.", []string{quit, "Keep going"}, quit)
-	return err != nil || ch == quit
+	ch, err := ui.ChooseNote("Quit setup?", "Nothing has been installed.", []string{quit, "Keep going"}, "Keep going")
+	return err == nil && ch == quit
 }
 
 // boardChoices are this run's choices from what the board queued (picks
@@ -282,7 +280,7 @@ func (k *asker) questions(ctx context.Context, c *choices, first bool, saved []s
 }
 
 // runSteps asks steps in order. Guided, shift+tab asks the last one that
-// showed a prompt again (ErrBack from the first), and esc asks whether to
+// showed a prompt again (ErrBack from the first), and Ctrl+C asks whether to
 // quit, then asks the same one again.
 func (k *asker) runSteps(qs []qstep, guided bool) error {
 	count := k.prompts
@@ -343,17 +341,18 @@ func (k *asker) questionSteps(c *choices, first bool, saved []string) ([]qstep, 
 		}
 		isNew = planHas(newItems)
 	}
-	always := func() bool { return true }
+	askZone := has("tzlocale") && k.a.TZ == ""
+
 	on := func(id string) func() bool { return func() bool { return isNew(id) } }
 	qs := []qstep{
 		{on("gitid"), func() error { return k.askGitName(has("github")) }},
 		{on("gitid"), func() error { return k.askGitEmail(has("github")) }},
 		{func() bool { return isNew("zsh") && !k.promptSet }, k.askPrompt},
 		// Every plan has tzlocale: asked once.
-		{func() bool { return has("tzlocale") && k.a.TZ == "" }, k.askTZ},
+		{func() bool { return askZone }, k.askTZ},
 		{func() bool { return isNew("mcpjungle-install") && !k.listenSet }, k.askMCPListen},
 		{func() bool {
-			return has("mcpjungle-install") && k.a.MCPListen == "public" && !steps.ValidDomain(k.a.MCPDomain)
+			return has("mcpjungle-install") && k.a.MCPListen == "public" && (isNew("mcpjungle-install") && !k.listenSet || !steps.ValidDomain(k.a.MCPDomain))
 		}, k.askMCPDomain},
 		{func() bool {
 			return (isNew("docker-ports") && !k.portsSet) || (has("docker-ports") && k.a.DockerPorts == "")
@@ -374,8 +373,8 @@ func (k *asker) questionSteps(c *choices, first bool, saved []string) ([]qstep, 
 		// The servers themselves are the menu's (MCP servers), not asked here.
 		{func() bool { return has("mcpjungle") && (isNew("mcpjungle") || k.a.WireAgents == nil) }, func() error { return k.askWire(has) }},
 		{on("dotfiles"), k.askDotfiles},
-		{always, func() error { return k.askSecrets(c, isNew) }},
 	}
+	qs = append(qs, k.secretSteps(c, isNew)...)
 	// Each new git host's key (after the GitLab host).
 	for _, id := range answers.GitProviders {
 		qs = append(qs, qstep{on(id), func() error { return k.askGitKey(c, id) }})
@@ -407,7 +406,7 @@ func (k *asker) fromProfile(ctx context.Context) (*choices, error) {
 			return nil, err
 		}
 	}
-	return c, k.askSecrets(c, has)
+	return c, k.runSteps(k.secretSteps(c, has), false)
 }
 
 // uiTabs are the picker's tabs: a group's tabs become one tab, named
@@ -466,33 +465,66 @@ func askUser(def string) (string, error) {
 	return u, nil
 }
 
-// askSecrets asks for the credentials and secrets of the plan's items.
-func (k *asker) askSecrets(c *choices, has func(string) bool) error {
-	var err error
+// Each credential gets its own navigation step. Only submit a password
+// once the user advances, so going back cannot erase their previous answer.
+func (k *asker) secretSteps(c *choices, has func(string) bool) []qstep {
+	always := func() bool { return true }
+	var qs []qstep
 	if has("gitlab") {
-		if err := k.askGitLab(); err != nil {
-			return err
-		}
+		qs = append(qs, qstep{always, k.askGitLab})
 	}
-	if err := k.askCreds(c, has); err != nil {
-		return err
-	}
-	if has("tailscale") && exec.Command("tailscale", "status").Run() != nil {
-		if c.secrets.TSAuthKey, err = ui.Password("Tailscale auth key: a tagged one (Settings → Keys → Tags) never expires the VM (empty: 'sudo tailscale up' later)", "tskey-auth-…"); err != nil {
-			return err
+	for _, it := range k.cat.Items {
+		if !has(it.ID) {
+			continue
 		}
-	}
-	if has("netbird") && !netbirdConnected() {
-		if c.secrets.NBSetupKey, err = ui.Password("NetBird setup key: a reusable one with an auto-group (Setup Keys → Auto-assigned groups) puts the VM in that group's policies (empty: 'sudo netbird up' later)", ""); err != nil {
-			return err
-		}
-		if c.secrets.NBSetupKey != "" {
-			if c.secrets.NBManagementURL, err = ui.Input("NetBird management URL", "Empty for NetBird's cloud; your own server's URL (https://netbird.example.com) if you self-host.", ""); err != nil {
-				return err
+		for _, step := range it.Steps {
+			if step.Type != "cred" {
+				continue
+			}
+			for _, key := range step.Keys {
+				if key.When != "" && !has(key.When) && !k.installed(key.When) {
+					continue
+				}
+				qs = append(qs, qstep{always, func() error {
+					fmt.Fprintf(k.out, "\n%s · Leave empty to fill in later.\n", it.Label)
+					id := it.ID + " " + key.Name
+					v, err := ui.SetupPassword(id, key.Prompt, "")
+					if err == nil {
+						c.secrets.Cred[id] = v
+					}
+					return err
+				}})
 			}
 		}
 	}
-	return nil
+	if has("tailscale") {
+		qs = append(qs, qstep{func() bool { return exec.Command("tailscale", "status").Run() != nil }, func() error {
+			v, err := ui.SetupPassword("tailscale", "Tailscale auth key (empty to run sudo tailscale up later)", "tskey-auth-…")
+			if err == nil {
+				c.secrets.TSAuthKey = v
+			}
+			return err
+		}})
+	}
+	if has("netbird") {
+		qs = append(qs, qstep{func() bool { return !netbirdConnected() }, func() error {
+			v, err := ui.SetupPassword("netbird", "NetBird setup key (empty to run sudo netbird up later)", "")
+			if err == nil {
+				c.secrets.NBSetupKey = v
+				if v == "" {
+					c.secrets.NBManagementURL = ""
+				}
+			}
+			return err
+		}}, qstep{func() bool { return c.secrets.NBSetupKey != "" }, func() error {
+			v, err := ui.Input("NetBird management URL", "Empty for NetBird's cloud, or enter your self-hosted URL.", c.secrets.NBManagementURL)
+			if err == nil {
+				c.secrets.NBManagementURL = v
+			}
+			return err
+		}})
+	}
+	return qs
 }
 
 // netbirdConnected reports whether NetBird is logged in to its management
@@ -616,9 +648,6 @@ func (k *asker) askMCPListen() error {
 		return err
 	}
 	k.a.MCPListen = map[string]string{one: "127.0.0.1", vpn: "vpn", pub: "public", all: "0.0.0.0"}[l]
-	if k.a.MCPListen == "public" {
-		return k.askMCPDomain()
-	}
 	return nil
 }
 
@@ -690,35 +719,6 @@ func (k *asker) askGitLab() error {
 		}
 		fmt.Fprintf(k.out, "Not a host name: %q\n", v)
 		cur = v
-	}
-	return nil
-}
-
-func (k *asker) askCreds(c *choices, has func(string) bool) error {
-	for _, it := range k.cat.Items {
-		if !has(it.ID) {
-			continue
-		}
-		shown := false
-		for _, s := range it.Steps {
-			if s.Type != "cred" {
-				continue
-			}
-			for _, key := range s.Keys {
-				if key.When != "" && !has(key.When) && !k.installed(key.When) {
-					continue
-				}
-				if !shown {
-					fmt.Fprintf(k.out, "\n%s\nLeave a value empty to fill it in later: ~/yardo.txt lists what is missing.\n", it.Label)
-					shown = true
-				}
-				v, err := ui.Password(key.Prompt, "")
-				if err != nil {
-					return err
-				}
-				c.secrets.Cred[fmt.Sprintf("%s %s", it.ID, key.Name)] = v
-			}
-		}
 	}
 	return nil
 }

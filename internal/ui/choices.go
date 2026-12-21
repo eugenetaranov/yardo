@@ -24,11 +24,11 @@ type ckRow struct {
 }
 
 type checklist struct {
-	qs            []*Question
-	rows          []ckRow
-	sel, top      int
-	width, height int
-	quit, out     bool
+	qs                []*Question
+	rows              []ckRow
+	sel, top          int
+	width, height     int
+	quit, out, cancel bool
 }
 
 func newChecklist(qs []*Question) *checklist {
@@ -108,7 +108,10 @@ func (c *checklist) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		c.width, c.height = msg.Width, msg.Height
 	case tea.KeyMsg:
 		switch msg.String() {
-		case "ctrl+c", "esc", "q":
+		case "ctrl+c":
+			c.cancel = true
+			return c, tea.Quit
+		case "esc", "q":
 			c.quit = true
 			return c, tea.Quit
 		case "enter":
@@ -217,6 +220,6 @@ func (c *checklist) View() string {
 		body = append(body, "")
 	}
 	k := func(key, what string) string { return fmt.Sprintf("%s %s", keyOn.Render(key), what) }
-	keys := strings.Join([]string{k("↑↓", "move"), k("space", "tick"), k("enter", "next"), k("q", "back")}, "  ")
+	keys := strings.Join([]string{k("↑↓", "move"), k("space", "tick"), k("enter", "next"), k("esc/q", "back")}, "  ")
 	return strings.Join(append(append(head, body...), "", "  "+keys), "\n")
 }

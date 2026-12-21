@@ -25,12 +25,12 @@ func keys() *huh.KeyMap {
 	return km
 }
 
-// ErrBack is returned when the user goes back (shift+tab) from a prompt
+// ErrBack is returned when the user goes back (esc or shift+tab) from a prompt
 // while Guided.
 var ErrBack = errors.New("back")
 
 // GuidedKeys are the keys every guided prompt shows under it.
-const GuidedKeys = "enter next · shift+tab back · esc quit setup"
+const GuidedKeys = "enter next · esc/shift+tab back · ctrl+c quit setup"
 
 // guided: prompts go back on shift+tab, and say so.
 var guided bool
@@ -85,7 +85,7 @@ func run(f huh.Field) error {
 	form.SubmitCmd, form.CancelCmd = tea.Quit, tea.Interrupt
 	m, err := tea.NewProgram(hinted{form, GuidedKeys}, tea.WithOutput(os.Stderr), tea.WithReportFocus(),
 		tea.WithFilter(func(_ tea.Model, msg tea.Msg) tea.Msg {
-			if k, ok := msg.(tea.KeyMsg); ok && k.Type == tea.KeyShiftTab {
+			if k, ok := msg.(tea.KeyMsg); ok && (k.Type == tea.KeyShiftTab || k.Type == tea.KeyEsc) {
 				wentBack = true
 				return tea.QuitMsg{}
 			}
@@ -100,10 +100,42 @@ func run(f huh.Field) error {
 	return err
 }
 
+// SetupDraft scopes draft values to one first run, including a temporary
+// pause at the quit confirmation. Nothing is persisted to disk.
+var draft map[string]string
+
+func SetupDraft() func() {
+	was := Guided(true)
+	draft = make(map[string]string)
+	return func() { draft = nil; Guided(was) }
+}
+
+func draftValue(key, def string) string {
+	if v, ok := draft[key]; guided && ok {
+		return v
+	}
+	return def
+}
+
+func remember(key, v string) {
+	if guided && draft != nil {
+		draft[key] = v
+	}
+}
+
 // Input asks for a line of text, prefilled with value.
 func Input(title, desc, value string) (string, error) {
-	v := value
+	v := draftValue("text:"+title, value)
 	err := run(huh.NewInput().Title(title).Description(desc).Value(&v))
+	remember("text:"+title, v)
+	return v, err
+}
+
+// SetupPassword keeps each masked draft scoped to its credential ID.
+func SetupPassword(id, title, placeholder string) (string, error) {
+	v := draftValue("password:"+id, "")
+	err := run(huh.NewInput().Title(title).Placeholder(placeholder).EchoMode(huh.EchoModePassword).Value(&v))
+	remember("password:"+id, v)
 	return v, err
 }
 
@@ -128,12 +160,18 @@ func Choose(title string, opts []string, selected string) (string, error) {
 // ChooseNote is Choose with a line under the title, so the options can
 // stay short.
 func ChooseNote(title, note string, opts []string, selected string) (string, error) {
-	v := selected
+	v := draftValue("choice:"+title, selected)
+	if !slices.Contains(opts, v) {
+		v = selected
+	}
 	o := make([]huh.Option[string], len(opts))
 	for i, s := range opts {
 		o[i] = huh.NewOption(s, s)
 	}
 	err := run(huh.NewSelect[string]().Title(title).Description(note).Options(o...).Value(&v))
+	if err == nil {
+		remember("choice:"+title, v)
+	}
 	return v, err
 }
 
@@ -177,24 +215,21 @@ type Question struct {
 }
 
 // Ask asks qs on one checklist, and fills in their Picked; esc leaves
-// them as they were.
+// the current picks in place.
 func Ask(qs []*Question) error {
-	saved := make([][]string, len(qs))
-	for i, q := range qs {
-		saved[i] = slices.Clone(q.Picked)
-	}
 	c := newChecklist(qs)
 	_, err := tea.NewProgram(c, tea.WithAltScreen()).Run()
 	c.out = true
-	if err == nil && c.quit {
-		err = ErrQuit
-	}
 	if err != nil {
-		for i, q := range qs {
-			q.Picked = saved[i]
-		}
+		return err
 	}
-	return err
+	if c.cancel {
+		return ErrQuit
+	}
+	if c.quit {
+		return ErrBack
+	}
+	return nil
 }
 
 // Field is one of Form's: a value to type, with how to get it. Secret

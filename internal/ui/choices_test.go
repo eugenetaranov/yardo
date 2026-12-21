@@ -88,3 +88,37 @@ func TestChecklistLinesUp(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupDraft(t *testing.T) {
+	finish := SetupDraft()
+	remember("text:Git name", "Ada")
+	remember("password:one", "first")
+	remember("password:two", "second")
+	was := Guided(false)
+	if draftValue("password:one", "") != "" {
+		t.Fatal("unguided prompt saw a secret")
+	}
+	Guided(was)
+	if draftValue("text:Git name", "") != "Ada" || draftValue("password:one", "") != "first" {
+		t.Fatal("answers lost")
+	}
+	finish()
+	if draft != nil || guided {
+		t.Fatal("setup state leaked")
+	}
+}
+
+func TestChecklistBackKeepsPicks(t *testing.T) {
+	q := &Question{Title: "Docker", Kind: "toggle"}
+	c := newChecklist([]*Question{q})
+	ckKeys(c, "space")
+	c.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if !c.quit || c.cancel || len(q.Picked) != 1 {
+		t.Fatal("back discarded the choice")
+	}
+	c = newChecklist([]*Question{q})
+	c.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if !c.cancel {
+		t.Fatal("Ctrl+C should request cancellation")
+	}
+}
