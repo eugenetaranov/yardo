@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -476,8 +477,10 @@ func (o *options) screenData(ctx context.Context, cat *catalog.Catalog, a *answe
 		// Watchful: servers changed (or never registered) register now.
 		sync, down := o.mcpStatus(ctx, a)
 		if pending := mcpPending(sync); len(pending) > 0 && !down {
-			fmt.Printf("Registering MCP servers: %s…\n", strings.Join(pending, ", "))
-			_ = o.mcpSyncNow(ctx, a, io.Discard)
+			// Each can take a while (a container to start, its tools to
+			// list): say so, and each one as it's done.
+			fmt.Printf("Registering %s (each can take a few seconds): %s\n", plural(len(pending), "MCP server", "MCP servers"), strings.Join(pending, ", "))
+			_ = o.mcpSyncNow(ctx, a, &indented{w: os.Stdout})
 			sync, down = o.mcpStatus(ctx, a)
 		}
 		found := findMCP(ctx, a.User, specs)
@@ -782,5 +785,30 @@ func foldParts(items []*ui.BoardItem) {
 		}
 		t.Inputs = append(t.Inputs, p.Inputs...)
 		t.Changes = append(t.Changes, p.Changes...)
+	}
+}
+
+// indented writes each whole line to w two spaces in, but a server's
+// "up to date" (only the ones being registered are news).
+type indented struct {
+	w   io.Writer
+	buf []byte
+}
+
+func (d *indented) Write(p []byte) (int, error) {
+	d.buf = append(d.buf, p...)
+	for {
+		n := bytes.IndexByte(d.buf, '\n')
+		if n < 0 {
+			return len(p), nil
+		}
+		l := string(d.buf[:n])
+		d.buf = d.buf[n+1:]
+		if strings.HasSuffix(l, ": up to date") {
+			continue
+		}
+		if _, err := fmt.Fprintf(d.w, "  %s\n", l); err != nil {
+			return 0, err
+		}
 	}
 }
