@@ -88,7 +88,11 @@ func parseExpiry(s string) time.Time {
 type State struct {
 	LoggedIn bool      // a token is cached
 	Expires  time.Time // when it runs out
-	Valid    bool      // cached and not run out
+	Valid    bool      // cached and not run out, or renewing itself
+	// Renews is an sso-session's: the CLI renews its token (an hour's)
+	// as it runs out, until the portal's session ends, which the cache
+	// doesn't say; Expires is only the token's.
+	Renews bool
 }
 
 // LoginState is l's state in home at now.
@@ -97,5 +101,5 @@ func LoginState(home string, l Login, now time.Time) State {
 	if !ok {
 		return State{}
 	}
-	return State{LoggedIn: true, Expires: t.Expires, Valid: t.Expires.After(now)}
+	return State{LoggedIn: true, Expires: t.Expires, Valid: t.Refreshable || t.Expires.After(now), Renews: t.Refreshable}
 }

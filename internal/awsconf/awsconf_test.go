@@ -249,6 +249,10 @@ func TestCache(t *testing.T) {
 	if tok, ok := CachedToken(h, corp); !ok || !tok.Refreshable || tok.AccessToken != "b" || !LoginState(h, corp, now).Valid {
 		t.Errorf("corp: %+v %v", tok, ok)
 	}
+	// Past its token's hour, corp's still logged in: the CLI renews it.
+	if s := LoginState(h, corp, now.Add(3*time.Hour)); !s.Valid || !s.Renews {
+		t.Errorf("corp later: %+v", s)
+	}
 	if s := LoginState(h, Login{Name: "none", StartURL: "https://none"}, now); s.LoggedIn {
 		t.Errorf("none: %+v", s)
 	}

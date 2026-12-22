@@ -32,7 +32,7 @@ func reloginRestarts(logins []serverLogin, states map[string]awsconf.State, prev
 	started map[string]time.Time, failing map[string]bool, now time.Time) (restart []string, next map[string]time.Time) {
 	next = map[string]time.Time{}
 	for id, s := range states {
-		if s.LoggedIn {
+		if s.LoggedIn && !s.Renews { // a renewing one's servers renew it too
 			next[id] = s.Expires
 		}
 	}

@@ -287,6 +287,8 @@ func (e *awsEnv) loginSays(l awsconf.Login) string {
 		return "not logged in"
 	case !s.Valid:
 		return "login ran out"
+	case s.Renews:
+		return "logged in, renews itself"
 	}
 	return "logged in until " + awsWhen(s.Expires, e.now())
 }

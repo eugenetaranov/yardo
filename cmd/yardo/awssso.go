@@ -92,7 +92,10 @@ func (e *awsEnv) login(ctx context.Context, c *awsconf.Config, l awsconf.Login) 
 	if err := e.awsTTY(ctx, args...); err != nil {
 		return fmt.Errorf("aws sso login: %w", err)
 	}
-	if s := awsconf.LoginState(e.home, l, e.now()); s.Valid {
+	switch s := awsconf.LoginState(e.home, l, e.now()); {
+	case s.Renews:
+		e.say("Logged in to %s (it renews itself).", l.ID())
+	case s.Valid:
 		e.say("Logged in to %s until %s.", l.ID(), awsWhen(s.Expires, e.now()))
 	}
 	return nil
@@ -114,6 +117,8 @@ func (e *awsEnv) ssoStatus(w io.Writer) error {
 		s := awsconf.LoginState(e.home, l, now)
 		state := "not logged in: aws-sso login " + l.ID()
 		switch {
+		case s.Renews:
+			state = "logged in, renews itself"
 		case s.Valid:
 			state = fmt.Sprintf("logged in until %s (%s left)", awsWhen(s.Expires, now), left(s.Expires, now))
 		case s.LoggedIn:
@@ -146,7 +151,7 @@ func (e *awsEnv) ssoWarn(w io.Writer) error {
 		}
 		s := awsconf.LoginState(e.home, l, now)
 		switch {
-		case !s.LoggedIn:
+		case !s.LoggedIn, s.Renews:
 		case !s.Valid:
 			parts = append(parts, l.ID()+" ran out")
 		case s.Expires.Sub(now) <= soon:
@@ -182,7 +187,7 @@ func (e *awsEnv) ssoPrompt(w io.Writer, profile string) error {
 	switch {
 	case s.LoggedIn && !s.Valid:
 		fmt.Fprint(w, "sso ran out")
-	case s.Valid && s.Expires.Sub(now) <= soon:
+	case s.Valid && !s.Renews && s.Expires.Sub(now) <= soon:
 		fmt.Fprint(w, "sso "+left(s.Expires, now))
 	}
 	return nil
@@ -238,6 +243,16 @@ func (e *awsEnv) addSSO(ctx context.Context, c *awsconf.Config) error {
 		}
 	}
 	tok, ok := awsconf.CachedToken(e.home, l)
+	if ok && tok.Refreshable && !tok.Expires.After(e.now()) && len(l.Profiles) > 0 {
+		// The CLI renews it as it signs a profile in; a session already
+		// ended takes a login.
+		if _, err := e.callerIdentity(ctx, l.Profiles[0]); err != nil {
+			if err := e.login(ctx, c, l); err != nil {
+				return err
+			}
+		}
+		tok, ok = awsconf.CachedToken(e.home, l)
+	}
 	if !ok || !tok.Expires.After(e.now()) {
 		return fmt.Errorf("not logged in to %s: aws-sso login %s, then add again", l.ID(), l.ID())
 	}

@@ -97,6 +97,8 @@ func serverLogins(home string, found []foundServer, now time.Time) []serverLogin
 			sl.login = l.ID()
 			s := awsconf.LoginState(home, l, now)
 			switch {
+			case s.Renews:
+				sl.says += fmt.Sprintf(" SSO login %s, renewing itself.", l.ID())
 			case s.Valid:
 				sl.says += fmt.Sprintf(" SSO login %s until %s.", l.ID(), awsWhen(s.Expires, now))
 			case s.LoggedIn:

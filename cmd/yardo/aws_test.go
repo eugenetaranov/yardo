@@ -494,6 +494,26 @@ func TestAWSSSOStatusAndWarn(t *testing.T) {
 	if err := e.run(context.Background(), []string{"sso", "warn"}, &w); err != nil || w.Len() != 0 {
 		t.Errorf("warn %q %v", w.String(), err)
 	}
+	// A session's token past its hour, with a refresh token: the CLI
+	// renews it, so it's logged in and nothing is said.
+	e.now = func() time.Time { return testNow }
+	h := sha1.Sum([]byte("acme")) //nolint:gosec
+	tok := fmt.Sprintf(`{"startUrl": "https://acme.awsapps.com/start", "accessToken": "tok", "refreshToken": "r", "expiresAt": %q}`, testNow.Add(-3*time.Hour).UTC().Format(time.RFC3339))
+	if err := os.WriteFile(filepath.Join(e.home, ".aws", "sso", "cache", hex.EncodeToString(h[:])+".json"), []byte(tok), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st.Reset()
+	w.Reset()
+	if err := e.run(context.Background(), []string{"sso", "status"}, &st); err != nil || !strings.Contains(st.String(), "acme\n  logged in, renews itself") {
+		t.Errorf("status %v:\n%s", err, st.String())
+	}
+	if err := e.run(context.Background(), []string{"sso", "warn"}, &w); err != nil || strings.Contains(w.String(), "acme") {
+		t.Errorf("warn %q %v", w.String(), err)
+	}
+	var p bytes.Buffer
+	if err := e.run(context.Background(), []string{"sso", "warn", "--prompt", "--profile", "dev"}, &p); err != nil || p.Len() != 0 {
+		t.Errorf("prompt %q %v", p.String(), err)
+	}
 }
 
 // whoami with a run-out login offers it, then signs in.

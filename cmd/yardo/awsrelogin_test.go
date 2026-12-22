@@ -41,4 +41,12 @@ func TestReloginRestarts(t *testing.T) {
 	if strings.Join(r, ",") != "aws-prod,k8s-prod" {
 		t.Errorf("failing restarts %v", r)
 	}
+
+	// A renewing login's token runs out hourly and its servers renew it:
+	// its expiry isn't kept, so living through one restarts nothing.
+	states = map[string]awsconf.State{"acme": {LoggedIn: true, Valid: true, Renews: true, Expires: now.Add(-2 * time.Hour)}}
+	r, next := reloginRestarts(logins, states, map[string]time.Time{}, started, nil, now)
+	if len(r) != 0 || len(next) != 0 {
+		t.Errorf("renewing restarts %v, next %v", r, next)
+	}
 }
